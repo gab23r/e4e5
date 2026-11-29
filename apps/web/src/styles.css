@@ -902,6 +902,24 @@ table.explorer tr.move-detail table.games { font-size: 0.85rem; }
 .rep-moves li.drop-after::after { bottom: -4px; }
 .rep-moves li.paused-zone { display: flex; align-items: center; gap: 6px; min-height: 36px; margin-top: 10px; padding: 4px 10px; position: relative; border-top: 1px dashed var(--border); border-radius: 0; color: var(--muted); font-size: 0.82rem; }
 .rep-moves li.paused-zone.drop-target { background: var(--surface-2); color: var(--text); border: 1px dashed var(--muted); border-radius: 6px; }
+/* The editor's board (pages/RepertoireEditor.tsx): the size and place of the reading's (.reading-board). */
+.editor-main-board { position: relative; width: min(100%, 560px, calc(100dvh - 330px)); min-width: min(100%, 300px); margin: 0 auto; }
+@media (min-width: 900px) { .editor-main-board { margin: 0; width: min(100%, calc(100dvh - 300px)); min-width: 0; } }
+/* Analysis on: the evaluation bar left of the board, in the page's margin (the board keeps its
+   size and place). Phone: thin, without its number (in the analysis table). */
+.editor-main-board > .eval-bar { position: absolute; right: calc(100% + 3px); top: 0; bottom: 0; width: 8px; pointer-events: none; }
+.editor-main-board > .eval-bar .eval-label { display: none; }
+/* Phone: the board goes from edge to edge; the bar on, it leaves room for it on the left. */
+@media (max-width: 899px) {
+  .editor-main-board:has(> .eval-bar) {
+    --w: min(100% - 12px, 560px, calc(100dvh - 330px));
+    width: var(--w); margin-left: max(12px, calc((100% - var(--w)) / 2)); margin-right: auto;
+  }
+}
+@media (min-width: 900px) {
+  .editor-main-board > .eval-bar { right: calc(100% + 5px); width: 16px; }
+  .editor-main-board > .eval-bar .eval-label { display: block; }
+}
 /* Evaluation bar left of the board (engine on): White's part from White's side of the board. */
 .board-row { display: flex; gap: 4px; }
 /* Mobile: the board goes from edge to edge; the evaluation bar keeps a margin (its corners, its label). */
@@ -1239,16 +1257,19 @@ a.card.home-gap.compact .home-gap-text { font-size: 0.92rem; line-height: 1.4; }
 .reading { flex: 1; display: flex; flex-direction: column; }
 /* Phone: edge to edge like the editor's board (.editor-board), the bar at the same place. */
 .reading-body { flex: 1; display: flex; flex-direction: column; margin: 0 calc(-1 * var(--page-pad)); }
-.reading-progress { height: 3px; margin: 0 var(--page-pad) 10px; border-radius: 2px; background: var(--surface-2); overflow: hidden; }
+.reading-bar { position: relative; }
+.reading-progress { position: absolute; left: var(--page-pad); right: var(--page-pad); bottom: 2px; height: 3px; border-radius: 2px; background: var(--surface-2); overflow: hidden; }
 .reading-progress span { display: block; height: 100%; background: var(--accent); transition: width 0.25s; }
 .reading-board { width: min(100%, 560px, calc(100dvh - 330px)); min-width: min(100%, 300px); margin: 0 auto 14px; }
 .reading-text { flex: 1; padding: 0 var(--page-pad); display: flex; flex-direction: column; gap: 12px; touch-action: pan-y; }
 .reading-move { font-size: 1.4rem; font-weight: 800; }
-.coach { display: flex; align-items: flex-end; gap: 10px; animation: coach-in 0.25s ease-out; }
-.coach .bot-avatar { flex: none; border-radius: 50%; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4); }
-.coach-bubble { flex: 1; min-width: 0; padding: 10px 14px; border-radius: 16px 16px 16px 4px; background: var(--surface-2); border: 1px solid var(--border); }
-.coach-name { display: block; font-size: 0.75rem; font-weight: 700; color: var(--muted); margin-bottom: 2px; }
+.reading-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.reading-head .bot-avatar { flex: none; border-radius: 50%; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4); }
+/* The coach's words on the whole width, the bubble pointing up to the coach (top right). */
+.coach { margin-top: -6px; animation: coach-in 0.25s ease-out; }
+.coach-bubble { padding: 10px 14px; border-radius: 16px 4px 16px 16px; background: var(--surface-2); border: 1px solid var(--border); }
 .coach-bubble p { margin: 0; font-size: 1.05rem; line-height: 1.5; }
+@media (max-width: 899px) { .coach-bubble { padding: 8px 12px; } .coach-bubble p { font-size: 0.98rem; line-height: 1.45; } }
 @keyframes coach-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .coach { animation: none; } }
 .reading-done { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -1258,10 +1279,10 @@ a.card.home-gap.compact .home-gap-text { font-size: 0.92rem; line-height: 1.4; }
 .reading-nav button:disabled { opacity: 0.4; }
 @media (min-width: 900px) {
   .reading-body { margin: 0; display: grid; grid-template-columns: minmax(360px, 600px) minmax(340px, 1fr); column-gap: 24px; align-items: start; align-content: start; }
-  .reading-bar, .reading-progress, .reading-board { grid-column: 1; }
-  .reading-progress { margin: 0 0 10px; }
+  .reading-bar, .reading-board { grid-column: 1; }
+  .reading-progress { left: 0; right: 0; }
   .reading-board { margin: 0; width: min(100%, calc(100dvh - 300px)); min-width: 0; }
-  .reading-text { grid-column: 2; grid-row: 1 / span 3; padding: 0; }
+  .reading-text { grid-column: 2; grid-row: 1 / span 2; padding: 0; }
 }
 .coach-bubble p + p { margin-top: 8px; }
 .coach-bubble .coach-comment { white-space: pre-wrap; }

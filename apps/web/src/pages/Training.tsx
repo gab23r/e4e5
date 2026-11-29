@@ -76,7 +76,7 @@ export function Training({ me }: { me: Me }) {
   const setMode = (m: Mode) => {
     const q = new URLSearchParams(params);
     q.set('mode', m === 'play' ? 'test' : 'review');
-    setParams(q);
+    setParams(q, { replace: true });
   };
   const [counts, setCounts] = useState({ dueLines: 0, freshLines: 0, reviewed: 0, asked: 0, firstTry: 0 });
   const onCounts = useCallback((c: typeof counts) => setCounts(c), []);
@@ -92,6 +92,9 @@ export function Training({ me }: { me: Me }) {
   return (
     <div className="training">
       <PageHeader
+        // Back in the history (to the editor, the home page… where it was opened from), so that the
+        // editor's own back does not come here again; the link when opened first (reload, link).
+        backInHistory
         back={id ? `/r/${id}${chapter ? `?chapter=${chapter}` : ''}` : mode === 'play' ? '/' : undefined}
         title={mode === 'review' ? t('Réviser', 'Review') : t(`Contre ${opponent.name} (${opponent.elo})`, `Against ${opponent.name} (${opponent.elo})`)}
         subtitle={

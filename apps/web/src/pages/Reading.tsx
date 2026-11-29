@@ -20,9 +20,11 @@ import { fmt, t } from '../i18n';
 import { explorerParams, useSettings } from '../settings';
 import { readingScript, type Step } from '../training/readingScript';
 import { Button, Icon, ModeSwitch, PageHeader, plural } from '../ui';
+import { useRepertoireMenu } from '../components/RepertoireMenu';
+import { useGaps } from '../useGaps';
 
 /** The coach: the portrait of the master (BotAvatar), a name of its own. */
-const COACH = { face: COACH_FACE, name: t('Ivan, votre coach', 'Ivan, your coach') };
+const COACH = { face: COACH_FACE };
 
 /** One of the phrasings, the same for a step every time it is shown. */
 const pick = <T,>(seed: number, list: T[]): T => list[seed % list.length]!;
@@ -363,8 +365,16 @@ export function Reading({ me }: { me: Me }) {
     return parts.join(' ');
   })();
 
-  // Éditer (or Échap): the editor on the chapter and the position of the reading.
-  const exit = `/r/${id}?${new URLSearchParams({ ...(chapter ? { chapter: chapter.id } : {}), ...(last ? { fen: last.toFen } : {}) })}`;
+  // The repertoire's own comment of the move (PGN): said instead of the coach's words, not after them.
+  const comment = step.say?.kind !== 'done' && last?.comment ? last.comment : undefined;
+  const said = comment ? undefined : words;
+  // Éditer (or Échap): the editor on the chapter and the line of the reading, the same moves in
+  // the same order from the chapter's start (a position alone may be reached there by another
+  // move order: a transposition, with other statistics on the way).
+  const exit = `/r/${id}?${new URLSearchParams({
+    ...(chapter ? { chapter: chapter.id } : {}),
+    ...(last ? { fen: root, line: step.line.map((m) => m.uci).join(',') } : {}),
+  })}`;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest('textarea, input, select')) return;
@@ -378,6 +388,15 @@ export function Reading({ me }: { me: Me }) {
   });
   const [touchX, setTouchX] = useState<number | null>(null);
 
+  // The repertoire's ⋯ menu, the same as in the editor (components/RepertoireMenu), after the
+  // reading's own entry.
+  const gaps = useGaps(me, !!data);
+  const menu = useRepertoireMenu({
+    repertoire: data,
+    chapterId: chapter?.id,
+    ignoredCount: data ? (gaps.data?.[data.color]?.ignored?.[id] ?? 0) : 0,
+    extra: [{ label: t('Relire depuis le début', 'Read again from the start'), onClick: restart }],
+  });
   if (isLoading) return <div className="reading"><p className="muted">{t('Chargement…', 'Loading…')}</p></div>;
   if (error || !data) return <div className="reading"><p className="error">{t('Impossible de charger le répertoire.', 'Could not load the repertoire.')}</p></div>;
 
@@ -400,11 +419,9 @@ export function Reading({ me }: { me: Me }) {
           `${data.color === 'white' ? 'Blancs' : 'Noirs'} · ${plural(chapters.length, 'chapitre', 'chapitres')}`,
           `${data.color === 'white' ? 'White' : 'Black'} · ${plural(chapters.length, 'chapter', 'chapters')}`,
         )}
-        menu={[
-          { label: t('Relire depuis le début', 'Read again from the start'), onClick: restart },
-          { label: t('Réviser ce chapitre', 'Review this chapter'), to: `/r/${id}/train?chapter=${chapter?.id ?? ''}` },
-        ]}
+        menu={menu.items}
       />
+      {menu.dialogs}
 
       <div className="reading-body">
         {/* As in the editor (ChapterBar): the chapter, and Éditer | Lire at the same place. */}
@@ -417,9 +434,10 @@ export function Reading({ me }: { me: Me }) {
             ))}
           </select>
           <ModeSwitch mode="read" edit={exit} read={`/r/${id}/read${chapter ? `?chapter=${chapter.id}` : ''}`} />
-        </div>
-        <div className="reading-progress" title={t(`${Math.round((100 * at) / Math.max(1, steps.length - 1))} % du chapitre`, `${Math.round((100 * at) / Math.max(1, steps.length - 1))}% of the chapter`)}>
-          <span style={{ width: `${(100 * at) / Math.max(1, steps.length - 1)}%` }} />
+          {/* In the bar's bottom margin: the board stays where the editor's is. */}
+          <div className="reading-progress" title={t(`${Math.round((100 * at) / Math.max(1, steps.length - 1))} % du chapitre`, `${Math.round((100 * at) / Math.max(1, steps.length - 1))}% of the chapter`)}>
+            <span style={{ width: `${(100 * at) / Math.max(1, steps.length - 1)}%` }} />
+          </div>
         </div>
         <div className="reading-board">
           <Board fen={fen} orientation={data.color} lastMove={last?.uci} lastMoveNags={last?.nags} shapes={shapes} />
@@ -436,18 +454,21 @@ export function Reading({ me }: { me: Me }) {
             setTouchX(null);
           }}
         >
-          <div className="reading-move">{last ? label(last, step.line.length - 1) : <span className="muted">{chapter?.name}</span>}</div>
+          {/* The move on the left, the coach on the right; its words below, on the whole width
+              (long comments take less height). */}
+          <div className="reading-head">
+            <div className="reading-move">{last ? label(last, step.line.length - 1) : <span className="muted">{chapter?.name}</span>}</div>
+            {!empty && (said || comment) && <BotAvatar name={COACH.face} size={44} />}
+          </div>
           {empty ? (
             <p className="muted">{t('Ce chapitre n’a pas encore de coups.', 'This chapter has no moves yet.')}</p>
           ) : (
-            (words || (last?.comment && !done)) && (
+            (said || comment) && (
               <div className="coach" key={at}>
-                <BotAvatar name={COACH.face} size={48} />
                 <div className="coach-bubble">
-                  <span className="coach-name">{COACH.name}</span>
-                  {words && <p>{words}</p>}
+                  {said && <p>{said}</p>}
                   {/* The repertoire's own comment of the move, in the coach's voice. */}
-                  {last?.comment && !done && <p className="coach-comment">{last.comment}</p>}
+                  {comment && <p className="coach-comment">{comment}</p>}
                 </div>
               </div>
             )

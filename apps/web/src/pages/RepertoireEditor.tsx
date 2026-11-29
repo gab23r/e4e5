@@ -8,8 +8,7 @@ import { api, type Gap, type Me, type RepertoireDetail, type StoredMove } from '
 import { chapterForLine, chapterForPosition, chapterRoot, playLine } from '../chapters';
 import { ChapterBar } from '../components/ChapterBar';
 import { CoachOffer } from '../components/CoachOffer';
-import { StudySyncDialog } from '../components/StudySyncDialog';
-import { PushDialog } from '../components/PushDialog';
+import { useRepertoireMenu } from '../components/RepertoireMenu';
 import type { DropTarget } from '../components/useMoveDrag';
 import { MoveChips } from '../components/MoveChips';
 import { MoveActionsDialog } from '../components/MoveActionsDialog';
@@ -50,8 +49,6 @@ export function RepertoireEditor({ me }: { me: Me }) {
   // or the page is left (kept here: the chapter's address replaces the entry and its state).
   const location = useLocation();
   const [offerRead, setOfferRead] = useState(() => !!(location.state as { imported?: boolean } | null)?.imported);
-  const [syncOpen, setSyncOpen] = useState(false);
-  const [pushOpen, setPushOpen] = useState(false);
   const [organizing, setOrganizing] = useState(false);
   /** Move whose comment is being written (id), or null. */
   const [commentEdit, setCommentEdit] = useState<number | null>(null);
@@ -196,29 +193,6 @@ export function RepertoireEditor({ me }: { me: Me }) {
     mutationFn: (g: Gap) => api.ignoreGap(g.fen, g.move!.uci),
     onMutate: (g) => setIgnoredNow((s) => new Set(s).add(`${g.fen} ${g.move!.uci}`)),
     onSettled: () => qc.invalidateQueries({ queryKey: ['gaps'] }),
-  });
-  const restoreGaps = useMutation({
-    mutationFn: api.restoreGaps,
-    onSuccess: async () => {
-      setIgnoredNow(new Set());
-      await qc.invalidateQueries({ queryKey: ['gaps'] });
-    },
-  });
-  const renameRep = useMutation({
-    mutationFn: (name: string) => api.renameRepertoire(id, name),
-    onSuccess: () => Promise.all([refresh(), qc.invalidateQueries({ queryKey: ['repertoires'] })]),
-  });
-  const toggleActive = useMutation({
-    mutationFn: () => api.setRepertoireActive(id, !data!.active),
-    onSuccess: () =>
-      Promise.all([refresh(), qc.invalidateQueries({ queryKey: ['repertoires'] }), qc.invalidateQueries({ queryKey: ['training-summary'] })]),
-  });
-  const deleteRep = useMutation({
-    mutationFn: () => api.deleteRepertoire(id),
-    onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ['repertoires'] });
-      navigate('/repertoires');
-    },
   });
   const deleteMove = useMutation({ mutationFn: (m: StoredMove) => api.deleteMove(chapterId, m.id), onSuccess: refresh });
   /**
@@ -463,6 +437,21 @@ export function RepertoireEditor({ me }: { me: Me }) {
     return out;
   }, [explorer.data, rep, fen, here, engineOn, engine.lines[0]?.pv[0]?.uci, levelBest?.uci, options, selected, missingHere]);
 
+  // The ⋯ menu, the same in the reading (components/RepertoireMenu).
+  const ignoredInRep = data ? gapReport.data?.[data.color] : undefined;
+  const menu = useRepertoireMenu({
+    repertoire: data,
+    chapterId,
+    ignoredCount: (ignoredInRep?.ignored?.[id] ?? 0) + (ignoredInRep?.gaps.filter((g) => g.repertoireId === id && isIgnored(g)).length ?? 0),
+    onRestored: () => setIgnoredNow(new Set()),
+    onOrganize: () => setOrganizing(true),
+  });
+  // ?organize=1 (the reading's ⋯ menu): the chapters' dialog at once.
+  useEffect(() => {
+    if (!params.get('organize') || !data) return;
+    setOrganizing(true);
+    setParams(chapterId ? { chapter: chapterId } : {}, { replace: true });
+  }, [params, data]);
   if (isLoading) return <p className="muted">{t('Chargement…', 'Loading…')}</p>;
   const colorReport = data ? gapReport.data?.[data.color] : undefined;
   // Without the holes the repertoire covers now (saved since the report: hidden at once, until the
@@ -474,7 +463,6 @@ export function RepertoireEditor({ me }: { me: Me }) {
   const holes = colorReport?.gaps.filter((g) => g.repertoireId === id && inChapter(g) && !isIgnored(g) && !covered(g));
   // Only those of the position on the board (its orange arrows) are listed.
   const holesHere = holes?.filter((g) => g.fen === fen) ?? [];
-  const ignoredCount = (colorReport?.ignored?.[id] ?? 0) + (colorReport?.gaps.filter((g) => g.repertoireId === id && isIgnored(g)).length ?? 0);
   if (error || !data) return <p className="error">{t('Impossible de charger le répertoire.', 'Could not load the repertoire.')}</p>;
 
   const last = line[ply - 1];
@@ -490,44 +478,9 @@ export function RepertoireEditor({ me }: { me: Me }) {
         `${data.color === 'white' ? 'Blancs' : 'Noirs'} · ${plural(data.chapters.length, 'chapitre', 'chapitres')}${data.active ? '' : ' · en pause'}`,
         `${data.color === 'white' ? 'White' : 'Black'} · ${plural(data.chapters.length, 'chapter', 'chapters')}${data.active ? '' : ' · paused'}`,
       )}
-      menu={[
-        // (Was a button next to the chapters: the Éditer | Lire switch took its place.)
-        {
-          label: data.chapters.length > 1 ? t('S’entraîner sur ce chapitre', 'Train this chapter') : t('S’entraîner', 'Train'),
-          to: `/r/${id}/train${data.chapters.length > 1 && chapterId ? `?chapter=${chapterId}` : ''}`,
-        },
-        ...(ignoredCount > 0
-          ? [{ label: t(`Rétablir ${plural(ignoredCount, 'coup manquant ignoré', 'coups manquants ignorés')}`, `Restore ${plural(ignoredCount, 'ignored missing move', 'ignored missing moves')}`), onClick: () => restoreGaps.mutate() }]
-          : []),
-        { label: t('Organiser les chapitres', 'Organise the chapters'), onClick: () => setOrganizing(true) },
-        ...(data.lichessStudyId
-          ? [
-              { label: t('Mettre à jour depuis Lichess', 'Update from Lichess'), onClick: () => setSyncOpen(true) },
-              { label: t('Pousser sur Lichess', 'Push to Lichess'), onClick: () => setPushOpen(true) },
-              { label: t('Voir l’étude sur Lichess', 'See the study on Lichess'), onClick: () => window.open(`https://lichess.org/study/${data.lichessStudyId}`, '_blank', 'noopener') },
-            ]
-          : [
-              { label: t('Lier à une étude Lichess…', 'Link to a Lichess study…'), onClick: () => setSyncOpen(true) },
-              { label: t('Créer l’étude sur Lichess', 'Create the study on Lichess'), onClick: () => setPushOpen(true) },
-            ]),
-        { label: data.active ? t('Mettre le répertoire en pause', 'Pause the repertoire') : t('Reprendre l’entraînement', 'Resume training'), onClick: () => toggleActive.mutate() },
-        {
-          label: t('Renommer le répertoire', 'Rename the repertoire'),
-          onClick: () => {
-            const next = prompt(t('Nouveau nom', 'New name'), data.name)?.trim();
-            if (next && next !== data.name) renameRep.mutate(next);
-          },
-        },
-        {
-          label: t('Supprimer le répertoire', 'Delete the repertoire'),
-          danger: true,
-          onClick: () =>
-            confirm(t(`Supprimer le répertoire « ${data.name} », ses chapitres et tous leurs coups ?`, `Delete the repertoire “${data.name}”, its chapters and all their moves?`)) && deleteRep.mutate(),
-        },
-      ]}
+      menu={menu.items}
     />
-    {syncOpen && <StudySyncDialog repertoire={data} onClose={() => setSyncOpen(false)} />}
-    {pushOpen && <PushDialog repertoire={data} onClose={() => setPushOpen(false)} />}
+    {menu.dialogs}
     {acting && (
       <MoveActionsDialog
         san={acting.san}
@@ -572,9 +525,10 @@ export function RepertoireEditor({ me }: { me: Me }) {
             />
           }
         />
-        <div className="board-row">
-          {/* Always there (empty when the engine is off): toggling it does not resize the board. */}
-          <EvalBar line={engineOn ? engine.lines[0] : undefined} orientation={data.color} off={!engineOn} />
+        {/* Sized and placed as the reading's board (Éditer | Lire: the board does not move). The
+            evaluation bar, analysis on, lies over its left edge (the board keeps its size). */}
+        <div className="editor-main-board">
+          {engineOn && <EvalBar line={engine.lines[0]} orientation={data.color} />}
           <Board fen={fen} orientation={data.color} lastMove={last?.uci} lastMoveNags={lastStored?.nags} shapes={shapes} onMove={play} />
         </div>
         {/* Back: ◀ (or a click on a move of the line, ←). Forward: the green button (or →). */}
