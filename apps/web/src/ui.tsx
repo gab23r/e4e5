@@ -32,6 +32,8 @@ const paths = {
   flag: 'M5 21V4M5 4h11l-2 4 2 4H5',
   /** Skip (a move and what follows it). */
   skip: 'M5 5l9 7-9 7zM17 5v14',
+  /** Back to the start (of a variation): the skip icon the other way. */
+  skipBack: 'M19 5l-9 7 9 7zM7 5v14',
   replay: 'M3 12a9 9 0 1 0 2.6-6.4L3 8M3 3v5h5',
   /** A light bulb (Indice). */
   bulb: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z',

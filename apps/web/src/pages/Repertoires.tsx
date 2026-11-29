@@ -1,6 +1,7 @@
 import { START_FEN, type Color } from '@e4e5/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { readingOf } from '../readingProgress';
 import { api, type Me, type RepertoireSummary, type TrainingSummary } from '../api';
 import { locale, t } from '../i18n';
 import { useTrainingSummary } from '../useTrainingSummary';
@@ -163,6 +164,9 @@ function RepertoireRow({ rep, counts, missing, firstGap }: {
 }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
+  // The reading with the coach: the share read (kept on the device by the reading).
+  const read = readingOf(rep.id).share ?? 0;
+  const pctRead = Math.floor(100 * read);
   const toggle = useMutation({
     mutationFn: () => api.setRepertoireActive(rep.id, !rep.active),
     onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: ['repertoires'] }), qc.invalidateQueries({ queryKey: ['training-summary'] }), qc.invalidateQueries({ queryKey: ['games-report'] })]),
@@ -242,9 +246,15 @@ function RepertoireRow({ rep, counts, missing, firstGap }: {
           {/* Together: they go under the switch when the card is narrow (phone). */}
           <span className="rep-buttons">
             {/* Lire: its chapters read with the coach (before training them, e.g. a study just imported). */}
-            <button type="button" className="btn btn-sm rep-read" onClick={() => navigate(`/r/${rep.id}/read`)} title={t('Lire ce répertoire avec le coach', 'Read this repertoire with the coach')}>
+            {/* Started: "Continuer" where the reading was left, with the share read (all chapters). */}
+            <button
+              type="button"
+              className="btn btn-sm rep-read"
+              onClick={() => navigate(`/r/${rep.id}/read`)}
+              title={read > 0 ? t(`Continuer la lecture là où vous en étiez (${pctRead} % lu)`, `Go on reading where you left off (${pctRead}% read)`) : t('Lire ce répertoire avec le coach', 'Read this repertoire with the coach')}
+            >
               <BotAvatar name={COACH_FACE} size={20} />
-              {t('Lire', 'Read')}
+              {read > 0 && read < 1 ? t(`Continuer · ${pctRead} %`, `Continue · ${pctRead}%`) : read >= 1 ? t('Relire · 100 %', 'Read again · 100%') : t('Lire', 'Read')}
             </button>
             <Button size="sm" icon="play" onClick={() => navigate(`/r/${rep.id}/train?mode=test`)}>{t('Jouer', 'Play')}</Button>
           </span>

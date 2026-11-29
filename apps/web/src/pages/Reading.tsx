@@ -11,7 +11,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { DrawShape } from 'chessground/draw';
 import type { Key } from 'chessground/types';
-import { api, type Me } from '../api';
+import { api, type Me, type StoredMove } from '../api';
+import { markRead, readingOf, shareRead } from '../readingProgress';
 import { chapterRoot } from '../chapters';
 import { Board } from '../components/Board';
 import { BotAvatar, COACH_FACE } from '../components/BotAvatar';
@@ -89,7 +90,8 @@ export function Reading({ me }: { me: Me }) {
   const navigate = useNavigate();
   const { data, isLoading, error } = useQuery({ queryKey: ['repertoire', id], queryFn: () => api.repertoire(id) });
   const chapters = data?.chapters ?? [];
-  const chapter = chapters.find((c) => c.id === params.get('chapter')) ?? chapters[0];
+  // The chapter asked, else the one where the reading was left, else the first.
+  const chapter = chapters.find((c) => c.id === params.get('chapter')) ?? chapters.find((c) => c.id === readingOf(id).chapter) ?? chapters[0];
   const index = chapters.findIndex((c) => c.id === chapter?.id);
   const nextChapter = chapters[index + 1];
   const root = chapter ? chapterRoot(chapter) : START_FEN;
@@ -99,7 +101,16 @@ export function Reading({ me }: { me: Me }) {
   /** The moves skipped ("Passer"): the steps of their subtrees are jumped over, wherever they come. */
   const [skipped, setSkipped] = useState<RepMove[][]>([]);
   const restart = () => (setAt(0), setSkipped([]));
-  useEffect(restart, [chapter?.id]);
+  // A chapter opened: the reading goes on where it was left in it (the same line), unless a
+  // position is asked (?fen=, below).
+  useEffect(() => {
+    restart();
+    if (!chapter || params.get('fen')) return;
+    const saved = readingOf(id).lines[chapter.id];
+    if (!saved) return;
+    const k = steps.findIndex((s) => s.line.map((m) => m.uci).join(',') === saved);
+    if (k > 0) setAt(k);
+  }, [chapter?.id]);
   // ?fen= (from the editor's Lire): the reading starts on the first step showing that position.
   const startFen = params.get('fen');
   useEffect(() => {
@@ -109,6 +120,13 @@ export function Reading({ me }: { me: Me }) {
     setParams(chapter ? { chapter: chapter.id } : {}, { replace: true });
   }, [startFen, steps, data]);
   const step: Step = steps[Math.min(at, steps.length - 1)]!;
+  // Each step shown: its moves are read, and the reading goes on from it next time.
+  const [, setProgressed] = useState(0);
+  useEffect(() => {
+    if (!data || !chapter) return;
+    markRead(id, data.moves, chapter.id, step.line as StoredMove[]);
+    setProgressed((n) => n + 1);
+  }, [step, chapter?.id, data]);
   /** `l` goes through the line `prefix` (the same moves first). */
   const inside = (l: RepMove[], prefix: RepMove[]) => l.length >= prefix.length && prefix.every((m, k) => l[k]!.fromFen === m.fromFen && l[k]!.uci === m.uci);
   const hidden = (k: number, also: RepMove[][] = skipped) => steps[k]!.say?.kind !== 'done' && also.some((p) => inside(steps[k]!.line, p));
@@ -128,6 +146,18 @@ export function Reading({ me }: { me: Me }) {
    * reading would come back to them (their variations are read later), until "Relire".
    */
   const canSkip = step.line.length > 0 && step.say?.kind !== 'done';
+  /**
+   * "Revenir", the other way: the start of the line being read (the step announcing its variation,
+   * or the chapter's start); from that start, the start of the line before. Skipped ones are jumped over.
+   */
+  const rewindTo = (() => {
+    for (let k = at - 1; k >= 0; k--) {
+      const kind = steps[k]!.say?.kind;
+      if ((kind === 'jump' || kind === 'start') && !hidden(k)) return k;
+    }
+    return undefined;
+  })();
+  const rewind = () => rewindTo !== undefined && setAt(rewindTo);
   const skip = () => {
     if (!canSkip) return;
     const also = [...skipped, step.line];
@@ -380,6 +410,7 @@ export function Reading({ me }: { me: Me }) {
       if ((e.target as HTMLElement).closest('textarea, input, select')) return;
       if ((e.key === 'ArrowRight' && e.shiftKey) || e.key === 's') return (e.preventDefault(), skip());
       if (e.key === 'ArrowRight' || e.key === ' ') (e.preventDefault(), forward());
+      if ((e.key === 'ArrowLeft' && e.shiftKey) || e.key === 'r') return (e.preventDefault(), rewind());
       if (e.key === 'ArrowLeft') (e.preventDefault(), back());
       if (e.key === 'Escape') navigate(exit, { replace: true });
     };
@@ -407,6 +438,9 @@ export function Reading({ me }: { me: Me }) {
   const ahead = next && next.length === step.line.length + 1 && next.slice(0, -1).every((m, k) => m === step.line[k]) ? next.at(-1) : undefined;
   const shapes: DrawShape[] = ahead ? [{ orig: ahead.uci.slice(0, 2) as Key, dest: ahead.uci.slice(2, 4) as Key, brush: 'repertoire' }] : [];
   const done = step.say?.kind === 'done';
+  // Share of the moves read, the repertoire's (all chapters) and each chapter's.
+  const reading = readingOf(id);
+  const readPct = (moves: StoredMove[]) => Math.floor(100 * shareRead(reading, moves));
 
   return (
     <div className="reading">
@@ -416,8 +450,8 @@ export function Reading({ me }: { me: Me }) {
         backInHistory
         title={data.name}
         subtitle={t(
-          `${data.color === 'white' ? 'Blancs' : 'Noirs'} · ${plural(chapters.length, 'chapitre', 'chapitres')}`,
-          `${data.color === 'white' ? 'White' : 'Black'} · ${plural(chapters.length, 'chapter', 'chapters')}`,
+          `${data.color === 'white' ? 'Blancs' : 'Noirs'} · ${plural(chapters.length, 'chapitre', 'chapitres')} · lu à ${readPct(data.moves)} %`,
+          `${data.color === 'white' ? 'White' : 'Black'} · ${plural(chapters.length, 'chapter', 'chapters')} · ${readPct(data.moves)}% read`,
         )}
         menu={menu.items}
       />
@@ -429,7 +463,7 @@ export function Reading({ me }: { me: Me }) {
           <select value={chapter?.id ?? ''} onChange={(e) => setParams({ chapter: e.target.value }, { replace: true })} aria-label={t('Chapitre', 'Chapter')}>
             {chapters.map((c, k) => (
               <option key={c.id} value={c.id}>
-                {k + 1}. {c.name}
+                {k + 1}. {c.name} ({t(`${readPct(data.moves.filter((m) => m.chapterId === c.id))} %`, `${readPct(data.moves.filter((m) => m.chapterId === c.id))}%`)})
               </option>
             ))}
           </select>
@@ -444,7 +478,7 @@ export function Reading({ me }: { me: Me }) {
         </div>
 
         <div
-          className="reading-text"
+          className="reading-text panel"
           onTouchStart={(e) => setTouchX(e.touches[0]!.clientX)}
           onTouchEnd={(e) => {
             if (touchX === null) return;
@@ -490,6 +524,16 @@ export function Reading({ me }: { me: Me }) {
       <nav className="reading-nav">
         <button type="button" onClick={back} disabled={at === 0} aria-label={t('Précédent', 'Previous')}>
           <Icon name="back" size={26} />
+        </button>
+        <button
+          type="button"
+          className="reading-skip"
+          onClick={rewind}
+          disabled={rewindTo === undefined}
+          title={t('Revenir au début de cette variante, puis à la précédente (r)', 'Back to the start of this variation, then to the previous one (r)')}
+        >
+          <Icon name="skipBack" size={20} />
+          {t('Revenir', 'Back')}
         </button>
         <button
           type="button"

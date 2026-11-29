@@ -902,20 +902,15 @@ table.explorer tr.move-detail table.games { font-size: 0.85rem; }
 .rep-moves li.drop-after::after { bottom: -4px; }
 .rep-moves li.paused-zone { display: flex; align-items: center; gap: 6px; min-height: 36px; margin-top: 10px; padding: 4px 10px; position: relative; border-top: 1px dashed var(--border); border-radius: 0; color: var(--muted); font-size: 0.82rem; }
 .rep-moves li.paused-zone.drop-target { background: var(--surface-2); color: var(--text); border: 1px dashed var(--muted); border-radius: 6px; }
-/* The editor's board (pages/RepertoireEditor.tsx): the size and place of the reading's (.reading-board). */
-.editor-main-board { position: relative; width: min(100%, 560px, calc(100dvh - 330px)); min-width: min(100%, 300px); margin: 0 auto; }
+/* The editor's board (pages/RepertoireEditor.tsx): the size and place of the reading's (.reading-board).
+   Phone: inside the page's margins, so the evaluation bar fits in the left one (the board never
+   moves when the analysis is turned on). */
+.editor-main-board { position: relative; width: min(100% - 2 * var(--page-pad), 560px, calc(100dvh - 330px)); min-width: min(100% - 2 * var(--page-pad), 300px); margin: 0 auto; }
 @media (min-width: 900px) { .editor-main-board { margin: 0; width: min(100%, calc(100dvh - 300px)); min-width: 0; } }
-/* Analysis on: the evaluation bar left of the board, in the page's margin (the board keeps its
-   size and place). Phone: thin, without its number (in the analysis table). */
-.editor-main-board > .eval-bar { position: absolute; right: calc(100% + 3px); top: 0; bottom: 0; width: 8px; pointer-events: none; }
+/* Analysis on: the evaluation bar left of the board, in the page's margin. Phone: thin, without
+   its number (in the analysis table). */
+.editor-main-board > .eval-bar { position: absolute; right: calc(100% + 2px); top: 0; bottom: 0; width: 8px; pointer-events: none; }
 .editor-main-board > .eval-bar .eval-label { display: none; }
-/* Phone: the board goes from edge to edge; the bar on, it leaves room for it on the left. */
-@media (max-width: 899px) {
-  .editor-main-board:has(> .eval-bar) {
-    --w: min(100% - 12px, 560px, calc(100dvh - 330px));
-    width: var(--w); margin-left: max(12px, calc((100% - var(--w)) / 2)); margin-right: auto;
-  }
-}
 @media (min-width: 900px) {
   .editor-main-board > .eval-bar { right: calc(100% + 5px); width: 16px; }
   .editor-main-board > .eval-bar .eval-label { display: block; }
@@ -1260,7 +1255,7 @@ a.card.home-gap.compact .home-gap-text { font-size: 0.92rem; line-height: 1.4; }
 .reading-bar { position: relative; }
 .reading-progress { position: absolute; left: var(--page-pad); right: var(--page-pad); bottom: 2px; height: 3px; border-radius: 2px; background: var(--surface-2); overflow: hidden; }
 .reading-progress span { display: block; height: 100%; background: var(--accent); transition: width 0.25s; }
-.reading-board { width: min(100%, 560px, calc(100dvh - 330px)); min-width: min(100%, 300px); margin: 0 auto 14px; }
+.reading-board { width: min(100% - 2 * var(--page-pad), 560px, calc(100dvh - 330px)); min-width: min(100% - 2 * var(--page-pad), 300px); margin: 0 auto 14px; }
 .reading-text { flex: 1; padding: 0 var(--page-pad); display: flex; flex-direction: column; gap: 12px; touch-action: pan-y; }
 .reading-move { font-size: 1.4rem; font-weight: 800; }
 .reading-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -1287,3 +1282,6 @@ a.card.home-gap.compact .home-gap-text { font-size: 0.92rem; line-height: 1.4; }
 .coach-bubble p + p { margin-top: 8px; }
 .coach-bubble .coach-comment { white-space: pre-wrap; }
 .reading-nav button.reading-skip { flex: 0 1 120px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 0.9rem; font-weight: 700; color: var(--text-2); }
+/* The reading's text in a card, as the editor's panel beside / under the board (Éditer | Lire alike). */
+.reading-text.panel { flex: none; margin: 0 var(--page-pad); padding: 14px 16px; }
+@media (min-width: 900px) { .reading-text.panel { margin: 0; } }
