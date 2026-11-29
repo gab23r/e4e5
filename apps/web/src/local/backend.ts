@@ -232,7 +232,15 @@ export const localApi = {
   gaps: async (speeds, ratings, cutoff) => {
     const s = await localStats(speeds, ratings);
     if (!s) notOnDevice();
-    return run(async (db) => gapsAnalysis(db, LOCAL_USER, { speeds, ratings, cutoff }, s.stored));
+    // The files hold every position above their threshold: one missing from them has (almost) no
+    // game, known as such, not unknown (the lines behind it are shortened there, see core findGaps).
+    const none = { white: 0, draws: 0, black: 0, moves: [] };
+    const stored: typeof s.stored = async (fens) => {
+      const found = await s.stored(fens);
+      for (const fen of fens) if (!found.has(fen)) found.set(fen, { data: none, exact: true });
+      return found;
+    };
+    return run(async (db) => gapsAnalysis(db, LOCAL_USER, { speeds, ratings, cutoff }, stored));
   },
   ignoreGap: (fen, uci) => run(async (db) => ignoreGap(db, LOCAL_USER, fen, uci)),
   restoreGaps: () => run(async (db) => restoreGaps(db, LOCAL_USER)),

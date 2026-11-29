@@ -208,7 +208,12 @@ export function findGaps(
 
   for (const fen of order) {
     const p = prob.get(fen);
-    if (!p) continue; // only behind positions too rare to explore
+    if (p === undefined) continue; // only behind positions too rare to explore
+    if (p === 0) {
+      // A prepared reply listed with no game: never reached (the lines behind it are shortened on it).
+      if (!reached.has(fen)) reached.set(fen, 0);
+      continue;
+    }
     const mass = plyMass.get(fen)!;
     /** The preparation of a share (of p) of these games ends here. */
     const stop = (q: number, kind: PrepEnd['kind']) => {
@@ -258,6 +263,9 @@ export function findGaps(
         unknown += p;
         stop(p, 'no-stats');
         if (!node.stats) missing.set(fen, p);
+        // Statistics known but without a game: my prepared replies are never reached (0, not
+        // unknown, so the lines behind them are shortened on it), unless explored by another move order.
+        else for (const m of rep.movesAt(fen)) if (!prob.has(m.toFen) && !reached.has(m.toFen)) reached.set(m.toFen, 0);
         break;
       case 'mine':
         for (const e of node.edges) flow(e, p * e.share);

@@ -4,6 +4,7 @@
  * of the page) opens the dialog organising them (order, pause, rename, move, delete, new chapter).
  */
 import type { Color } from '@e4e5/core';
+import type { ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, type ChapterInfo, type StoredMove } from '../api';
 import { t } from '../i18n';
@@ -21,7 +22,7 @@ export function ChapterBar({
   onMovedAway,
   organizing,
   onOrganize,
-  trainTo,
+  extra,
 }: {
   repertoireId: string;
   color: Color;
@@ -36,8 +37,8 @@ export function ChapterBar({
   /** The dialog organising the chapters is open (asked from the page menu). */
   organizing: boolean;
   onOrganize: (open: boolean) => void;
-  /** The training of the chapter open (the whole repertoire when it has one chapter). */
-  trainTo?: string;
+  /** At the end of the bar (the Éditer | Lire switch). */
+  extra?: ReactNode;
 }) {
   const qc = useQueryClient();
   const count = new Map<string, number>();
@@ -78,11 +79,7 @@ export function ChapterBar({
       {!chapters.length && (
         <Button size="sm" variant="primary" icon="plus" onClick={() => onOrganize(true)}>{t('Nouveau chapitre', 'New chapter')}</Button>
       )}
-      {chapters.length > 0 && trainTo && (
-        <Button icon="target" to={trainTo} title={chapters.length > 1 ? t('S’entraîner sur ce chapitre', 'Train this chapter') : t('S’entraîner', 'Train')}>
-          {t('S’entraîner', 'Train')}
-        </Button>
-      )}
+      {extra}
       {change.error && <p className="error small-text">{change.error.message}</p>}
       {organizing && (
         <ChaptersDialog

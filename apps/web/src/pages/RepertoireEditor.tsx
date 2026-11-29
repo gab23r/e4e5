@@ -3,10 +3,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { DrawShape } from 'chessground/draw';
 import type { Key } from 'chessground/types';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, type Gap, type Me, type RepertoireDetail, type StoredMove } from '../api';
 import { chapterForLine, chapterForPosition, chapterRoot, playLine } from '../chapters';
 import { ChapterBar } from '../components/ChapterBar';
+import { CoachOffer } from '../components/CoachOffer';
 import { StudySyncDialog } from '../components/StudySyncDialog';
 import { PushDialog } from '../components/PushDialog';
 import type { DropTarget } from '../components/useMoveDrag';
@@ -23,7 +24,7 @@ import { explorerParams, rangeLabel, useSettings } from '../settings';
 import { LEVEL_STEPS, topLevelMove, useBestMoves, useLevelDepth } from '../components/BestMoves';
 import { Suggestions } from '../components/Suggestions';
 import { t } from '../i18n';
-import { Button, Icon, PageHeader, plural } from '../ui';
+import { Button, Icon, ModeSwitch, PageHeader, plural } from '../ui';
 import { useGaps } from '../useGaps';
 
 
@@ -45,6 +46,10 @@ export function RepertoireEditor({ me }: { me: Me }) {
   const [line, setLine] = useState<LineMove[]>([]);
   const [ply, setPly] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
+  // Just imported from a Lichess study (NewRepertoire): the coach offers to read it, until declined
+  // or the page is left (kept here: the chapter's address replaces the entry and its state).
+  const location = useLocation();
+  const [offerRead, setOfferRead] = useState(() => !!(location.state as { imported?: boolean } | null)?.imported);
   const [syncOpen, setSyncOpen] = useState(false);
   const [pushOpen, setPushOpen] = useState(false);
   const [organizing, setOrganizing] = useState(false);
@@ -486,6 +491,11 @@ export function RepertoireEditor({ me }: { me: Me }) {
         `${data.color === 'white' ? 'White' : 'Black'} · ${plural(data.chapters.length, 'chapter', 'chapters')}${data.active ? '' : ' · paused'}`,
       )}
       menu={[
+        // (Was a button next to the chapters: the Éditer | Lire switch took its place.)
+        {
+          label: data.chapters.length > 1 ? t('S’entraîner sur ce chapitre', 'Train this chapter') : t('S’entraîner', 'Train'),
+          to: `/r/${id}/train${data.chapters.length > 1 && chapterId ? `?chapter=${chapterId}` : ''}`,
+        },
         ...(ignoredCount > 0
           ? [{ label: t(`Rétablir ${plural(ignoredCount, 'coup manquant ignoré', 'coups manquants ignorés')}`, `Restore ${plural(ignoredCount, 'ignored missing move', 'ignored missing moves')}`), onClick: () => restoreGaps.mutate() }]
           : []),
@@ -529,6 +539,17 @@ export function RepertoireEditor({ me }: { me: Me }) {
         onClose={() => setActing(null)}
       />
     )}
+    {offerRead && data.moves.length > 0 && (
+      <CoachOffer
+        text={
+          data.chapters.length > 1
+            ? t(`Étude importée ! Lire ses ${data.chapters.length} chapitres avec Ivan, votre coach, avant de les réviser ?`, `Study imported! Read its ${data.chapters.length} chapters with Ivan, your coach, before reviewing them?`)
+            : t('Étude importée ! La lire avec Ivan, votre coach, avant de la réviser ?', 'Study imported! Read it with Ivan, your coach, before reviewing it?')
+        }
+        to={`/r/${id}/read${data.chapters[0] ? `?chapter=${data.chapters[0].id}` : ''}`}
+        onDismiss={() => setOfferRead(false)}
+      />
+    )}
     <div className="editor">
       <div className="editor-board">
         <ChapterBar
@@ -542,7 +563,14 @@ export function RepertoireEditor({ me }: { me: Me }) {
           onMovedAway={(to, c) => navigate(`/r/${to}?chapter=${c}`)}
           organizing={organizing}
           onOrganize={setOrganizing}
-          trainTo={`/r/${id}/train${data.chapters.length > 1 && chapterId ? `?chapter=${chapterId}` : ''}`}
+          extra={
+            <ModeSwitch
+              mode="edit"
+              edit={`/r/${id}${chapterId ? `?chapter=${chapterId}` : ''}`}
+              // The reading starts on the chapter and the position of the board.
+              read={`/r/${id}/read?${new URLSearchParams({ ...(chapterId ? { chapter: chapterId } : {}), ...(ply > 0 ? { fen } : {}) })}`}
+            />
+          }
         />
         <div className="board-row">
           {/* Always there (empty when the engine is off): toggling it does not resize the board. */}

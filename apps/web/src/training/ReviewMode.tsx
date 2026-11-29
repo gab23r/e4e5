@@ -394,11 +394,15 @@ export function ReviewMode({
       if (t.fen !== done.target.fen && source.stateOf(t.fen, horizon).status === 'due') pending.add(t.fen);
     }
     const byFen = new Map(source.positions.map((t) => [t.fen, t]));
+    // The positions this line went through: a repetition of moves (a cycle in the repertoire)
+    // never brings it back to one of them, or it would go round for ever (a position just learnt
+    // is due again within minutes, so it is "pending" again).
+    const onLine = new Set([...done.target.path.map((m) => m.fromFen), done.target.fen, played.toFen]);
     // Opponent replies leading to a position to train, not already answered in this session
     // (unless it is waiting again in the queue).
     const options = source.rep.movesAt(played.toFen).flatMap((reply) => {
       const target = byFen.get(reply.toFen);
-      if (!target || target.fen === done.target.fen) return [];
+      if (!target || onLine.has(target.fen)) return [];
       if (!pending.has(target.fen) && answered.current.has(target.fen)) return [];
       return [{ reply, target, dist: distanceTo(source.rep, target.fen, pending) }];
     });
@@ -844,19 +848,46 @@ function Drill({
   if (played) moves = [...target.path, played];
   else if (!replied && lead) moves = target.path.slice(0, -1);
   else moves = target.path.slice(0, shown);
-  const last = moves.at(-1);
+
+  /** Going back over the moves of the line (< >, ← →): the ply shown, null: the live position. */
+  const [view, setView] = useState<{ round: number; ply: number } | null>(null);
+  const viewPly = view?.round === round && view.ply < moves.length ? view.ply : null;
+  const canPrev = (viewPly ?? moves.length) > 0;
+  const canNextMove = viewPly !== null;
+  const prevMove = () => {
+    if (canPrev) setView({ round, ply: (viewPly ?? moves.length) - 1 });
+  };
+  const nextMove = () => {
+    if (viewPly === null) return;
+    setView(viewPly + 1 >= moves.length ? null : { round, ply: viewPly + 1 });
+  };
+  const keys = useRef({ prevMove, nextMove });
+  keys.current = { prevMove, nextMove };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.key === 'ArrowLeft') keys.current.prevMove();
+      else if (e.key === 'ArrowRight') keys.current.nextMove();
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  const onBoard = viewPly === null ? moves : moves.slice(0, viewPly);
+  const last = onBoard.at(-1);
 
   const shapes = useMemo<DrawShape[]>(() => {
-    if (!asking) return [];
+    if (!asking || viewPly !== null) return [];
     if (isNew) return [...answerArrows(newHere), ...learntHere.map((m) => ({ ...answerArrows([m])[0]!, brush: 'learned' }))];
     if (revealed || alternative) return answerArrows([expected]);
     if (hinted) return [{ orig: expected.uci.slice(0, 2) as Key, brush: 'repertoire' }];
     return [];
-  }, [revealed, hinted, asking, expected, alternative, isNew, round]);
+  }, [revealed, hinted, asking, expected, alternative, isNew, round, viewPly]);
 
   const chapter = useMemo(() => source.chapterOf(target.fen, expected.uci), [source, target.fen, expected.uci]);
   /** This position in the repertoire editor (its chapter, the line on the board). */
-  const repertoireTo = `/r/${source.id}?${new URLSearchParams({ ...(chapter ? { chapter: chapter.id } : {}), line: moves.map((m) => m.uci).join(',') })}`;
+  const repertoireTo = `/r/${source.id}?${new URLSearchParams({ ...(chapter ? { chapter: chapter.id } : {}), line: onBoard.map((m) => m.uci).join(',') })}`;
 
   return (
     <div className="editor play-screen">
@@ -870,14 +901,14 @@ function Drill({
           {source.repertoireName}
           {chapter && chapter.name !== source.repertoireName && <span className="board-rep-chapter"> › {chapter.name}</span>}
         </Link>
-        <OpeningName ucis={moves.map((m) => m.uci)} />
+        <OpeningName ucis={onBoard.map((m) => m.uci)} />
         <Board
           fen={last?.toFen ?? source.root}
           orientation={source.color}
           lastMove={last?.uci}
           lastMoveNags={last?.nags}
           shapes={shapes}
-          onMove={asking ? play : undefined}
+          onMove={asking && viewPly === null ? play : undefined}
         />
         {lineDone && played && <LineDone text={t('Ligne revue', 'Line reviewed')} />}
         {pausedMove && asking && (
@@ -925,10 +956,10 @@ function Drill({
         disabled={!asking}
         solutionTitle={t('Jouer le coup attendu (compté comme aidé), puis la ligne continue', 'Play the expected move (counted as helped), then the line goes on')}
         onHint={hint}
-        onBack={onBack}
-        canBack={canBack}
-        onNext={onSkip}
-        repertoireTo={repertoireTo}
+        onPrev={prevMove}
+        canPrev={canPrev}
+        onNext={nextMove}
+        canNext={canNextMove}
       />
     </div>
   );

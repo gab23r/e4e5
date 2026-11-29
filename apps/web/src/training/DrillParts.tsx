@@ -194,18 +194,18 @@ export function LineDone({ text }: { text: string }) {
 }
 
 /**
- * The actions under the board: the line before (as a swipe to the right), one button for the
- * piece to move (Indice) then the solution, the next line (as a swipe to the left), and the
- * position in the repertoire.
+ * The actions under the board: the move before (<), one button for the piece to move (Indice)
+ * then the solution, the move after (>), and the position in the repertoire.
  */
 export function DrillActions({
   hinted,
   disabled,
   solutionTitle,
   onHint,
-  onBack,
-  canBack = false,
+  onPrev,
+  canPrev = false,
   onNext,
+  canNext = false,
   repertoireTo,
 }: {
   /** The piece is shown (or the answer): the button gives the solution. */
@@ -213,19 +213,21 @@ export function DrillActions({
   disabled: boolean;
   solutionTitle: string;
   onHint: () => void;
-  onBack?: () => void;
-  canBack?: boolean;
+  /** Back over the moves of the line, and forward again to the live position. */
+  onPrev?: () => void;
+  canPrev?: boolean;
   onNext?: () => void;
+  canNext?: boolean;
   /** The position in the repertoire editor. */
   repertoireTo?: string;
 }) {
   const navigate = useNavigate();
   return (
     <div className="play-actions">
-      {onBack && (
-        <button type="button" onClick={onBack} disabled={!canBack} title={t('Ligne précédente', 'Previous line')}>
+      {onPrev && (
+        <button type="button" onClick={onPrev} disabled={!canPrev} title={t('Coup précédent (←)', 'Previous move (←)')}>
           <Icon name="back" size={24} />
-          {t('Précédente', 'Previous')}
+          {t('Précédent', 'Previous')}
         </button>
       )}
       <button type="button" onClick={onHint} disabled={disabled} title={hinted ? solutionTitle : t('Montrer la pièce à jouer', 'Show the piece to move')}>
@@ -233,9 +235,9 @@ export function DrillActions({
         {hinted ? t('Solution', 'Solution') : t('Indice', 'Hint')}
       </button>
       {onNext && (
-        <button type="button" onClick={onNext} title={t('Ligne suivante (celle-ci est reposée plus tard)', 'Next line (this one is asked again later)')}>
+        <button type="button" onClick={onNext} disabled={!canNext} title={t('Coup suivant (→)', 'Next move (→)')}>
           <Icon name="chevron" size={24} />
-          {t('Suivante', 'Next')}
+          {t('Suivant', 'Next')}
         </button>
       )}
       {repertoireTo && (

@@ -28,6 +28,30 @@ describe('gap finder', () => {
     expect(kept.has(after('e2e4', 'a7a6', 'd2d4', 'b7b5'))).toBe(false);
   });
 
+  it('stops the lines behind a position whose statistics have no game', () => {
+    const r = rep('white', '1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 *');
+    const table = new Map([
+      [after('e2e4'), stats([['e7e5', 'e5', 100]])],
+      [after('e2e4', 'e7e5', 'g1f3'), stats([])], // known, but no game
+    ]);
+    const report = findGaps(r, (fen) => table.get(fen));
+    expect(report.reached.get(after('e2e4', 'e7e5', 'g1f3', 'b8c6'))).toBe(0);
+    const kept = keptPositions(trainingPositions(r), (f) => report.reached.get(f), 0.01);
+    expect(kept.has(after('e2e4', 'e7e5'))).toBe(true);
+    expect(kept.has(after('e2e4', 'e7e5', 'g1f3', 'b8c6'))).toBe(false);
+    expect(kept.has(after('e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1b5', 'a7a6'))).toBe(false);
+  });
+
+  it('stops the lines behind a prepared reply listed with no game', () => {
+    const r = rep('white', '1. e4 e5 (1... a6 2. d4 b5 3. Bd3 Bb7 4. Nf3) 2. Nf3 *');
+    const table = new Map([[after('e2e4'), stats([['e7e5', 'e5', 100], ['a7a6', 'a6', 0]])]]);
+    const report = findGaps(r, (fen) => table.get(fen));
+    expect(report.reached.get(after('e2e4', 'a7a6'))).toBe(0);
+    const kept = keptPositions(trainingPositions(r), (f) => report.reached.get(f), 0.01);
+    expect(kept.has(after('e2e4', 'a7a6'))).toBe(false);
+    expect(kept.has(after('e2e4', 'a7a6', 'd2d4', 'b7b5'))).toBe(false);
+  });
+
   it('finds unprepared opponent moves, weighted by their frequency', () => {
     const r = rep('white', '1. e4 e5 (1... c5 2. Nf3) 2. Nf3 *');
     const table = new Map([[after('e2e4'), stats([['e7e5', 'e5', 50], ['c7c5', 'c5', 30], ['e7e6', 'e6', 20]])]]);

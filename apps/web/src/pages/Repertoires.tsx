@@ -9,6 +9,7 @@ import { useGaps } from '../useGaps';
 import { lineText } from '../chessText';
 import { useLongPress } from '../components/useLongPress';
 import { MiniBoard } from '../components/MiniBoard';
+import { BotAvatar, COACH_FACE } from '../components/BotAvatar';
 
 const COLORS: { color: Color; label: string }[] = [
   { color: 'white', label: t('Avec les Blancs', 'With White') },
@@ -238,7 +239,15 @@ function RepertoireRow({ rep, counts, missing, firstGap }: {
             onChange={() => toggle.mutate()}
             label={rep.active ? t(`Mettre ${rep.name} en pause`, `Pause ${rep.name}`) : t(`Reprendre l’entraînement de ${rep.name}`, `Resume training ${rep.name}`)}
           />
-          <Button size="sm" icon="play" onClick={() => navigate(`/r/${rep.id}/train?mode=test`)}>{t('Jouer', 'Play')}</Button>
+          {/* Together: they go under the switch when the card is narrow (phone). */}
+          <span className="rep-buttons">
+            {/* Lire: its chapters read with the coach (before training them, e.g. a study just imported). */}
+            <button type="button" className="btn btn-sm rep-read" onClick={() => navigate(`/r/${rep.id}/read`)} title={t('Lire ce répertoire avec le coach', 'Read this repertoire with the coach')}>
+              <BotAvatar name={COACH_FACE} size={20} />
+              {t('Lire', 'Read')}
+            </button>
+            <Button size="sm" icon="play" onClick={() => navigate(`/r/${rep.id}/train?mode=test`)}>{t('Jouer', 'Play')}</Button>
+          </span>
         </div>
       </div>
     </div>

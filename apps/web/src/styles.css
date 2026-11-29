@@ -141,6 +141,15 @@ button.link:hover { background: var(--surface-3); }
 .page-header .subtitle { color: var(--muted); font-size: 0.87rem; margin-top: 2px; }
 .page-header .actions { display: flex; gap: 6px; align-items: center; }
 .page-header .back { margin-left: -8px; }
+/* The coach offering to read chapters just imported (components/CoachOffer.tsx). */
+.coach-offer { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 8px 10px 8px 8px; border: 1px solid var(--accent-soft); border-radius: var(--radius); background: var(--accent-soft); }
+.coach-offer p { flex: 1; min-width: 0; margin: 0; font-size: 0.9rem; font-weight: 600; }
+/* Éditer | Lire (ui.tsx ModeSwitch): two segments, the current one filled. */
+.mode-switch { display: inline-flex; flex: none; padding: 2px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); }
+.mode-switch a { display: inline-flex; align-items: center; gap: 5px; padding: 5px 11px; border-radius: 999px; color: var(--text-2); font-size: 0.84rem; font-weight: 700; white-space: nowrap; }
+.mode-switch a:hover { text-decoration: none; color: var(--text); }
+.mode-switch a.active { background: var(--accent); color: var(--accent-text, #fff); }
+@media (max-width: 420px) { .mode-switch a { padding: 5px 9px; } .mode-switch a svg { display: none; } }
 
 /* --- Cards, sections -------------------------------------------------------------------------- */
 .card, .panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; }
@@ -349,6 +358,7 @@ kbd { display: inline-block; min-width: 18px; padding: 0 4px; margin: 0 1px; bor
 .rep-row .meta { color: var(--muted); font-size: 0.85rem; margin-top: -3px; }
 .rep-row .badges { display: flex; gap: 4px; flex-wrap: wrap; }
 .rep-row .badges:empty { display: none; }
+.rep-read { gap: 6px; padding-left: 6px; }
 button.badge { border: 0; cursor: pointer; font-family: inherit; line-height: inherit; min-height: 0; transition: filter 0.15s; }
 button.badge:hover { filter: brightness(1.25); }
 button.badge:not(.warn, .hole, .accent, .danger):hover { background: var(--surface-3); }
@@ -1127,7 +1137,9 @@ a.card.home-gap { display: flex; flex-direction: column; gap: 22px; align-items:
 .chip-pause-zone .move-chip { min-height: 34px; padding: 0 12px; }
 /* Repertoire card: the switch without words, the button to test oneself; a paused repertoire is
    marked on its thumbnail. */
-.rep-row .rep-actions { margin-top: auto; display: flex; align-items: center; gap: 10px; cursor: default; }
+.rep-row .rep-actions { margin-top: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; cursor: default; }
+.rep-row .rep-buttons { display: flex; gap: 6px; min-width: 0; }
+@media (max-width: 639px) { .rep-row .rep-buttons .btn { padding-left: 8px; padding-right: 9px; } }
 .rep-row .rep-thumb { position: relative; }
 .rep-paused-mark { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
 .rep-paused-mark svg { width: 26px; height: 26px; padding: 13px; border-radius: 50%; background: rgba(0, 0, 0, 0.62); color: #fff; box-sizing: content-box; }
@@ -1221,3 +1233,36 @@ a.card.home-gap { display: flex; flex-direction: column; gap: 22px; align-items:
 a.card.home-gap.compact { flex-direction: row; align-items: center; gap: 14px; padding: 10px 12px; }
 a.card.home-gap.compact .mini-board { width: 76px; align-self: auto; }
 a.card.home-gap.compact .home-gap-text { font-size: 0.92rem; line-height: 1.4; }
+
+/* --- Lecture with the coach (pages/Reading.tsx): in the editor's frame, the board and the coach's words */
+.page:has(.reading) { display: flex; flex-direction: column; padding-bottom: 0; }
+.reading { flex: 1; display: flex; flex-direction: column; }
+/* Phone: edge to edge like the editor's board (.editor-board), the bar at the same place. */
+.reading-body { flex: 1; display: flex; flex-direction: column; margin: 0 calc(-1 * var(--page-pad)); }
+.reading-progress { height: 3px; margin: 0 var(--page-pad) 10px; border-radius: 2px; background: var(--surface-2); overflow: hidden; }
+.reading-progress span { display: block; height: 100%; background: var(--accent); transition: width 0.25s; }
+.reading-board { width: min(100%, 560px, calc(100dvh - 330px)); min-width: min(100%, 300px); margin: 0 auto 14px; }
+.reading-text { flex: 1; padding: 0 var(--page-pad); display: flex; flex-direction: column; gap: 12px; touch-action: pan-y; }
+.reading-move { font-size: 1.4rem; font-weight: 800; }
+.coach { display: flex; align-items: flex-end; gap: 10px; animation: coach-in 0.25s ease-out; }
+.coach .bot-avatar { flex: none; border-radius: 50%; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4); }
+.coach-bubble { flex: 1; min-width: 0; padding: 10px 14px; border-radius: 16px 16px 16px 4px; background: var(--surface-2); border: 1px solid var(--border); }
+.coach-name { display: block; font-size: 0.75rem; font-weight: 700; color: var(--muted); margin-bottom: 2px; }
+.coach-bubble p { margin: 0; font-size: 1.05rem; line-height: 1.5; }
+@keyframes coach-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .coach { animation: none; } }
+.reading-done { display: flex; flex-wrap: wrap; gap: 8px; }
+.reading-nav { position: sticky; bottom: 0; margin: 0 calc(-1 * var(--page-pad)); display: flex; gap: 10px; justify-content: center; padding: 10px var(--page-pad) calc(10px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, var(--bg) 30%); }
+.reading-nav button { flex: 1; max-width: 200px; min-height: 54px; border-radius: var(--radius); display: grid; place-items: center; }
+.reading-nav button.primary { background: var(--accent); color: #fff; border-color: transparent; }
+.reading-nav button:disabled { opacity: 0.4; }
+@media (min-width: 900px) {
+  .reading-body { margin: 0; display: grid; grid-template-columns: minmax(360px, 600px) minmax(340px, 1fr); column-gap: 24px; align-items: start; align-content: start; }
+  .reading-bar, .reading-progress, .reading-board { grid-column: 1; }
+  .reading-progress { margin: 0 0 10px; }
+  .reading-board { margin: 0; width: min(100%, calc(100dvh - 300px)); min-width: 0; }
+  .reading-text { grid-column: 2; grid-row: 1 / span 3; padding: 0; }
+}
+.coach-bubble p + p { margin-top: 8px; }
+.coach-bubble .coach-comment { white-space: pre-wrap; }
+.reading-nav button.reading-skip { flex: 0 1 120px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 0.9rem; font-weight: 700; color: var(--text-2); }

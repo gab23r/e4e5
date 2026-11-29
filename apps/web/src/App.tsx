@@ -11,6 +11,7 @@ import { Explorer } from './pages/Explorer';
 import { Home } from './pages/Home';
 import { Games, useGamesReport } from './pages/Games';
 import { LichessCallback } from './pages/LichessCallback';
+import { Reading } from './pages/Reading';
 import { RepertoireEditor } from './pages/RepertoireEditor';
 import { Repertoires } from './pages/Repertoires';
 import { NewRepertoire } from './pages/NewRepertoire';
@@ -100,7 +101,7 @@ export function App() {
   // Home page: my series of days in a row, in the app bar.
   const onHome = pathname === '/';
   // Repertoire editor and play mode: no tab bar on a phone, left with the back button.
-  const editing = /^\/r\/[^/]+\/?$/.test(pathname);
+  const editing = /^\/r\/[^/]+(\/read)?\/?$/.test(pathname);
   const playing = pathname.endsWith('/train') && new URLSearchParams(search).get('mode') === 'test';
   const noTabbar = editing || playing;
   const streak = streakOf(useAnswers(onHome && !!me.data).answers.data);
@@ -119,7 +120,6 @@ export function App() {
 
   if (restoring || me.isLoading) return null;
   if (!me.data) return <Unreachable retry={() => void me.refetch()} retrying={me.isFetching} error={me.error} />;
-
   return (
     <div className={noTabbar ? 'shell no-tabbar' : 'shell'}>
       <header className="appbar">
@@ -163,6 +163,7 @@ export function App() {
           <Route path="/repertoires" element={<Repertoires me={me.data} />} />
           <Route path="/repertoires/new" element={<NewRepertoire me={me.data} />} />
           <Route path="/r/:id" element={<RepertoireEditor me={me.data} />} />
+          <Route path="/r/:id/read" element={<Reading me={me.data} />} />
           <Route path="/r/:id/train" element={<Training me={me.data} />} />
           <Route path="/train" element={<Training me={me.data} />} />
           <Route path="/explorer" element={<Explorer me={me.data} />} />

@@ -38,11 +38,12 @@ export function NewRepertoire({ me }: { me: Me }) {
   const studyId = params.get('study');
   const chapterId = params.get('chapter') ?? undefined;
 
-  const created = async (rep: { id: string }) => {
+  /** `imported`: from a Lichess study (the editor then offers to read it with the coach). */
+  const created = async (rep: { id: string }, imported = false) => {
     // A new repertoire changes the missing moves and the lines to train too.
     for (const key of ['gaps', 'training-summary']) void qc.invalidateQueries({ queryKey: [key] });
     await qc.invalidateQueries({ queryKey: ['repertoires'] });
-    navigate(`/r/${rep.id}`);
+    navigate(`/r/${rep.id}`, imported ? { state: { imported: true } } : undefined);
   };
   const openStudy = (ref: { studyId: string; chapterId?: string }) =>
     setParams((p) => {
@@ -66,9 +67,9 @@ export function NewRepertoire({ me }: { me: Me }) {
     <div className="new-rep-page">
       <PageHeader title={t('Nouveau répertoire', 'New repertoire')} back={studyId ? undefined : '/repertoires'} />
       {studyId ? (
-        <StudyImport key={studyId} studyId={studyId} chapterId={chapterId} onBack={closeStudy} onCreated={created} />
+        <StudyImport key={studyId} studyId={studyId} chapterId={chapterId} onBack={closeStudy} onCreated={(rep) => created(rep, true)} />
       ) : (
-        <Catalogue me={me} onOpen={openStudy} onCreated={created} />
+        <Catalogue me={me} onOpen={openStudy} onCreated={(rep) => created(rep)} />
       )}
     </div>
   );

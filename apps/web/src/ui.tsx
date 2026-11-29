@@ -30,6 +30,8 @@ const paths = {
   analysis: 'M3 3h11v11H3zM3 8.5h11M8.5 3v11M16 20a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM18.9 18.9 22 22',
   /** Give up (Abandon). */
   flag: 'M5 21V4M5 4h11l-2 4 2 4H5',
+  /** Skip (a move and what follows it). */
+  skip: 'M5 5l9 7-9 7zM17 5v14',
   replay: 'M3 12a9 9 0 1 0 2.6-6.4L3 8M3 3v5h5',
   /** A light bulb (Indice). */
   bulb: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z',
@@ -147,6 +149,25 @@ export function Menu({ items, label, trigger, title = t('Plus d’actions', 'Mor
  */
 export const AppbarSlot = createContext<HTMLElement | null>(null);
 
+/**
+ * Éditer | Lire: the two ways to open a repertoire (the editor, the reading with the coach), one
+ * tap apart. Replaces the history entry: back still leaves the repertoire.
+ */
+export function ModeSwitch({ mode, edit, read }: { mode: 'edit' | 'read'; edit: string; read: string }) {
+  return (
+    <div className="mode-switch" role="group" aria-label={t('Mode', 'Mode')}>
+      <Link to={edit} replace className={mode === 'edit' ? 'active' : ''} aria-current={mode === 'edit' || undefined} title={t('Modifier les coups', 'Edit the moves')}>
+        <Icon name="pencil" size={15} />
+        {t('Éditer', 'Edit')}
+      </Link>
+      <Link to={read} replace className={mode === 'read' ? 'active' : ''} aria-current={mode === 'read' || undefined} title={t('Lire le chapitre avec le coach', 'Read the chapter with the coach')}>
+        <Icon name="book" size={15} />
+        {t('Lire', 'Read')}
+      </Link>
+    </div>
+  );
+}
+
 const PHONE = '(max-width: 899px)';
 /** The screen is narrow (phone layout: tab bar at the bottom, page title in the app bar). */
 export function usePhone() {
@@ -179,8 +200,10 @@ export function PageHeader(props: PageHeaderProps) {
 
 function PageHeaderContent({ title, subtitle, back, backInHistory, actions, menu }: PageHeaderProps) {
   const navigate = useNavigate();
-  // 'default': this screen was opened first (link, reload), there is nothing to go back to in the app.
-  const hasPrevious = useLocation().key !== 'default';
+  // The router's index in the history (kept by replaced entries, e.g. the Éditer | Lire switch):
+  // 0 when this screen was opened first (link, reload), there is nothing to go back to in the app.
+  useLocation();
+  const hasPrevious = ((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0;
   return (
     <header className="page-header">
       {backInHistory && hasPrevious ? (

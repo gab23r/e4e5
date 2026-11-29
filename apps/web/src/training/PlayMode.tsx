@@ -138,8 +138,13 @@ export function PlayMode({
    * a colour are played together (`Side`).
    */
   const sides = useSides(sources);
-  /** Where a line goes after a move: opponent to play, my turn, or the end of the line. */
-  const after = (side: Side, fen: string): Phase => (side.rep.movesAt(fen).length === 0 ? 'end' : side.rep.isMyTurn(fen) ? 'ask' : 'opponent');
+  /**
+   * Where a line goes after a move: opponent to play, my turn, or the end of the line. `before`:
+   * the moves played to get there; a position met again (a repetition of moves, a cycle in the
+   * repertoire) ends the line, or it would go round for ever.
+   */
+  const after = (side: Side, fen: string, before: RepMove[] = []): Phase =>
+    side.rep.movesAt(fen).length === 0 || before.some((m) => m.fromFen === fen) ? 'end' : side.rep.isMyTurn(fen) ? 'ask' : 'opponent';
   const playable = useMemo(() => sides.filter((s) => after(s, root) !== 'end').map((s) => ({ s, size: Math.max(1, s.positions.length) })), [sides, root]);
   /** The session put aside when the page was left (e.g. for the explorer): the same line, the same score. */
   const [saved] = useState(() => {
@@ -208,7 +213,7 @@ export function PlayMode({
       setTimeout(() => {
         if (token.current !== my) return;
         if (!reply) return setLine({ ...line, phase: 'end' });
-        const phase = after(line.side, reply.toFen);
+        const phase = after(line.side, reply.toFen, [...line.history, reply]);
         setLine({
           ...line,
           fen: reply.toFen,
@@ -272,7 +277,7 @@ export function PlayMode({
       asked: s.asked + (outcome === 'new' ? 0 : 1),
       clean: s.clean + (outcome === 'correct' ? 1 : 0),
     }));
-    setLine({ ...line, fen: answer.toFen, history: [...line.history, answer], phase: after(line.side, answer.toFen), mistakes: 0, revealed: false, hinted: false, wrong: [] });
+    setLine({ ...line, fen: answer.toFen, history: [...line.history, answer], phase: after(line.side, answer.toFen, [...line.history, answer]), mistakes: 0, revealed: false, hinted: false, wrong: [] });
   };
 
   /**

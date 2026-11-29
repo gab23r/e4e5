@@ -15,6 +15,9 @@ const FACES: Record<string, { face: string; color: string }> = {
   Turing: { face: 'machine', color: '#7f93a6' },
 };
 
+/** The coach of the reading (pages/Reading.tsx): the master's portrait. */
+export const COACH_FACE = 'Ivan';
+
 /** The colour of a player. */
 export const botColor = (name: string) => (FACES[name] ?? FACES.Basile!).color;
 

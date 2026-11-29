@@ -9,6 +9,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, type LichessStudy, type StudySyncPlan, type StudySyncResult } from '../api';
 import { t } from '../i18n';
 import { Button, plural } from '../ui';
+import { CoachOffer } from './CoachOffer';
 
 export function StudySyncDialog({
   repertoire,
@@ -25,7 +26,7 @@ export function StudySyncDialog({
   const [studyId, setStudyId] = useState(repertoire.lichessStudyId);
   const [link, setLink] = useState('');
   const [hard, setHard] = useState(false);
-  const [result, setResult] = useState<StudySyncResult | null>(null);
+  const [result, setResult] = useState<{ r: StudySyncResult; added: string[] } | null>(null);
 
   return (
     <dialog ref={ref} className="game-detail study-sync-dialog" onClose={onClose} onClick={(e) => e.target === ref.current && close()}>
@@ -34,7 +35,7 @@ export function StudySyncDialog({
           <strong>{repertoire.lichessStudyId ? t('Mettre à jour depuis Lichess', 'Update from Lichess') : t('Lier à une étude Lichess', 'Link to a Lichess study')}</strong>
         </p>
         {result ? (
-          <Done result={result} onClose={close} />
+          <Done result={result.r} added={result.added} repertoireId={repertoire.id} onClose={close} />
         ) : !studyId ? (
           <form
             className="stack"
@@ -86,7 +87,8 @@ function Plan({
   studyId: string;
   hard: boolean;
   setHard: (on: boolean) => void;
-  onDone: (r: StudySyncResult) => void;
+  /** `added`: the Lichess ids of the chapters added. */
+  onDone: (result: { r: StudySyncResult; added: string[] }) => void;
   onCancel: () => void;
 }) {
   const qc = useQueryClient();
@@ -122,7 +124,7 @@ function Plan({
     mutationFn: () => api.applyStudySync(repertoire.id, studyId, { update: [...picked.update], add: [...picked.add], remove: [...picked.remove], hard }),
     onSuccess: (r) => {
       for (const key of ['repertoire', 'repertoires', 'training-summary', 'gaps', 'games-report', 'explorer-reps', 'explorer-pos-reps']) void qc.invalidateQueries({ queryKey: [key] });
-      onDone(r);
+      onDone({ r, added: [...picked.add] });
     },
   });
 
@@ -219,7 +221,10 @@ function Plan({
   );
 }
 
-function Done({ result, onClose }: { result: StudySyncResult; onClose: () => void }) {
+function Done({ result, added, repertoireId, onClose }: { result: StudySyncResult; added: string[]; repertoireId: string; onClose: () => void }) {
+  // New chapters: offered to be read with the coach (the first one added; the others follow it).
+  const rep = useQuery({ queryKey: ['repertoire', repertoireId], queryFn: () => api.repertoire(repertoireId), enabled: result.chaptersAdded > 0 });
+  const first = result.chaptersAdded > 0 ? rep.data?.chapters.find((c) => c.lichessChapterId && added.includes(c.lichessChapterId)) : undefined;
   const parts = [
     result.added && t(plural(result.added, 'coup ajouté', 'coups ajoutés'), plural(result.added, 'move added', 'moves added')),
     result.removed && t(plural(result.removed, 'coup supprimé', 'coups supprimés'), plural(result.removed, 'move deleted', 'moves deleted')),
@@ -230,6 +235,12 @@ function Done({ result, onClose }: { result: StudySyncResult; onClose: () => voi
   return (
     <>
       <p className="notice success">{parts.length ? parts.join(', ') + '.' : t('Déjà à jour.', 'Already up to date.')}</p>
+      {first && (
+        <CoachOffer
+          text={result.chaptersAdded > 1 ? t(`Lire les nouveaux chapitres avec Ivan, en commençant par « ${first.name} » ?`, `Read the new chapters with Ivan, starting with “${first.name}”?`) : t(`Lire « ${first.name} » avec Ivan ?`, `Read “${first.name}” with Ivan?`)}
+          to={`/r/${repertoireId}/read?chapter=${first.id}`}
+        />
+      )}
       <div className="row move-actions-footer">
         <Button variant="primary" onClick={onClose}>{t('Fermer', 'Close')}</Button>
       </div>
