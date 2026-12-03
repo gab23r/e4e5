@@ -13,7 +13,8 @@ import { San } from '../components/Nag';
 import { SwipeRow } from '../components/SwipeRow';
 import { ProgressChart } from '../components/ProgressChart';
 import { cardsQuery } from '../offline/reviews';
-import { chapterForPosition } from '../chapters';
+import { chapterForPosition, chapterRoot, playLine } from '../chapters';
+import { lastReading } from '../readingProgress';
 import { playUci, START_FEN } from '@e4e5/core';
 import { moveText } from '../chessText';
 import { fmt, lang, t } from '../i18n';
@@ -44,6 +45,7 @@ export function Home({ me }: { me: Me }) {
   return (
     <div className="home stack">
       <Progress due={due} fresh={fresh} more={available - fresh} answers={answers.data} loading={!summary.data} />
+      <ContinueReading reps={reps.data} />
       <PlayCard me={me} />
       <ToReview reps={reps.data} summary={summary.data} />
       <div className="home-grid">
@@ -59,6 +61,43 @@ export function Home({ me }: { me: Me }) {
  * What is left to do, the zero counts left out: "3 lignes à revoir et 2 nouvelles aujourd'hui."
  * (long) or "3 à revoir · 2 nouvelles" (short).
  */
+/**
+ * "Continuer de lire": the repertoire read last (not finished), on the position where the reading
+ * stopped (its thumbnail), opened there (the reading goes on with the last line read in its chapter).
+ */
+function ContinueReading({ reps }: { reps: RepertoireSummary[] }) {
+  const last = lastReading();
+  const rep = last && reps.find((r) => r.id === last.repertoireId);
+  const chapter = rep?.chapters?.find((c) => c.id === last!.chapterId);
+  if (!last || !rep || !chapter) return null;
+  const root = chapterRoot(chapter);
+  const line = playLine(root, last.line);
+  const fen = line.at(-1)?.toFen ?? root;
+  const moveNumber = (i: number) => (i % 2 === 0 ? `${i / 2 + 1}.` : `${(i + 1) / 2}…`);
+  // The last move read (numbered from the chapter's start: a chapter starting later counts from it).
+  const lastMove = line.length ? `${moveNumber(line.length - 1)} ${line.at(-1)!.san}` : t('Position de départ', 'Starting position');
+  const several = (rep.chapters?.length ?? 0) > 1;
+  return (
+    <section className="stack">
+      <h3 className="home-head-title">{t('Continuer de lire', 'Keep reading')}</h3>
+      <Link to={`/r/${rep.id}?chapter=${chapter.id}`} className="card continue-reading" title={t('Reprendre la lecture là où vous l’avez laissée', 'Go on with the reading where you left it')}>
+        <MiniBoard fen={fen} orientation={rep.color} arrows={line.length ? [{ uci: line.at(-1)!.uci, kind: 'repertoire' }] : []} />
+        <span className="continue-reading-text">
+          <strong>{rep.name}</strong>
+          {several && <span className="muted small-text">{chapter.name}</span>}
+          <span className="small-text">{t(`Arrêté après ${lastMove}`, `Stopped after ${lastMove}`)}</span>
+          <span className="continue-reading-bar" title={t(`${Math.max(1, Math.floor(100 * last.share))} % lu`, `${Math.max(1, Math.floor(100 * last.share))}% read`)}>
+            <span style={{ width: `${100 * last.share}%` }} />
+          </span>
+          <span className="btn btn-sm btn-primary continue-reading-go">
+            <Icon name="play" size={15} /> {t('Reprendre', 'Go on')}
+          </span>
+        </span>
+      </Link>
+    </section>
+  );
+}
+
 export function todo(due: number, fresh: number, form: 'long' | 'short'): string {
   const long = form === 'long';
   const parts = [
@@ -504,7 +543,8 @@ function TrainingErrorCard({ error, rep, compact }: { error: ReviewError; rep: R
  * when several reach it); a tap opens it in the editor to prepare the reply.
  */
 function GapCard({ gap, rep }: { gap: Gap; rep: RepertoireSummary | undefined }) {
-  const to = `/r/${gap.repertoireId}?${new URLSearchParams({ line: gap.ucis.join(','), gap: '1' })}`;
+  // Apprendre on the position where it is played (its orange arrow there).
+  const to = `/r/${gap.repertoireId}?${new URLSearchParams({ fen: gap.fen })}`;
   const detail = useQuery({ queryKey: ['repertoire', gap.repertoireId], queryFn: () => api.repertoire(gap.repertoireId!), enabled: !!gap.repertoireId });
   const d = detail.data;
   const chapter = d ? chapterForPosition(d.color, d.chapters, d.moves, gap.fen)?.chapter.name : undefined;

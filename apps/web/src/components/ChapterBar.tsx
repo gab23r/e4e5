@@ -1,5 +1,5 @@
 /**
- * The chapters of the repertoire open in the editor, above the board, as in a Lichess study: one
+ * The chapters of the repertoire open, above the board, as in a Lichess study: one
  * is open at a time (its moves are on the board), picked in a select. "Organiser les chapitres" (menu
  * of the page) opens the dialog organising them (order, pause, rename, move, delete, new chapter).
  */
@@ -19,10 +19,11 @@ export function ChapterBar({
   current,
   boardFen,
   onSelect,
-  onMovedAway,
   organizing,
   onOrganize,
   extra,
+  label,
+  className = '',
 }: {
   repertoireId: string;
   color: Color;
@@ -32,23 +33,33 @@ export function ChapterBar({
   /** Position on the board (not the chapter's start): offered as the start of a new chapter. */
   boardFen: string | null;
   onSelect: (id: string) => void;
-  /** The open chapter went to another repertoire. */
-  onMovedAway: (repertoireId: string, chapterId: string) => void;
   /** The dialog organising the chapters is open (asked from the page menu). */
   organizing: boolean;
   onOrganize: (open: boolean) => void;
-  /** At the end of the bar (the Éditer | Lire switch). */
+  /** At the end of the bar (e.g. the reading's progress). */
   extra?: ReactNode;
+  /** A chapter's words in the list after its name (e.g. how much is read). */
+  label?: (c: ChapterInfo) => string;
+  className?: string;
 }) {
   const qc = useQueryClient();
   const count = new Map<string, number>();
   for (const m of moves) count.set(m.chapterId, (count.get(m.chapterId) ?? 0) + 1);
-  /** The repertoire reloaded (awaited), what depends on it recomputed in the background. */
+  /**
+   * The repertoire reloaded first (awaited), then what depends on it recomputed in the background:
+   * the device's database answers one request at a time, and the missing moves (statistics of every
+   * position) take long; started first, they kept the chapters waiting.
+   */
   const refresh = async () => {
-    for (const key of ['repertoires', 'training-summary', 'gaps', 'games-report']) void qc.invalidateQueries({ queryKey: [key] });
     await qc.invalidateQueries({ queryKey: ['repertoire', repertoireId] });
+    for (const key of ['repertoires', 'training-summary', 'gaps', 'games-report']) void qc.invalidateQueries({ queryKey: [key] });
   };
-  const change = useMutation({ mutationFn: (run: () => Promise<unknown>) => run(), onSuccess: refresh });
+  // Failed: the repertoire as saved (a change shown at once is undone).
+  const change = useMutation({
+    mutationFn: (run: () => Promise<unknown>) => run(),
+    onSuccess: refresh,
+    onError: () => qc.invalidateQueries({ queryKey: ['repertoire', repertoireId] }),
+  });
   const create = useMutation({
     mutationFn: ({ name, startFen }: { name: string; startFen?: string }) =>
       api.createChapters(repertoireId, [{ name, ...(startFen ? { pgn: `[FEN "${startFen}"]\n[SetUp "1"]\n\n*` } : {}) }]),
@@ -58,10 +69,10 @@ export function ChapterBar({
     },
   });
   const optionLabel = (c: ChapterInfo, i: number) =>
-    `${i + 1}. ${c.name}${c.active ? '' : t(' · en pause', ' · paused')}`;
+    `${i + 1}. ${c.name}${label ? ` ${label(c)}` : ''}${c.active ? '' : t(' · en pause', ' · paused')}`;
 
   return (
-    <div className="chapter-bar">
+    <div className={`chapter-bar ${className}`}>
       {chapters.length ? (
         <select
           className={current?.active === false ? 'paused' : ''}
@@ -92,7 +103,6 @@ export function ChapterBar({
           run={(run) => change.mutateAsync(run)}
           create={(name, startFen) => create.mutateAsync({ name, startFen })}
           onSelect={onSelect}
-          onMovedAway={onMovedAway}
           onClose={() => onOrganize(false)}
         />
       )}

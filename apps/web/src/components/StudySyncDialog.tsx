@@ -238,7 +238,7 @@ function Done({ result, added, repertoireId, onClose }: { result: StudySyncResul
       {first && (
         <CoachOffer
           text={result.chaptersAdded > 1 ? t(`Apprendre les nouveaux chapitres avec le coach, en commençant par « ${first.name} » ?`, `Learn the new chapters with the coach, starting with “${first.name}”?`) : t(`Apprendre « ${first.name} » avec le coach ?`, `Learn “${first.name}” with the coach?`)}
-          to={`/r/${repertoireId}/read?chapter=${first.id}`}
+          to={`/r/${repertoireId}?chapter=${first.id}`}
         />
       )}
       <div className="row move-actions-footer">

@@ -5,8 +5,9 @@
  * Under the list, a new chapter is named.
  */
 import type { Color } from '@e4e5/core';
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { api, type ChapterInfo } from '../api';
+import { api, type ChapterInfo, type RepertoireDetail } from '../api';
 import { t } from '../i18n';
 import { Button, Icon, Switch, plural } from '../ui';
 import { MoveChaptersDialog } from './MoveChaptersDialog';
@@ -22,7 +23,6 @@ export function ChaptersDialog({
   run,
   create,
   onSelect,
-  onMovedAway,
   onClose,
 }: {
   repertoireId: string;
@@ -37,10 +37,9 @@ export function ChaptersDialog({
   /** Creates a chapter (and opens it). */
   create: (name: string, startFen?: string) => Promise<unknown>;
   onSelect: (chapterId: string) => void;
-  /** A chapter went to another repertoire. */
-  onMovedAway: (repertoireId: string, chapterId: string) => void;
   onClose: () => void;
 }) {
+  const qc = useQueryClient();
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     ref.current?.showModal();
@@ -145,7 +144,13 @@ export function ChaptersDialog({
               <span onClick={(e) => e.stopPropagation()}>
                 <Switch
                   on={c.active}
-                  onChange={() => void run(() => api.setChapterActive(c.id, !c.active))}
+                  onChange={() => {
+                    // Shown at once (saving, then the analyses, come after).
+                    qc.setQueryData<RepertoireDetail>(['repertoire', repertoireId], (d) =>
+                      d && { ...d, chapters: d.chapters.map((x) => (x.id === c.id ? { ...x, active: !c.active } : x)) },
+                    );
+                    void run(() => api.setChapterActive(c.id, !c.active));
+                  }}
                   label={c.active ? t(`Mettre ${c.name} en pause`, `Pause ${c.name}`) : t(`Reprendre ${c.name}`, `Resume ${c.name}`)}
                 />
               </span>
@@ -250,7 +255,12 @@ export function ChaptersDialog({
           chapterIds={[moving.id]}
           color={color}
           from={repertoireId}
-          onMoved={(to) => (moving.id === currentId ? onMovedAway(to, moving.id) : undefined)}
+          // Moved: back here, in this repertoire's chapters (not the destination); the chapter open
+          // gone, another one of this repertoire is opened.
+          onMoved={() => {
+            const other = chapters.find((c) => c.id !== moving.id);
+            if (moving.id === currentId && other) onSelect(other.id);
+          }}
           onClose={() => setMoving(null)}
         />
       )}

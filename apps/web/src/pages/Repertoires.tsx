@@ -31,11 +31,11 @@ export function Repertoires({ me }: { me: Me }) {
   // Missing moves of each repertoire: frequent opponent moves it does not answer (gap finder).
   // The gaps come most frequent first: the first one of a repertoire is the one its badge opens.
   const missing = new Map<string, number>();
-  const firstGap = new Map<string, string[]>();
+  const firstGap = new Map<string, string>();
   for (const g of [...(gaps.data?.white?.gaps ?? []), ...(gaps.data?.black?.gaps ?? [])]) {
     if (!g.repertoireId) continue;
     missing.set(g.repertoireId, (missing.get(g.repertoireId) ?? 0) + 1);
-    if (!firstGap.has(g.repertoireId)) firstGap.set(g.repertoireId, g.ucis);
+    if (!firstGap.has(g.repertoireId)) firstGap.set(g.repertoireId, g.fen);
   }
 
   // Filters live in the URL: they survive opening a repertoire and coming back.
@@ -159,14 +159,15 @@ function RepertoireRow({ rep, counts, missing, firstGap }: {
   rep: RepertoireSummary;
   counts?: TrainingSummary;
   missing?: number;
-  /** Line (UCI) of the most frequent missing move, up to the position where it is played (the move not played: its orange arrow shows there). */
-  firstGap?: string[];
+  /** Position (FEN) of the most frequent missing move: Apprendre opens there, its orange arrow on the board. */
+  firstGap?: string;
 }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   // The reading with the coach: the share read (kept on the device by the reading).
   const read = readingOf(rep.id).share ?? 0;
-  const pctRead = Math.floor(100 * read);
+  // Begun: at least 1 % (not "0 %" after a few moves).
+  const pctRead = read > 0 ? Math.max(1, Math.floor(100 * read)) : 0;
   const toggle = useMutation({
     mutationFn: () => api.setRepertoireActive(rep.id, !rep.active),
     onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: ['repertoires'] }), qc.invalidateQueries({ queryKey: ['training-summary'] }), qc.invalidateQueries({ queryKey: ['games-report'] })]),
@@ -187,8 +188,8 @@ function RepertoireRow({ rep, counts, missing, firstGap }: {
     e.stopPropagation();
     navigate(to);
   };
-  // Opened in Apprendre by default (Éditer from there); without moves yet, in the editor.
-  const open = rep.chapters?.some((c) => c.moves > 0) ? `/r/${rep.id}/read` : `/r/${rep.id}`;
+  // The repertoire's screen (reading, editing and training its chapters in one place).
+  const open = `/r/${rep.id}`;
   return (
     <div
       className={`rep-row ${rep.active ? '' : 'paused'}`}
@@ -209,30 +210,15 @@ function RepertoireRow({ rep, counts, missing, firstGap }: {
         <div className="meta">
           {(rep.chapters?.length ?? 0) !== 1 && `${t(plural(rep.chapters?.length ?? 0, 'chapitre', 'chapitres'), plural(rep.chapters?.length ?? 0, 'chapter', 'chapters'))} · `}
           {counts ? t(plural(counts.totalLines, 'ligne', 'lignes'), plural(counts.totalLines, 'line', 'lines')) : '…'}
-          {/* Share of the positions trained (at the depth of the lines, Paramètres) seen at least once. */}
-          {counts && counts.total > 0 && (
-            <span
-              title={t(
-                'Part des positions entraînées où vous avez déjà appris au moins un coup. Positions entraînées : selon la profondeur des lignes choisie dans les Paramètres.',
-                'Share of the trained positions where you have already learnt at least one move. Trained positions: according to the depth of the lines chosen in the Settings.',
-              )}
-            >
-              {' · '}
-              {t(
-                <>vu à <strong className="known">{Math.round(100 * counts.seen)} %</strong></>,
-                <><strong className="known">{Math.round(100 * counts.seen)}%</strong> seen</>,
-              )}
-            </span>
-          )}
         </div>
-        {/* Clickable: open the editor on its most frequent missing move (lines due and new ones: on the home page). */}
+        {/* Clickable: open the repertoire on its most frequent missing move (lines due and new ones: on the home page). */}
         <div className="badges">
           {!!missing && (
             <button
               type="button"
               className="badge hole"
               title={t('Coups adverses fréquents que ce répertoire ne prévoit pas encore : ouvrir le plus fréquent', 'Frequent opponent moves this repertoire does not cover yet: open the most frequent')}
-              onClick={go(firstGap ? `/r/${rep.id}?${new URLSearchParams({ line: firstGap.join(','), gap: '1' })}` : `/r/${rep.id}`)}
+              onClick={go(firstGap ? `/r/${rep.id}?${new URLSearchParams({ fen: firstGap })}` : `/r/${rep.id}`)}
             >
               {t(plural(missing, 'coup manquant', 'coups manquants'), plural(missing, 'missing move', 'missing moves'))}
             </button>
@@ -252,8 +238,9 @@ function RepertoireRow({ rep, counts, missing, firstGap }: {
             <button
               type="button"
               className="btn btn-sm rep-read"
-              onClick={() => navigate(`/r/${rep.id}/read`)}
-              title={read > 0 ? t(`Continuer là où vous en étiez (${pctRead} % vu)`, `Go on where you left off (${pctRead}% seen)`) : t('Apprendre ce répertoire avec le coach', 'Learn this repertoire with the coach')}
+              // Started: on the next move not read yet.
+              onClick={() => navigate(read > 0 && read < 1 ? `/r/${rep.id}?unread=1` : `/r/${rep.id}`)}
+              title={read > 0 ? t(`Reprendre au prochain coup non lu (${pctRead} % vu)`, `Go on at the next move not read yet (${pctRead}% seen)`) : t('Apprendre ce répertoire avec le coach', 'Learn this repertoire with the coach')}
             >
               <BotAvatar name={COACH_FACE} size={20} />
               {read > 0 && read < 1 ? t(`Continuer · ${pctRead} %`, `Continue · ${pctRead}%`) : read >= 1 ? t('Apprendre · 100 %', 'Learn · 100%') : t('Apprendre', 'Learn')}

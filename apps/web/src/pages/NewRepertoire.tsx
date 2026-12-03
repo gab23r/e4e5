@@ -38,12 +38,12 @@ export function NewRepertoire({ me }: { me: Me }) {
   const studyId = params.get('study');
   const chapterId = params.get('chapter') ?? undefined;
 
-  /** `imported`: from a Lichess study, opened in Apprendre; else (empty) in the editor. */
+  /** Opened on its screen (`imported`: from a Lichess study). */
   const created = async (rep: { id: string }, imported = false) => {
     // A new repertoire changes the missing moves and the lines to train too.
     for (const key of ['gaps', 'training-summary']) void qc.invalidateQueries({ queryKey: [key] });
     await qc.invalidateQueries({ queryKey: ['repertoires'] });
-    navigate(imported ? `/r/${rep.id}/read` : `/r/${rep.id}`);
+    navigate(`/r/${rep.id}`);
   };
   const openStudy = (ref: { studyId: string; chapterId?: string }) =>
     setParams((p) => {

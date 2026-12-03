@@ -13,6 +13,8 @@ interface RepertoireReading {
   chapter?: string;
   /** Share of the moves read (0-1), as last computed. */
   share?: number;
+  /** When a step was last read (ms): the repertoire read last (home page, Continuer de lire). */
+  at?: number;
 }
 
 const KEY = 'readingProgress';
@@ -37,11 +39,37 @@ export function readingOf(repertoireId: string): RepertoireReading {
   return load()[repertoireId] ?? { read: [], lines: {} };
 }
 
-/** Share of the moves read, among `moves` (a repertoire or one of its chapters). */
+/**
+ * The moves the reading counts, among `moves` (a repertoire or one of its chapters): not the paused
+ * ones, nor those only reached through them (as in the training). Per chapter, from its start (the
+ * position no move of it leads to).
+ */
+export function countedMoves(moves: StoredMove[]): StoredMove[] {
+  const out: StoredMove[] = [];
+  const byChapter = new Map<string, StoredMove[]>();
+  for (const m of moves) (byChapter.get(m.chapterId) ?? byChapter.set(m.chapterId, []).get(m.chapterId)!).push(m);
+  for (const list of byChapter.values()) {
+    const from = new Map<string, StoredMove[]>();
+    for (const m of list) if (!m.paused) (from.get(m.fromFen) ?? from.set(m.fromFen, []).get(m.fromFen)!).push(m);
+    const reached = new Set(list.map((m) => m.toFen));
+    const starts = [...new Set(list.map((m) => m.fromFen))].filter((f) => !reached.has(f));
+    const seen = new Set(starts);
+    const stack = [...starts];
+    while (stack.length)
+      for (const m of from.get(stack.pop()!) ?? []) {
+        out.push(m);
+        if (!seen.has(m.toFen)) seen.add(m.toFen), stack.push(m.toFen);
+      }
+  }
+  return out;
+}
+
+/** Share of the moves read, among `moves` (a repertoire or one of its chapters), paused ones left out. */
 export function shareRead(reading: RepertoireReading, moves: StoredMove[]): number {
-  if (!moves.length) return 0;
+  const counted = countedMoves(moves);
+  if (!counted.length) return 0;
   const read = new Set(reading.read);
-  return moves.filter((m) => read.has(m.id)).length / moves.length;
+  return counted.filter((m) => read.has(m.id)).length / counted.length;
 }
 
 /** A step of the reading shown: its moves are read, it is where the reading goes on. */
@@ -56,6 +84,7 @@ export function markRead(repertoireId: string, moves: StoredMove[], chapterId: s
     read: [...read].filter((x) => ids.has(x)),
     lines: { ...r.lines, [chapterId]: line.map((m) => m.uci).join(',') },
     chapter: chapterId,
+    at: Date.now(),
   };
   next.share = shareRead(next, moves);
   all[repertoireId] = next;
@@ -73,4 +102,19 @@ export function markUnread(repertoireId: string, moves: StoredMove[], ids: numbe
   next.share = shareRead(next, moves);
   all[repertoireId] = next;
   save(all);
+}
+
+/**
+ * The repertoire read last and not finished (home page, "Continuer de lire"): its chapter and the
+ * last line read there (UCI, from the chapter's start). Readings saved before the time was kept
+ * come last.
+ */
+export function lastReading(): { repertoireId: string; chapterId: string; line: string[]; share: number } | null {
+  const best = Object.entries(load())
+    .filter(([, r]) => r.chapter && (r.share ?? 0) < 1 && (r.share ?? 0) > 0)
+    .sort(([, a], [, b]) => (b.at ?? 0) - (a.at ?? 0))[0];
+  if (!best) return null;
+  const [repertoireId, r] = best;
+  const line = r.lines[r.chapter!];
+  return { repertoireId, chapterId: r.chapter!, line: line ? line.split(',') : [], share: r.share ?? 0 };
 }

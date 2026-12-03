@@ -12,6 +12,8 @@ const paths = {
   compass: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM15.5 8.5l-2 5-5 2 2-5z',
   back: 'M15 18l-6-6 6-6',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
+  /** « : back to the last intersection (Apprendre). */
+  chevronsLeft: 'M11 17l-5-5 5-5M18 17l-5-5 5-5',
   /** Three vertical dots (the actions of a move). */
   moreVertical: 'M12 5h.01M12 12h.01M12 19h.01',
   plus: 'M12 5v14M5 12h14',
@@ -36,6 +38,8 @@ const paths = {
   flag: 'M5 21V4M5 4h11l-2 4 2 4H5',
   /** Skip (a move and what follows it). */
   skip: 'M5 5l9 7-9 7zM17 5v14',
+  /** The next move not read yet: its dot (as on the strip), then on. */
+  nextUnread: 'M4 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0M14 6l6 6-6 6',
   /** Back to the start (of a variation): the skip icon the other way. */
   skipBack: 'M19 5l-9 7 9 7zM7 5v14',
   replay: 'M3 12a9 9 0 1 0 2.6-6.4L3 8M3 3v5h5',
@@ -155,25 +159,6 @@ export function Menu({ items, label, trigger, title = t('Plus d’actions', 'Mor
  * instead of the app's name). Given by App.
  */
 export const AppbarSlot = createContext<HTMLElement | null>(null);
-
-/**
- * Éditer | Lire: the two ways to open a repertoire (the editor, the reading with the coach), one
- * tap apart. Replaces the history entry: back still leaves the repertoire.
- */
-export function ModeSwitch({ mode, edit, read }: { mode: 'edit' | 'read'; edit: string; read: string }) {
-  return (
-    <div className="mode-switch" role="group" aria-label={t('Mode', 'Mode')}>
-      <Link to={edit} replace className={mode === 'edit' ? 'active' : ''} aria-current={mode === 'edit' || undefined} title={t('Modifier les coups', 'Edit the moves')}>
-        <Icon name="pencil" size={15} />
-        {t('Éditer', 'Edit')}
-      </Link>
-      <Link to={read} replace className={mode === 'read' ? 'active' : ''} aria-current={mode === 'read' || undefined} title={t('Apprendre le chapitre avec le coach', 'Learn the chapter with the coach')}>
-        <Icon name="book" size={15} />
-        {t('Apprendre', 'Learn')}
-      </Link>
-    </div>
-  );
-}
 
 const PHONE = '(max-width: 899px)';
 /** The screen is narrow (phone layout: tab bar at the bottom, page title in the app bar). */

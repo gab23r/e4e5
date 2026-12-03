@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import type { RepMove } from '@e4e5/core';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { San } from './Nag';
@@ -41,8 +42,11 @@ export function LineStrip({
   onPick: (i: number, move: RepMove) => void;
   /** The move whose options are shown under the strip (null: none). */
   open: number | null;
-  /** Label of the start position (before the first move). */
-  start: string;
+  /**
+   * Label of the start position (before the first move). None: no word, only a narrow mark (still
+   * where the strip slides back to the start).
+   */
+  start?: string;
 }) {
   const shown = line;
   const scroller = useRef<HTMLDivElement>(null);
@@ -89,8 +93,9 @@ export function LineStrip({
         <button
           type="button"
           ref={(el) => void (chips.current[0] = el)}
-          className={`line-chip start${ply === 0 ? ' current' : ''}`}
+          className={`line-chip start${start ? '' : ' bare'}${ply === 0 ? ' current' : ''}`}
           onClick={() => onGoTo(0)}
+          aria-label={start ? undefined : t('Position de départ', 'Starting position')}
         >
           {start}
         </button>

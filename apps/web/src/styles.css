@@ -144,12 +144,6 @@ button.link:hover { background: var(--surface-3); }
 /* The coach offering to read chapters just imported (components/CoachOffer.tsx). */
 .coach-offer { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 8px 10px 8px 8px; border: 1px solid var(--accent-soft); border-radius: var(--radius); background: var(--accent-soft); }
 .coach-offer p { flex: 1; min-width: 0; margin: 0; font-size: 0.9rem; font-weight: 600; }
-/* Éditer | Lire (ui.tsx ModeSwitch): two segments, the current one filled. */
-.mode-switch { display: inline-flex; flex: none; padding: 2px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); }
-.mode-switch a { display: inline-flex; align-items: center; gap: 5px; padding: 5px 11px; border-radius: 999px; color: var(--text-2); font-size: 0.84rem; font-weight: 700; white-space: nowrap; }
-.mode-switch a:hover { text-decoration: none; color: var(--text); }
-.mode-switch a.active { background: var(--accent); color: var(--accent-text, #fff); }
-@media (max-width: 420px) { .mode-switch a { padding: 5px 9px; } .mode-switch a svg { display: none; } }
 
 /* --- Cards, sections -------------------------------------------------------------------------- */
 .card, .panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; }
@@ -902,18 +896,13 @@ table.explorer tr.move-detail table.games { font-size: 0.85rem; }
 .rep-moves li.drop-after::after { bottom: -4px; }
 .rep-moves li.paused-zone { display: flex; align-items: center; gap: 6px; min-height: 36px; margin-top: 10px; padding: 4px 10px; position: relative; border-top: 1px dashed var(--border); border-radius: 0; color: var(--muted); font-size: 0.82rem; }
 .rep-moves li.paused-zone.drop-target { background: var(--surface-2); color: var(--text); border: 1px dashed var(--muted); border-radius: 6px; }
-/* The editor's board (pages/RepertoireEditor.tsx): the size and place of the reading's (.reading-board).
-   Phone: inside the page's margins, so the evaluation bar fits in the left one (the board never
-   moves when the analysis is turned on). */
-.editor-main-board { position: relative; width: min(100% - 2 * var(--page-pad), 560px, calc(100dvh - 330px)); min-width: min(100% - 2 * var(--page-pad), 300px); margin: 0 auto; }
-@media (min-width: 900px) { .editor-main-board { margin: 0; width: min(100%, calc(100dvh - 300px)); min-width: 0; } }
 /* Analysis on: the evaluation bar left of the board, in the page's margin. Phone: thin, without
    its number (in the analysis table). */
-.editor-main-board > .eval-bar, .reading-board > .eval-bar { position: absolute; right: calc(100% + 2px); top: 0; bottom: 0; width: 8px; pointer-events: none; }
-.editor-main-board > .eval-bar .eval-label, .reading-board > .eval-bar .eval-label { display: none; }
+.reading-board > .eval-bar { position: absolute; right: calc(100% + 2px); top: 0; bottom: 0; width: 8px; pointer-events: none; }
+.reading-board > .eval-bar .eval-label { display: none; }
 @media (min-width: 900px) {
-  .editor-main-board > .eval-bar, .reading-board > .eval-bar { right: calc(100% + 5px); width: 16px; }
-  .editor-main-board > .eval-bar .eval-label, .reading-board > .eval-bar .eval-label { display: block; }
+.reading-board > .eval-bar { right: calc(100% + 5px); width: 16px; }
+.reading-board > .eval-bar .eval-label { display: block; }
 }
 /* Evaluation bar left of the board (engine on): White's part from White's side of the board. */
 .board-row { display: flex; gap: 4px; }
@@ -1003,19 +992,14 @@ table.explorer tr.move-detail table.games { font-size: 0.85rem; }
 /* Editor on a phone: the line on one row, scrolled sideways (the current move kept in view). */
 @media (max-width: 899px) {
   .line-row { align-items: center; }
-  .line-row .path-clip { flex: 1; min-width: 0; position: relative; }
   .line-row .moves-path { position: relative; white-space: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
   .line-row .moves-path::-webkit-scrollbar { display: none; }
 }
 /* Desktop: the wrapper of the line takes the room of the line. */
-.line-row .path-clip { flex: 1; min-width: 0; }
 /* Moves hidden by the sideways scroll: an ellipsis over a fade, on that side. */
-.path-clip.cut-left::before, .path-clip.cut-right::after {
   content: '…'; position: absolute; top: 0; bottom: 0; z-index: 1; display: flex; align-items: center;
   color: var(--text-2); font-weight: 700; pointer-events: none;
 }
-.path-clip.cut-left::before { left: 0; padding-right: 18px; background: linear-gradient(to right, var(--surface) 55%, transparent); }
-.path-clip.cut-right::after { right: 0; padding-left: 18px; background: linear-gradient(to left, var(--surface) 55%, transparent); }
 
 /* --- Mode cards (home: play against…) --------------------------------------------------------- */
 .mode-card { display: flex; align-items: center; gap: 14px; padding: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); transition: background 0.12s, border-color 0.12s; }
@@ -1111,16 +1095,8 @@ a.card.home-gap { display: flex; flex-direction: column; gap: 22px; align-items:
 .home-feature { display: flex; flex-direction: column; gap: 8px; }
 /* Editor: the analysis button and the big green button that plays the next move (back: a click
    on a move of the line). */
-.editor-nav { display: flex; align-items: center; gap: 10px; }
-.editor-nav .play-next { flex: 1; min-height: 54px; border-radius: var(--radius); display: grid; place-items: center; background: var(--accent); color: #fff; border-color: transparent; }
-.editor-nav .play-next:disabled { opacity: 0.4; }
 /* Editor: the comment of the move played, large enough to read (as in a book). */
 .comment-note .comment { font-size: 1.08rem; line-height: 1.55; }
-.editor-nav .analysis-toggle, .editor-nav .play-back { flex: 0 0 72px; }
-.editor-nav .play-back { display: grid; place-items: center; }
-.editor-nav .play-back:disabled { opacity: 0.4; }
-.editor-nav .play-next { max-width: none; }
-@media (min-width: 900px) { .editor-nav .play-next { max-width: 320px; } }
 /* Editor: the next moves as chips on one row (main outlined, paused greyed at the end); dragged
    to change the order, or into the zone shown while dragging to pause one. */
 .move-chips-wrap { margin-top: 10px; }
@@ -1210,8 +1186,6 @@ a.card.home-gap { display: flex; flex-direction: column; gap: 22px; align-items:
 @media (prefers-reduced-motion: reduce) { .bot-bubble, .editor-board.won .board-frame, .editor-board.lost .board-frame { animation: none; } }
 @media (min-width: 900px) { .bot-talk { padding-left: 0; padding-right: 0; } }
 /* Editor, end of a line: the green button opens the next chapter. */
-.editor-nav .play-next.next-chapter { display: flex; align-items: center; justify-content: center; gap: 6px; font-weight: 700; }
-.editor-nav .next-chapter-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Home: the progress that keeps going up (moves learnt, this week, the curve), then the button. */
 .home-progress { display: flex; flex-direction: column; gap: 14px; padding: 20px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--border); }
 .home-progress-head { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 12px; row-gap: 2px; }
@@ -1282,7 +1256,6 @@ a.card.home-gap.compact .home-gap-text { font-size: 0.92rem; line-height: 1.4; }
 .coach-bubble .coach-comment { white-space: pre-wrap; }
 /* Apprendre: the quiz switch in the chapter bar (where Éditer | Lire was), the analysis button and
    Enregistrer in the bottom bar, the new variation in orange on the strip, the analysis table. */
-.quiz-switch { display: inline-flex; align-items: center; gap: 8px; flex: none; font-size: 0.9rem; font-weight: 700; color: var(--text-2); cursor: pointer; }
 .reading-nav .analysis-toggle { flex: 0 0 64px; }
 .reading-nav button.reading-restart { flex: 0 0 64px; }
 /* End of a line: ▶ says where it goes back to ("Retour à 3.Nf3"). */
@@ -1337,3 +1310,20 @@ a.card.home-gap.compact .home-gap-text { font-size: 0.92rem; line-height: 1.4; }
 .line-row > .line-strip { flex: 1; min-width: 0; }
 .reading-text.panel .line-row:has(> .line-edit) > .line-strip { margin-right: 0; }
 .line-edit { flex: none; margin-top: -2px; }
+
+/* The strip's start without its word (LineStrip, Apprendre): a narrow mark the strip slides back to. */
+.line-chip.start.bare { min-width: 0; width: 6px; padding: 0; border: 0; background: none; }
+.line-chip.start.bare.current { background: var(--accent); border-radius: 3px; }
+/* Home: "Continuer de lire", the repertoire read last on the position where it stopped. */
+.home-head-title { margin: 0; }
+a.card.continue-reading { display: flex; align-items: center; gap: 14px; color: var(--text); }
+.continue-reading:hover { text-decoration: none; background: var(--surface-2); }
+.continue-reading .mini-board { width: 160px; height: 160px; flex: none; pointer-events: none; }
+@media (min-width: 640px) { .continue-reading .mini-board { width: 200px; height: 200px; } }
+.continue-reading-text { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.continue-reading-text strong { font-size: 1.05rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.continue-reading-bar { align-self: stretch; height: 4px; border-radius: 2px; background: var(--surface-3); overflow: hidden; margin: 2px 0 4px; }
+.continue-reading-bar span { display: block; height: 100%; background: var(--accent); }
+/* The repertoire's chapter bar: ↻ and the next move not read, right of the chapter. */
+.reading-bar-actions { display: flex; flex: none; gap: 2px; }
+.reading-bar-actions .btn { width: 36px; padding: 0; }

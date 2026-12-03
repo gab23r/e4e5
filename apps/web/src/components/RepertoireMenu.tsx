@@ -1,6 +1,6 @@
 /**
- * The ⋯ menu of a repertoire, the same in the editor and in the reading (Éditer | Lire): train,
- * missing moves ignored, chapters, Lichess study, pause, rename, delete. Its actions and dialogs
+ * The ⋯ menu of a repertoire (pages/Reading.tsx): missing
+ * moves ignored, chapters, Lichess study (link, push), pause, rename, delete. Its actions and dialogs
  * live here; each screen adds its own entries before them (`extra`).
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -21,13 +21,13 @@ export function useRepertoireMenu({
   extra = [],
 }: {
   repertoire: RepertoireDetail | undefined;
-  /** The chapter open (trained alone when the repertoire has several). */
+  /** The chapter open (organised from it). */
   chapterId: string | undefined;
   /** Missing moves ignored in this repertoire (gap finder): "Rétablir" when there are some. */
   ignoredCount?: number;
   /** After "Rétablir" (the screen forgets the ones it hid itself). */
   onRestored?: () => void;
-  /** "Organiser les chapitres" here (the editor); else the editor opens with it (?organize=1). */
+  /** "Organiser les chapitres" on this screen; else the repertoire opens with it (?organize=1). */
   onOrganize?: () => void;
   /** The screen's own entries, first. */
   extra?: MenuItem[];
@@ -59,13 +59,8 @@ export function useRepertoireMenu({
   });
 
   if (!repertoire) return { items: extra, dialogs: null };
-  const several = repertoire.chapters.length > 1;
   const items: MenuItem[] = [
     ...extra,
-    {
-      label: several ? t('S’entraîner sur ce chapitre', 'Train this chapter') : t('S’entraîner', 'Train'),
-      to: `/r/${id}/train${several && chapterId ? `?chapter=${chapterId}` : ''}`,
-    },
     ...(ignoredCount > 0
       ? [
           {
@@ -79,9 +74,7 @@ export function useRepertoireMenu({
       : { label: t('Organiser les chapitres', 'Organise the chapters'), to: `/r/${id}?${new URLSearchParams({ ...(chapterId ? { chapter: chapterId } : {}), organize: '1' })}` },
     ...(repertoire.lichessStudyId
       ? [
-          { label: t('Mettre à jour depuis Lichess', 'Update from Lichess'), onClick: () => setSyncOpen(true) },
           { label: t('Pousser sur Lichess', 'Push to Lichess'), onClick: () => setPushOpen(true) },
-          { label: t('Voir l’étude sur Lichess', 'See the study on Lichess'), onClick: () => window.open(`https://lichess.org/study/${repertoire.lichessStudyId}`, '_blank', 'noopener') },
         ]
       : [
           { label: t('Lier à une étude Lichess…', 'Link to a Lichess study…'), onClick: () => setSyncOpen(true) },

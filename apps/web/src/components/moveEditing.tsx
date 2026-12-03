@@ -1,5 +1,5 @@
 /**
- * Editing the moves of a repertoire, shared by the editor and Apprendre: main / paused moves set
+ * Editing the moves of a repertoire (pages/Reading.tsx): main / paused moves set
  * by dragging them in the row of a position's moves (`dropMove`), the comment and annotation of a
  * move (`CommentNote`). Each change is saved, then the repertoire and what depends on it reloaded.
  */

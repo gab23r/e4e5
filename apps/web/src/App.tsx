@@ -1,6 +1,6 @@
 import { useIsRestoring, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Link, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { api } from './api';
 import { startReviewSync } from './offline/reviews';
 import { InstallPrompt } from './components/InstallPrompt';
@@ -12,7 +12,6 @@ import { Home } from './pages/Home';
 import { Games, useGamesReport } from './pages/Games';
 import { LichessCallback } from './pages/LichessCallback';
 import { Reading } from './pages/Reading';
-import { RepertoireEditor } from './pages/RepertoireEditor';
 import { Repertoires } from './pages/Repertoires';
 import { NewRepertoire } from './pages/NewRepertoire';
 import { Account } from './pages/Account';
@@ -29,6 +28,13 @@ const SECTIONS: { to: string; label: string; icon: IconName; active: (path: stri
   { to: '/explorer', label: t('Explorer', 'Explore'), icon: 'compass', active: (p) => p.startsWith('/explorer') },
   { to: '/games', label: t('Mes parties', 'My games'), icon: 'games', active: (p) => p.startsWith('/games') },
 ];
+
+/** /r/:id/read (Apprendre, before it absorbed the editor): the repertoire, same parameters. */
+function RedirectRead() {
+  const { id } = useParams();
+  const { search } = useLocation();
+  return <Navigate to={`/r/${id}${search}`} replace />;
+}
 
 /** Old addresses, kept working. */
 function Redirect({ to }: { to: string }) {
@@ -100,8 +106,8 @@ export function App() {
   const summary = useTrainingSummary(me.data);
   // Home page: my series of days in a row, in the app bar.
   const onHome = pathname === '/';
-  // Repertoire editor and play mode: no tab bar on a phone, left with the back button.
-  const editing = /^\/r\/[^/]+(\/read)?\/?$/.test(pathname);
+  // A repertoire and play mode: no tab bar on a phone, left with the back button.
+  const editing = /^\/r\/[^/]+\/?$/.test(pathname);
   const playing = pathname.endsWith('/train') && new URLSearchParams(search).get('mode') === 'test';
   const noTabbar = editing || playing;
   const streak = streakOf(useAnswers(onHome && !!me.data).answers.data);
@@ -162,8 +168,9 @@ export function App() {
           <Route path="/games" element={<Games />} />
           <Route path="/repertoires" element={<Repertoires me={me.data} />} />
           <Route path="/repertoires/new" element={<NewRepertoire me={me.data} />} />
-          <Route path="/r/:id" element={<RepertoireEditor me={me.data} />} />
-          <Route path="/r/:id/read" element={<Reading me={me.data} />} />
+          <Route path="/r/:id" element={<Reading me={me.data} />} />
+          {/* Formerly Apprendre, beside an editor now merged into it. */}
+          <Route path="/r/:id/read" element={<RedirectRead />} />
           <Route path="/r/:id/train" element={<Training me={me.data} />} />
           <Route path="/train" element={<Training me={me.data} />} />
           <Route path="/explorer" element={<Explorer me={me.data} />} />
