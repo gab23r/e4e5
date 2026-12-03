@@ -496,8 +496,8 @@ export function RepertoireEditor({ me }: { me: Me }) {
       <CoachOffer
         text={
           data.chapters.length > 1
-            ? t(`Étude importée ! Lire ses ${data.chapters.length} chapitres avec Ivan, votre coach, avant de les réviser ?`, `Study imported! Read its ${data.chapters.length} chapters with Ivan, your coach, before reviewing them?`)
-            : t('Étude importée ! La lire avec Ivan, votre coach, avant de la réviser ?', 'Study imported! Read it with Ivan, your coach, before reviewing it?')
+            ? t(`Étude importée ! Apprendre ses ${data.chapters.length} chapitres avec le coach avant de les réviser ?`, `Study imported! Learn its ${data.chapters.length} chapters with the coach before reviewing them?`)
+            : t('Étude importée ! L’apprendre avec le coach avant de la réviser ?', 'Study imported! Learn it with the coach before reviewing it?')
         }
         to={`/r/${id}/read${data.chapters[0] ? `?chapter=${data.chapters[0].id}` : ''}`}
         onDismiss={() => setOfferRead(false)}

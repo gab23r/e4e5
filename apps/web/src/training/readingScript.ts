@@ -109,3 +109,70 @@ export function readingScript(rep: Repertoire, root: string): Step[] {
   steps.push({ line: steps[steps.length - 1]!.line, say: { kind: 'done' } });
   return steps;
 }
+
+/** A line of the chapter, as read: from the step announcing it to the step ending it, and its names. */
+export interface ChapterLine {
+  /** Steps of the script: where it is announced (the chapter's start for the main line), where it ends. */
+  start: number;
+  end: number;
+  /** Its moves, from the chapter's start to its end. */
+  path: RepMove[];
+  /** The moves naming it: the one played at each intersection, and the last one (index in `path`). */
+  marks: number[];
+  /** Its whole name, e.g. "2…b6 … 5.Nf3". */
+  full: string;
+  /** Its name in a list: what it shares with the line before as "…", at most `max` characters. */
+  name: string;
+}
+
+/** "…": the moves between two intersections (one character). */
+const GAP = '…';
+
+/**
+ * The lines of a chapter in reading order, each named by its intersections: the move played at
+ * each position where the chapter has several moves, then the last move, with "…" for the moves
+ * between them ("1.d4 d5 2.c4 … 3.Nc3 … 5…O-O"). In the list, what a line shares with the one
+ * before (the same first intersections) is left out ("… 4…Nbd7 … 6…Nxd5"); a name still too long
+ * keeps its end; equal names get a number.
+ */
+export function chapterLines(rep: Repertoire, steps: Step[], label: (m: RepMove, i: number) => string, max = 46): ChapterLine[] {
+  const render = (path: RepMove[], marks: number[], from = 0) =>
+    marks
+      .slice(from)
+      .map((i, k) => {
+        const before = k === 0 ? (from > 0 ? marks[from - 1]! : -1) : marks[from + k - 1]!;
+        return `${i > before + 1 && (k > 0 || from > 0) ? `${GAP} ` : ''}${label(path[i]!, i)}`;
+      })
+      .join(' ');
+  const out: ChapterLine[] = [];
+  const seen = new Map<string, number>();
+  for (let s = 0; s < steps.length; s++) {
+    const kind = steps[s]!.say?.kind;
+    if (kind !== 'start' && kind !== 'jump') continue;
+    let e = s;
+    while (e < steps.length - 1 && !steps[e]!.end) e++;
+    const path = steps[e]!.line;
+    if (!path.length) continue;
+    const marks = path.map((m, i) => (rep.movesAt(m.fromFen).length > 1 || i === path.length - 1 ? i : -1)).filter((i) => i >= 0);
+    const full = render(path, marks);
+    // What it shares with the line before: the same first marks, the same moves up to them.
+    const prev = out.at(-1);
+    let common = 0;
+    if (prev) {
+      while (
+        common < marks.length - 1 &&
+        common < prev.marks.length &&
+        marks[common] === prev.marks[common] &&
+        path.slice(0, marks[common]! + 1).every((m, k) => prev.path[k]?.uci === m.uci)
+      )
+        common++;
+    }
+    let name = common > 0 ? `${GAP} ${render(path, marks, common).replace(/^… /, '')}` : full;
+    // Still too long: its end.
+    for (let from = Math.max(common, 1); name.length > max && from < marks.length; from++) name = `${GAP} ${render(path, marks, from).replace(/^… /, '')}`;
+    const n = (seen.get(name) ?? 0) + 1;
+    seen.set(name, n);
+    out.push({ start: s, end: e, path, marks, full, name: n > 1 ? `${name} (${n})` : name });
+  }
+  return out;
+}

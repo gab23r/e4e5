@@ -145,7 +145,7 @@ function RepertoireStats({ report, reps }: { report: GamesReport; reps: Map<stri
                 {own.map((x) => (
                   <tr key={x.id}>
                     <td>
-                      <span className={`dot ${color}`} /> <Link to={`/r/${x.id}`}>{reps.get(x.id)?.name}</Link>
+                      <span className={`dot ${color}`} /> <Link to={`/r/${x.id}/read`}>{reps.get(x.id)?.name}</Link>
                     </td>
                     <td>{x.games}</td>
                     <td className="meter-cell">

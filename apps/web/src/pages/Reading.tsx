@@ -7,7 +7,7 @@
  */
 import { Repertoire, START_FEN, type RepMove } from '@e4e5/core';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { DrawShape } from 'chessground/draw';
 import type { Key } from 'chessground/types';
@@ -15,17 +15,17 @@ import { api, type Me, type StoredMove } from '../api';
 import { markRead, readingOf, shareRead } from '../readingProgress';
 import { chapterRoot } from '../chapters';
 import { Board } from '../components/Board';
-import { BotAvatar, COACH_FACE } from '../components/BotAvatar';
 import { moveNag } from '../components/Nag';
 import { fmt, t } from '../i18n';
 import { explorerParams, useSettings } from '../settings';
-import { readingScript, type Step } from '../training/readingScript';
+import { chapterLines, readingScript, type ChapterLine, type Step } from '../training/readingScript';
+import { LineStrip } from '../components/LineStrip';
 import { Button, Icon, ModeSwitch, PageHeader, plural } from '../ui';
 import { useRepertoireMenu } from '../components/RepertoireMenu';
 import { useGaps } from '../useGaps';
 
-/** The coach: the portrait of the master (BotAvatar), a name of its own. */
-const COACH = { face: COACH_FACE };
+/** Going to the next chapter: each move shared with the chapter before, replayed this fast. */
+const REPLAY_STEP_MS = 250;
 
 /** One of the phrasings, the same for a step every time it is shown. */
 const pick = <T,>(seed: number, list: T[]): T => list[seed % list.length]!;
@@ -97,14 +97,50 @@ export function Reading({ me }: { me: Me }) {
   const root = chapter ? chapterRoot(chapter) : START_FEN;
   const rep = useMemo(() => new Repertoire(data?.color ?? 'white', (data?.moves ?? []).filter((m) => m.chapterId === chapter?.id)), [data, chapter?.id]);
   const steps = useMemo(() => readingScript(rep, root), [rep, root]);
-  const [at, setAt] = useState(0);
-  /** The moves skipped ("Passer"): the steps of their subtrees are jumped over, wherever they come. */
-  const [skipped, setSkipped] = useState<RepMove[][]>([]);
-  const restart = () => (setAt(0), setSkipped([]));
+  /**
+   * The reading walks the chapter's tree depth first (the script, readingScript): Suivant goes one
+   * step on, Précédent one move up (see back). `trail`: the steps shown, the last one on the board.
+   */
+  type Shown = { k: number };
+  const [trail, setTrail] = useState<Shown[]>([{ k: 0 }]);
+  // Within the chapter's steps (another chapter just opened: its first render still has the old step).
+  const at = Math.min(trail.at(-1)!.k, Math.max(0, steps.length - 1));
+  /** A fresh start on step `k` (chapter opened, reading resumed, position asked, Recommencer). */
+  const setAt = (k: number) => setTrail([{ k }]);
+  /** Shows step `k` next. */
+  const go = (k: number) => setTrail((h) => (k === h.at(-1)!.k ? h : [...h, { k }]));
+  const restart = () => setAt(0);
+  /**
+   * Suivant at the end of a chapter: the next one, its moves shared with this chapter (its main
+   * line while it stays in it) replayed quickly from the start, without the coach nor the quiz, up
+   * to where it diverges. `replay`: the step where the replay stops.
+   */
+  const [replay, setReplay] = useState<number | null>(null);
+  const fromChapter = useRef<string | null>(null);
+  const toNextChapter = () => {
+    if (!nextChapter || !chapter) return;
+    fromChapter.current = chapter.id;
+    setParams({ chapter: nextChapter.id }, { replace: true });
+  };
   // A chapter opened: the reading goes on where it was left in it (the same line), unless a
-  // position is asked (?fen=, below).
+  // position is asked (?fen=, below), or it comes after the chapter before (Suivant: replayed).
   useEffect(() => {
     restart();
+    setReplay(null);
+    const before = fromChapter.current;
+    fromChapter.current = null;
+    if (before && chapter && data) {
+      const prev = new Repertoire(data.color, data.moves.filter((m) => m.chapterId === before));
+      let p = 0;
+      // The main line: steps 1, 2… each one move longer.
+      for (let k = 1; k < steps.length && steps[k]!.line.length === k; k++) {
+        const m = steps[k]!.line.at(-1)!;
+        if (!prev.has(m.fromFen, m.uci)) break;
+        p = k;
+      }
+      if (p > 0) setReplay(p);
+      return;
+    }
     if (!chapter || params.get('fen')) return;
     const saved = readingOf(id).lines[chapter.id];
     if (!saved) return;
@@ -120,6 +156,26 @@ export function Reading({ me }: { me: Me }) {
     setParams(chapter ? { chapter: chapter.id } : {}, { replace: true });
   }, [startFen, steps, data]);
   const step: Step = steps[Math.min(at, steps.length - 1)]!;
+  /**
+   * Quiz (without the arrows): my moves are not shown, I play them on the board. `quizOn`: the
+   * whole reading as a quiz (kept); `retry`: one line done again as a quiz, from its start to its
+   * end (offered at each end of a line). In a quiz, the next move of mine on the line is played
+   * from the board; the first move of a variation, when mine, is asked (`asking`: its position
+   * before is shown). Right, the opponent's reply follows by itself.
+   */
+  const [quizOn, setQuizOn] = useState(() => localStorage.getItem('readingQuiz') === '1');
+  const toggleQuiz = () => {
+    localStorage.setItem('readingQuiz', quizOn ? '0' : '1');
+    setQuizOn(!quizOn);
+    setAsking(null);
+  };
+  const [retry, setRetry] = useState<{ end: number; misses: number } | null>(null);
+  const [asking, setAsking] = useState<{ k: number } | null>(null);
+  /** The mistakes on the move asked (`other`: another move of mine played, not a mistake). */
+  const [tries, setTries] = useState<{ k: number; misses: number; other?: RepMove } | null>(null);
+  const quiz = quizOn || retry !== null;
+  useEffect(() => (setAsking(null), setTries(null)), [at, chapter?.id]);
+  useEffect(() => setRetry(null), [chapter?.id]);
   // Each step shown: its moves are read, and the reading goes on from it next time.
   const [, setProgressed] = useState(0);
   useEffect(() => {
@@ -129,41 +185,111 @@ export function Reading({ me }: { me: Me }) {
   }, [step, chapter?.id, data]);
   /** `l` goes through the line `prefix` (the same moves first). */
   const inside = (l: RepMove[], prefix: RepMove[]) => l.length >= prefix.length && prefix.every((m, k) => l[k]!.fromFen === m.fromFen && l[k]!.uci === m.uci);
-  const hidden = (k: number, also: RepMove[][] = skipped) => steps[k]!.say?.kind !== 'done' && also.some((p) => inside(steps[k]!.line, p));
-  /** The next step not skipped (the last one, the end of the chapter, always comes). */
-  const nextFrom = (i: number, also = skipped) => {
-    for (let k = i + 1; k < steps.length; k++) if (!hidden(k, also)) return k;
-    return i;
+  /** The next step (the last one, the end of the chapter, stays). */
+  const nextFrom = (i: number) => Math.min(i + 1, steps.length - 1);
+  /** Where Suivant goes: the next step. */
+  const nextStep = () => nextFrom(at);
+  /** Step `k` goes on from the one on the board by one move (the same line). */
+  const continues = (k: number) => k !== at && steps[k]!.line.length === step.line.length + 1 && inside(steps[k]!.line, step.line);
+  const mineAt = (k: number) => {
+    const m = steps[k]?.line.at(-1);
+    return !!m && rep.isMyTurn(m.fromFen);
   };
-  const forward = () => setAt((i) => nextFrom(i));
-  const back = () =>
-    setAt((i) => {
-      for (let k = i - 1; k >= 0; k--) if (!hidden(k)) return k;
-      return i;
-    });
-  /**
-   * "Passer": the move on the board and everything after it are skipped, here and wherever the
-   * reading would come back to them (their variations are read later), until "Relire".
-   */
-  const canSkip = step.line.length > 0 && step.say?.kind !== 'done';
-  /**
-   * "Revenir", the other way: the start of the line being read (the step announcing its variation,
-   * or the chapter's start); from that start, the start of the line before. Skipped ones are jumped over.
-   */
-  const rewindTo = (() => {
-    for (let k = at - 1; k >= 0; k--) {
-      const kind = steps[k]!.say?.kind;
-      if ((kind === 'jump' || kind === 'start') && !hidden(k)) return k;
+  const retried = retry !== null && !asking && at >= retry.end;
+  // The move of mine to find, and the mistakes made on it.
+  const contK = nextStep();
+  const askedK = asking?.k ?? (quiz && replay === null && !retried && continues(contK) && mineAt(contK) ? contK : null);
+  const cur = askedK === null ? null : tries?.k === askedK ? tries : { k: askedK, misses: 0 };
+  /** In a quiz, the first move of a variation, when mine, is asked; else the step is shown. */
+  const goStep = (k: number) => {
+    if (quiz && !continues(k) && mineAt(k) && steps[k]!.line.at(-1) !== step.line.at(-1)) setAsking({ k });
+    else go(k);
+  };
+  const forward = () => {
+    // Replaying the moves shared with the chapter before: straight to where it diverges.
+    if (replay !== null) {
+      go(replay);
+      return setReplay(null);
     }
+    // The end of the chapter: the next one.
+    if (step.say?.kind === 'done') return toNextChapter();
+    // Asked: the move is shown (not found).
+    if (cur) {
+      if (retry) setRetry({ ...retry, misses: retry.misses + 1 });
+      return go(cur.k);
+    }
+    // The line done again: back to the reading.
+    if (retry && at >= retry.end) setRetry(null);
+    const k = nextStep();
+    if (k !== at) goStep(k);
+  };
+  /** After a move of mine found, the opponent's reply on the line is played by itself. */
+  const chain = useRef(false);
+  useEffect(() => {
+    if (!chain.current) return;
+    chain.current = false;
+    if (!quiz || step.end) return;
+    const k = nextFrom(at);
+    if (!continues(k) || mineAt(k)) return;
+    const timer = setTimeout(() => go(k), 500);
+    return () => clearTimeout(timer);
+  }, [at]);
+  /** The move of mine asked, played on the board: right, the step is shown; else try again. */
+  const answer = (uci: string) => {
+    if (!cur) return;
+    const move = steps[cur.k]!.line.at(-1)!;
+    if (uci === move.uci) {
+      chain.current = true;
+      go(cur.k);
+      return true;
+    }
+    // Another move of mine here (seen in another variation): not a mistake, the other one is asked.
+    const other = rep.movesAt(move.fromFen).find((m) => m.uci === uci);
+    if (other) {
+      setTries({ ...cur, other });
+      return 'retry';
+    }
+    setTries({ ...cur, misses: cur.misses + 1, other: undefined });
+    if (retry) setRetry({ ...retry, misses: retry.misses + 1 });
+    return false;
+  };
+  /** "Refaire en quiz": the line ending here, from its start (where its variation begins). */
+  const startRetry = () => {
+    let s = 0;
+    for (let k = at; k >= 0; k--) {
+      const kind = steps[k]!.say?.kind;
+      if (kind === 'jump' || kind === 'start') {
+        s = k;
+        break;
+      }
+    }
+    setRetry({ end: at, misses: 0 });
+    // Its first move (the one leading to the variation) is asked when it is mine.
+    if (mineAt(s)) setAsking({ k: s });
+    else go(s);
+  };
+  /**
+   * Précédent: always one move up, the position before the last move on the board (the step that
+   * showed it, the latest one before); nothing above the chapter's start.
+   */
+  const upTo = (() => {
+    if (!step.line.length) return undefined;
+    const parent = step.line.slice(0, -1).map((m) => m.uci).join(',');
+    for (let k = at - 1; k >= 0; k--) if (steps[k]!.line.map((m) => m.uci).join(',') === parent) return k;
     return undefined;
   })();
-  const rewind = () => rewindTo !== undefined && setAt(rewindTo);
-  const skip = () => {
-    if (!canSkip) return;
-    const also = [...skipped, step.line];
-    setSkipped(also);
-    setAt(nextFrom(at, also));
+  const back = () => {
+    setReplay(null);
+    if (upTo !== undefined) go(upTo);
   };
+  const canBack = upTo !== undefined;
+  // The replay: one move after the other, quickly, up to where the chapter diverges.
+  useEffect(() => {
+    if (replay === null) return;
+    if (at >= replay) return setReplay(null);
+    const timer = setTimeout(() => go(at + 1), REPLAY_STEP_MS);
+    return () => clearTimeout(timer);
+  }, [replay, at]);
 
   // Move numbers from the chapter's start (a chapter may start later in the game).
   const rootPly = useMemo(() => {
@@ -176,10 +302,88 @@ export function Reading({ me }: { me: Me }) {
     const ply = rootPly + i;
     return `${ply % 2 === 0 ? `${ply / 2 + 1}.` : `${(ply + 1) / 2}…`} ${m.san}${moveNag(m.nags)?.symbol ?? ''}`;
   };
+  /**
+   * The lines of the chapter, named by their intersections ("2…b6 … 5.Nf3"), to go straight to one;
+   * the current one: the last announced up to the step on the board.
+   */
+  const lines = useMemo(
+    () => chapterLines(rep, steps, (m, i) => label(m, i).replace(/^(\d+[.…]) /, '$1')),
+    [rep, steps, rootPly],
+  );
+  const currentLine = [...lines].reverse().find((l) => l.start <= at);
+  /** The line of the strip: the one chosen (slid along, an alternative picked) while the board is on it. */
+  const [pinned, setPinned] = useState<ChapterLine | null>(null);
+  useEffect(() => setPinned(null), [chapter?.id]);
+  // Asked (quiz): the position before the move to find.
+  const boardLine = asking ? steps[asking.k]!.line.slice(0, -1) : step.line;
+  const stripLine = [pinned, currentLine].find((l) => l && inside(l.path, boardLine)) ?? lines.find((l) => inside(l.path, boardLine));
+  /** The step showing the first `p` moves of `line` (one of its own steps first). */
+  const stepOf = (line: ChapterLine, p: number) => {
+    const target = line.path.slice(0, p);
+    const fits = (k: number) => steps[k]!.line.length === p && inside(steps[k]!.line, target);
+    for (let k = line.start; k <= line.end; k++) if (fits(k)) return k;
+    return steps.findIndex((_, k) => fits(k));
+  };
+  /** Slid along the strip (or a move tapped): the board on its move `p`. */
+  const goToMove = (line: ChapterLine, p: number) => {
+    setPinned(line);
+    const k = p === 0 ? 0 : stepOf(line, p);
+    if (k >= 0) go(k);
+  };
+  /** A move of the position before the move `i` of the strip's line: the line going on with it. */
+  const pickAlternative = (i: number, move: RepMove) => {
+    if (!stripLine) return;
+    setAltsPref(null);
+    const prefix = [...stripLine.path.slice(0, i), move];
+    const line = lines.find((l) => inside(l.path, prefix));
+    if (line) goToMove(line, i + 1);
+  };
+  /**
+   * The options of the next move of the strip's line, open by default when it has alternatives
+   * (not in a quiz): every move of the position on the board by an arrow (one played there, or
+   * tapped below the strip: its line). The chevron of a move opens its options (the board goes
+   * back before it) or closes them (`altsPref`: that choice, for that move).
+   */
+  const [altsPref, setAltsPref] = useState<{ line: ChapterLine; i: number; open: boolean } | null>(null);
+  const nextI = boardLine.length;
+  const nextMove = stripLine?.path[nextI];
+  const hasAlts = !!nextMove && rep.movesAt(nextMove.fromFen).length > 1;
+  const wantAlts = altsPref && altsPref.line === stripLine && altsPref.i === nextI ? altsPref.open : !quiz;
+  const openAlts = hasAlts && wantAlts ? nextI : null;
+  const toggleAlts = (i: number | null) => {
+    if (!stripLine) return;
+    if (i === null) return setAltsPref({ line: stripLine, i: nextI, open: false });
+    setAltsPref({ line: stripLine, i, open: true });
+    if (i !== nextI) goToMove(stripLine, i);
+  };
+  const altMoves = openAlts !== null && stripLine ? rep.movesAt(stripLine.path[openAlts]!.fromFen) : [];
+  /** A move played on the board while the options are open: one of them, its line. */
+  const playAlt = (uci: string) => {
+    const m = altMoves.find((x) => x.uci === uci);
+    if (!m || openAlts === null) return false;
+    pickAlternative(openAlts, m);
+    return true;
+  };
 
   // How often the players of my level play the opponent's move of this step (Lichess statistics).
   const { speed, range } = useSettings();
   const ex = explorerParams(me, speed, range);
+  // The options of a move open: how often each is played at my level (the wider, the more played).
+  const altsFen = openAlts !== null && stripLine ? stripLine.path[openAlts]!.fromFen : undefined;
+  const altStats = useQuery({
+    queryKey: ['explorer', altsFen, ex.speeds, ex.ratings],
+    queryFn: () => api.explorer(altsFen!, ex.speeds, ex.ratings),
+    enabled: !!altsFen,
+    staleTime: Infinity,
+    retry: false,
+  });
+  /** Share of the games at my level where a move of the open options is played (0 unknown). */
+  const altShare = (uci: string) => {
+    const d = altStats.data?.data;
+    const total = d ? d.white + d.draws + d.black : 0;
+    const m = d?.moves.find((x) => x.uci === uci);
+    return total && m ? (m.white + m.draws + m.black) / total : 0;
+  };
   const last = step.line.at(-1);
   const asksStats = !!last && !rep.isMyTurn(last.fromFen) && (step.say?.kind === 'jump' || step.say?.kind === 'theirChoice');
   const stats = useQuery({
@@ -396,8 +600,9 @@ export function Reading({ me }: { me: Me }) {
   })();
 
   // The repertoire's own comment of the move (PGN): said instead of the coach's words, not after them.
-  const comment = step.say?.kind !== 'done' && last?.comment ? last.comment : undefined;
-  const said = comment ? undefined : words;
+  // Replaying the moves shared with the chapter before: the coach says nothing.
+  const comment = replay === null && step.say?.kind !== 'done' && last?.comment ? last.comment : undefined;
+  const said = comment || replay !== null ? undefined : words;
   // Éditer (or Échap): the editor on the chapter and the line of the reading, the same moves in
   // the same order from the chapter's start (a position alone may be reached there by another
   // move order: a transposition, with other statistics on the way).
@@ -408,10 +613,9 @@ export function Reading({ me }: { me: Me }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest('textarea, input, select')) return;
-      if ((e.key === 'ArrowRight' && e.shiftKey) || e.key === 's') return (e.preventDefault(), skip());
       if (e.key === 'ArrowRight' || e.key === ' ') (e.preventDefault(), forward());
-      if ((e.key === 'ArrowLeft' && e.shiftKey) || e.key === 'r') return (e.preventDefault(), rewind());
       if (e.key === 'ArrowLeft') (e.preventDefault(), back());
+      if (e.key === 'q') toggleQuiz();
       if (e.key === 'Escape') navigate(exit, { replace: true });
     };
     window.addEventListener('keydown', onKey);
@@ -426,17 +630,35 @@ export function Reading({ me }: { me: Me }) {
     repertoire: data,
     chapterId: chapter?.id,
     ignoredCount: data ? (gaps.data?.[data.color]?.ignored?.[id] ?? 0) : 0,
-    extra: [{ label: t('Relire depuis le début', 'Read again from the start'), onClick: restart }],
+    extra: [{ label: t('Recommencer depuis le début', 'Start again from the beginning'), onClick: restart }],
   });
   if (isLoading) return <div className="reading"><p className="muted">{t('Chargement…', 'Loading…')}</p></div>;
   if (error || !data) return <div className="reading"><p className="error">{t('Impossible de charger le répertoire.', 'Could not load the repertoire.')}</p></div>;
 
-  const fen = last?.toFen ?? root;
+  // Asked: the position before the move to find.
+  const before = asking ? steps[asking.k]!.line.slice(0, -1) : undefined;
+  const fen = before ? (before.at(-1)?.toFen ?? root) : (last?.toFen ?? root);
+  const boardLast = before ? before.at(-1) : last;
   const empty = steps.length <= 2;
   // The next move of the script, outlined on the board (where the reading goes).
-  const next = steps[at + 1]?.line;
+  // The next step shown (the one Suivant goes to).
+  const next = steps[nextStep()]?.line;
   const ahead = next && next.length === step.line.length + 1 && next.slice(0, -1).every((m, k) => m === step.line[k]) ? next.at(-1) : undefined;
-  const shapes: DrawShape[] = ahead ? [{ orig: ahead.uci.slice(0, 2) as Key, dest: ahead.uci.slice(2, 4) as Key, brush: 'repertoire' }] : [];
+  const arrow = (m: RepMove): DrawShape => ({ orig: m.uci.slice(0, 2) as Key, dest: m.uci.slice(2, 4) as Key, brush: 'repertoire' });
+  // In a quiz: no arrow, but the answer after two mistakes.
+  const answerMove = cur ? steps[cur.k]!.line.at(-1)! : undefined;
+  // The options of a move open (line strip): every move of the position, by an arrow.
+  const shapes: DrawShape[] =
+    openAlts !== null ? altMoves.map((m) => ({ ...arrow(m), modifiers: { lineWidth: Math.max(4, Math.round(4 + 12 * altShare(m.uci))) } })) : answerMove ? (cur!.misses >= 2 ? [arrow(answerMove)] : []) : ahead && !quiz ? [arrow(ahead)] : [];
+  const quizWords = cur
+    ? cur.other
+      ? t(`${cur.other.san} est aussi dans le répertoire, on le verra dans une autre variante. Ici, on joue un autre coup.`, `${cur.other.san} is in the repertoire too, we’ll see it in another variation. Here we play another move.`)
+      : cur.misses === 0
+        ? t('À vous : quel coup jouez-vous ici ?', 'Your turn: what do you play here?')
+        : cur.misses === 1
+          ? t('Pas tout à fait… essayez encore.', 'Not quite… try again.')
+          : t('La flèche vous montre le coup : jouez-le.', 'The arrow shows you the move: play it.')
+    : undefined;
   const done = step.say?.kind === 'done';
   // Share of the moves read, the repertoire's (all chapters) and each chapter's.
   const reading = readingOf(id);
@@ -450,8 +672,8 @@ export function Reading({ me }: { me: Me }) {
         backInHistory
         title={data.name}
         subtitle={t(
-          `${data.color === 'white' ? 'Blancs' : 'Noirs'} · ${plural(chapters.length, 'chapitre', 'chapitres')} · lu à ${readPct(data.moves)} %`,
-          `${data.color === 'white' ? 'White' : 'Black'} · ${plural(chapters.length, 'chapter', 'chapters')} · ${readPct(data.moves)}% read`,
+          `${data.color === 'white' ? 'Blancs' : 'Noirs'} · ${plural(chapters.length, 'chapitre', 'chapitres')} · ${readPct(data.moves)} % vu`,
+          `${data.color === 'white' ? 'White' : 'Black'} · ${plural(chapters.length, 'chapter', 'chapters')} · ${readPct(data.moves)}% seen`,
         )}
         menu={menu.items}
       />
@@ -474,7 +696,7 @@ export function Reading({ me }: { me: Me }) {
           </div>
         </div>
         <div className="reading-board">
-          <Board fen={fen} orientation={data.color} lastMove={last?.uci} lastMoveNags={last?.nags} shapes={shapes} />
+          <Board fen={fen} orientation={data.color} lastMove={boardLast?.uci} lastMoveNags={boardLast?.nags} shapes={shapes} onMove={openAlts !== null ? playAlt : cur ? answer : undefined} />
         </div>
 
         <div
@@ -488,15 +710,29 @@ export function Reading({ me }: { me: Me }) {
             setTouchX(null);
           }}
         >
-          {/* The move on the left, the coach on the right; its words below, on the whole width
-              (long comments take less height). */}
-          <div className="reading-head">
-            <div className="reading-move">{last ? label(last, step.line.length - 1) : <span className="muted">{chapter?.name}</span>}</div>
-            {!empty && (said || comment) && <BotAvatar name={COACH.face} size={44} />}
-          </div>
+          {/* The line as a strip of moves: slide it to move along the line, ▾ for the alternatives. */}
+          {stripLine && (
+            <LineStrip
+              line={stripLine.path}
+              ply={boardLine.length}
+              label={(m, i) => label(m, i).replace(/^(\d+[.…]) /, '$1')}
+              alternatives={(i) => rep.movesAt(stripLine.path[i]!.fromFen).filter((m) => m.uci !== stripLine.path[i]!.uci)}
+              moveNumber={(i) => {
+                const ply = rootPly + i;
+                return ply % 2 === 0 ? `${ply / 2 + 1}.` : `${(ply + 1) / 2}…`;
+              }}
+              onGoTo={(p) => goToMove(stripLine, p)}
+              onPick={pickAlternative}
+              open={openAlts}
+              onOpen={toggleAlts}
+              start={t('Début', 'Start')}
+              hideAfter={quiz ? boardLine.length : undefined}
+            />
+          )}
+          {/* The coach's words on the whole width (the move is highlighted on the strip above). */}
           {empty ? (
             <p className="muted">{t('Ce chapitre n’a pas encore de coups.', 'This chapter has no moves yet.')}</p>
-          ) : (
+          ) : asking ? null : (
             (said || comment) && (
               <div className="coach" key={at}>
                 <div className="coach-bubble">
@@ -507,45 +743,71 @@ export function Reading({ me }: { me: Me }) {
               </div>
             )
           )}
+          {/* In a quiz: the move to find (after the coach's words on the move before, if any). */}
+          {quizWords && (
+            <div className="coach" key={`q${cur!.k}`}>
+              <div className="coach-bubble quiz">
+                <p>{quizWords}</p>
+              </div>
+            </div>
+          )}
+          {/* The line done again as a quiz: how it went, then back to the reading. */}
+          {retried && (
+            <div className="reading-retry">
+              <p>
+                {retry!.misses === 0
+                  ? t('✓ Ligne refaite sans erreur !', '✓ Line done again without a mistake!')
+                  : t(`Ligne refaite avec ${plural(retry!.misses, 'erreur', 'erreurs')}.`, `Line done again with ${plural(retry!.misses, 'mistake', 'mistakes')}.`)}
+              </p>
+              <div className="row">
+                {!done && <Button variant="primary" icon="chevron" onClick={forward}>{t('Continuer', 'Continue')}</Button>}
+                <Button onClick={startRetry}>{t('Refaire', 'Again')}</Button>
+              </div>
+            </div>
+          )}
+          {/* At each end of a line: do it again as a quiz (without the arrows). */}
+          {step.end && !cur && !retried && !empty && (
+            <Button className="reading-quiz-offer" icon="target" onClick={startRetry}>
+              {t('Refaire cette ligne en quiz', 'Do this line again as a quiz')}
+            </Button>
+          )}
           {done && (
             <div className="reading-done">
               <Button variant="primary" icon="target" to={`/r/${id}/train?chapter=${chapter?.id ?? ''}`}>{t('Réviser ce chapitre', 'Review this chapter')}</Button>
               {nextChapter && (
-                <Button icon="chevron" onClick={() => setParams({ chapter: nextChapter.id }, { replace: true })}>
+                <Button icon="chevron" onClick={toNextChapter}>
                   {t(`Chapitre suivant : ${nextChapter.name}`, `Next chapter: ${nextChapter.name}`)}
                 </Button>
               )}
-              <Button variant="ghost" onClick={restart}>{t('Relire', 'Read again')}</Button>
+              <Button variant="ghost" onClick={restart}>{t('Recommencer', 'Start again')}</Button>
             </div>
           )}
         </div>
       </div>
 
       <nav className="reading-nav">
-        <button type="button" onClick={back} disabled={at === 0} aria-label={t('Précédent', 'Previous')}>
+        <button type="button" onClick={back} disabled={!canBack} aria-label={t('Précédent', 'Previous')}>
           <Icon name="back" size={26} />
         </button>
+        {/* The whole reading as a quiz (without the arrows: my moves played on the board). */}
         <button
           type="button"
-          className="reading-skip"
-          onClick={rewind}
-          disabled={rewindTo === undefined}
-          title={t('Revenir au début de cette variante, puis à la précédente (r)', 'Back to the start of this variation, then to the previous one (r)')}
+          className={`reading-skip reading-quiz${quizOn ? ' on' : ''}`}
+          onClick={toggleQuiz}
+          aria-pressed={quizOn}
+          title={t('Mode quiz : sans les flèches, vous jouez vos coups (q)', 'Quiz mode: without the arrows, you play your moves (q)')}
         >
-          <Icon name="skipBack" size={20} />
-          {t('Revenir', 'Back')}
+          <Icon name="target" size={20} />
+          {t('Quiz', 'Quiz')}
         </button>
         <button
           type="button"
-          className="reading-skip"
-          onClick={skip}
-          disabled={!canSkip}
-          title={last ? t(`Passer ${label(last, step.line.length - 1)} et toute sa suite (s)`, `Skip ${label(last, step.line.length - 1)} and everything after it (s)`) : undefined}
+          className="primary"
+          onClick={forward}
+          disabled={(done && !nextChapter) || empty}
+          aria-label={done && nextChapter ? t(`Chapitre suivant : ${nextChapter.name}`, `Next chapter: ${nextChapter.name}`) : t('Suivant', 'Next')}
+          title={done && nextChapter ? t(`Chapitre suivant : ${nextChapter.name}`, `Next chapter: ${nextChapter.name}`) : undefined}
         >
-          <Icon name="skip" size={20} />
-          {t('Passer', 'Skip')}
-        </button>
-        <button type="button" className="primary" onClick={forward} disabled={done || empty} aria-label={t('Suivant', 'Next')}>
           <Icon name="chevron" size={26} />
         </button>
       </nav>

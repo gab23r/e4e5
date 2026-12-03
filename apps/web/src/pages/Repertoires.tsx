@@ -187,10 +187,12 @@ function RepertoireRow({ rep, counts, missing, firstGap }: {
     e.stopPropagation();
     navigate(to);
   };
+  // Opened in Apprendre by default (Éditer from there); without moves yet, in the editor.
+  const open = rep.chapters?.some((c) => c.moves > 0) ? `/r/${rep.id}/read` : `/r/${rep.id}`;
   return (
     <div
       className={`rep-row ${rep.active ? '' : 'paused'}`}
-      onClick={() => navigate(`/r/${rep.id}`)}
+      onClick={() => navigate(open)}
       {...longPress(askDelete)}
     >
       <div className="rep-thumb" title={rep.trunk?.length ? lineText(rep.trunk) : t('Position initiale', 'Starting position')}>
@@ -203,7 +205,7 @@ function RepertoireRow({ rep, counts, missing, firstGap }: {
         )}
       </div>
       <div className="info">
-        <Link className="name" to={`/r/${rep.id}`} onClick={stop}>{rep.name}</Link>
+        <Link className="name" to={open} onClick={stop}>{rep.name}</Link>
         <div className="meta">
           {(rep.chapters?.length ?? 0) !== 1 && `${t(plural(rep.chapters?.length ?? 0, 'chapitre', 'chapitres'), plural(rep.chapters?.length ?? 0, 'chapter', 'chapters'))} · `}
           {counts ? t(plural(counts.totalLines, 'ligne', 'lignes'), plural(counts.totalLines, 'line', 'lines')) : '…'}
@@ -251,10 +253,10 @@ function RepertoireRow({ rep, counts, missing, firstGap }: {
               type="button"
               className="btn btn-sm rep-read"
               onClick={() => navigate(`/r/${rep.id}/read`)}
-              title={read > 0 ? t(`Continuer la lecture là où vous en étiez (${pctRead} % lu)`, `Go on reading where you left off (${pctRead}% read)`) : t('Lire ce répertoire avec le coach', 'Read this repertoire with the coach')}
+              title={read > 0 ? t(`Continuer là où vous en étiez (${pctRead} % vu)`, `Go on where you left off (${pctRead}% seen)`) : t('Apprendre ce répertoire avec le coach', 'Learn this repertoire with the coach')}
             >
               <BotAvatar name={COACH_FACE} size={20} />
-              {read > 0 && read < 1 ? t(`Continuer · ${pctRead} %`, `Continue · ${pctRead}%`) : read >= 1 ? t('Relire · 100 %', 'Read again · 100%') : t('Lire', 'Read')}
+              {read > 0 && read < 1 ? t(`Continuer · ${pctRead} %`, `Continue · ${pctRead}%`) : read >= 1 ? t('Apprendre · 100 %', 'Learn · 100%') : t('Apprendre', 'Learn')}
             </button>
             <Button size="sm" icon="play" onClick={() => navigate(`/r/${rep.id}/train?mode=test`)}>{t('Jouer', 'Play')}</Button>
           </span>

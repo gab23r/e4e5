@@ -237,7 +237,7 @@ function Done({ result, added, repertoireId, onClose }: { result: StudySyncResul
       <p className="notice success">{parts.length ? parts.join(', ') + '.' : t('Déjà à jour.', 'Already up to date.')}</p>
       {first && (
         <CoachOffer
-          text={result.chaptersAdded > 1 ? t(`Lire les nouveaux chapitres avec Ivan, en commençant par « ${first.name} » ?`, `Read the new chapters with Ivan, starting with “${first.name}”?`) : t(`Lire « ${first.name} » avec Ivan ?`, `Read “${first.name}” with Ivan?`)}
+          text={result.chaptersAdded > 1 ? t(`Apprendre les nouveaux chapitres avec le coach, en commençant par « ${first.name} » ?`, `Learn the new chapters with the coach, starting with “${first.name}”?`) : t(`Apprendre « ${first.name} » avec le coach ?`, `Learn “${first.name}” with the coach?`)}
           to={`/r/${repertoireId}/read?chapter=${first.id}`}
         />
       )}
