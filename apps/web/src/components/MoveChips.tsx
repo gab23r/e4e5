@@ -30,6 +30,7 @@ export type ChipMove = Pick<StoredMove, 'uci' | 'san' | 'nags' | 'comment' | 'pa
 export function MoveChips<M extends ChipMove>({
   moves,
   outlined,
+  unseen,
   draft,
   moveNumber,
   onPlay,
@@ -41,6 +42,8 @@ export function MoveChips<M extends ChipMove>({
   moves: M[];
   /** The move outlined (Apprendre: the one the line goes on with); none: the main move. */
   outlined?: string;
+  /** A move never seen (Apprendre): a small dot on it. */
+  unseen?: (m: M) => boolean;
   /** The next move of the line on the board, not saved yet. */
   draft: { uci: string; san: string } | null;
   /** "2." or "2…", before the first chip. */
@@ -126,6 +129,7 @@ export function MoveChips<M extends ChipMove>({
         'move-chip',
         m.paused ? 'paused' : '',
         (outlined !== undefined ? m.uci === outlined : m.isMain && !m.paused && several) ? 'main' : '',
+        unseen?.(m) ? 'unseen' : '',
         drag?.id === m.id ? 'dragging' : '',
         markBefore === m.id ? 'drop-before' : '',
         markEnd && m.id === others.at(-1)?.id ? 'drop-after' : '',

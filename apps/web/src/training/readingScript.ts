@@ -1,8 +1,8 @@
 /**
  * The reading of a chapter with the coach (pages/Reading.tsx), written in advance as a script:
- * the main line to its end, then back to the first place where the tree branches, each variation
- * read the same way (its own main line, then its own variations), until every move of the chapter
- * has been shown. ◀ ▶ walk the script, so going back and forth always says the same thing.
+ * the main line to its end, then back to the nearest place where the tree branches (the last
+ * intersection on the way: its next move), each variation read the same way (its own main line,
+ * then its own variations, nearest first), until every move of the chapter has been shown. ◀ ▶ walk the script, so going back and forth always says the same thing.
  *
  * A move reaching a position already read (a transposition) is shown, then the reading goes on
  * with the next variation: nothing is read twice, and a cycle cannot loop.
@@ -30,11 +30,12 @@ export interface Step {
   end?: 'main' | 'line';
 }
 
-/** The moves of a position, main first (the main one, else the first given). */
+/** The moves of a position in their order: the main one (else the first), the others, the paused ones last. */
 export function ordered(rep: Repertoire, fen: string): RepMove[] {
   const moves = rep.movesAt(fen);
-  const main = moves.find((m) => m.isMain) ?? moves[0];
-  return main ? [main, ...moves.filter((m) => m !== main)] : [];
+  const active = moves.filter((m) => !m.paused);
+  const main = active.find((m) => m.isMain) ?? active[0];
+  return [...(main ? [main] : []), ...active.filter((m) => m !== main), ...moves.filter((m) => m.paused)];
 }
 
 /** A variation is "big" from this share of the chapter's moves (and at least BIG_MIN moves). */
@@ -89,7 +90,8 @@ export function readingScript(rep: Repertoire, root: string): Step[] {
     }
     // The end of this line (its last step: possibly the move announcing the variation).
     steps[steps.length - 1]!.end = main ? 'main' : 'line';
-    for (const b of branches) {
+    // The nearest intersection first (the last one on the way), back up to the first.
+    for (const b of [...branches].reverse()) {
       for (const alt of b.alts) {
         const at = [...line.slice(0, b.at), alt];
         const transposed = read.has(alt.toFen);

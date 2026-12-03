@@ -1285,6 +1285,13 @@ a.card.home-gap.compact .home-gap-text { font-size: 0.92rem; line-height: 1.4; }
 .quiz-switch { display: inline-flex; align-items: center; gap: 8px; flex: none; font-size: 0.9rem; font-weight: 700; color: var(--text-2); cursor: pointer; }
 .reading-nav .analysis-toggle { flex: 0 0 64px; }
 .reading-nav button.reading-restart { flex: 0 0 64px; }
+/* End of a line: ▶ says where it goes back to ("Retour à 3.Nf3"). */
+.reading-nav button.reading-backto { flex: 1; max-width: none; display: flex; align-items: center; justify-content: center; padding: 0 8px; font-weight: 700; white-space: nowrap; overflow: hidden; }
+/* Room for it (as wide as ▶ in a quiz): the other buttons at their narrow width. */
+.reading-nav:has(.reading-backto) > button:not(.reading-backto) { flex: 0 0 64px; }
+/* A move never seen in Apprendre: a small dot in its corner (the strip, the options). */
+.line-chip.unseen, .move-chip.unseen { position: relative; }
+.line-chip.unseen::after, .move-chip.unseen:not(.drop-after)::after { content: ''; position: absolute; top: 3px; right: 3px; width: 7px; height: 7px; border-radius: 50%; background: #58a6ff; box-shadow: 0 0 0 2px var(--surface); pointer-events: none; }
 .line-chip.line-draft { color: var(--hole); }
 .line-chip.line-draft.current { background: var(--hole); color: #fff; }
 .line-chip.line-draft.ahead { color: var(--hole); opacity: 0.55; }

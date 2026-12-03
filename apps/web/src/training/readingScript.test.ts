@@ -19,7 +19,7 @@ function repOf(color: 'white' | 'black', lines: string[][], main: string[] = [])
 const sans = (line: RepMove[]) => line.map((m) => m.san).join(' ');
 
 describe('reading script', () => {
-  it('reads the main line, then each variation from the earliest branch, nested ones in turn', () => {
+  it('reads the main line, then each variation from the nearest branch back up, nested ones in turn', () => {
     // White: 1. e4 e5 2. Nf3 (2. Bc4) Nc6 3. Bb5, and 1... c5 2. Nf3.
     const rep = repOf('white', [
       ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1b5'],
@@ -34,14 +34,14 @@ describe('reading script', () => {
       'e4 e5 Nf3 [myChoice]',
       'e4 e5 Nf3 Nc6',
       'e4 e5 Nf3 Nc6 Bb5 <main>',
-      // Back to the first branch (Black's 1... c5), then White's 2. Bc4.
+      // Back to the nearest branch (White's 2. Bc4), then up to the first one (Black's 1... c5).
+      'e4 e5 Bc4 [jump] <line>',
       'e4 c5 [jump]',
       'e4 c5 Nf3 <line>',
-      'e4 e5 Bc4 [jump] <line>',
-      'e4 e5 Bc4 [done]',
+      'e4 c5 Nf3 [done]',
     ]);
-    const jump = steps[6]!.say;
-    expect(jump).toMatchObject({ kind: 'jump', mine: false, instead: { san: 'e5' } });
+    expect(steps[6]!.say).toMatchObject({ kind: 'jump', mine: true, instead: { san: 'Nf3' } });
+    expect(steps[7]!.say).toMatchObject({ kind: 'jump', mine: false, instead: { san: 'e5' } });
   });
 
   it('follows the main move first, and stops a line reaching a position already read', () => {
@@ -65,9 +65,9 @@ describe('chapter lines', () => {
       ['e2e4', 'c7c5', 'g1f3'],
     ]);
     const lines = chapterLines(rep, readingScript(rep, START_FEN), label);
-    expect(lines.map((l) => l.full)).toEqual(['1…e5 2.Nf3 … 3.Bb5', '1…c5 2.Nf3', '1…e5 2.Bc4']);
-    // 1... e5 2. Bc4 shares 1... e5 with the main line (two lines before it: not shortened then).
-    expect(lines.map((l) => l.name)).toEqual(['1…e5 2.Nf3 … 3.Bb5', '1…c5 2.Nf3', '1…e5 2.Bc4']);
+    expect(lines.map((l) => l.full)).toEqual(['1…e5 2.Nf3 … 3.Bb5', '1…e5 2.Bc4', '1…c5 2.Nf3']);
+    // 1... e5 2. Bc4 shares 1... e5 with the main line just before it: left out.
+    expect(lines.map((l) => l.name)).toEqual(['1…e5 2.Nf3 … 3.Bb5', '… 2.Bc4', '1…c5 2.Nf3']);
     expect(lines[0]!.start).toBe(0);
   });
 

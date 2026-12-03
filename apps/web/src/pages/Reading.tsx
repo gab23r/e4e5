@@ -10,7 +10,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { DrawShape } from 'chessground/draw';
 import type { Key } from 'chessground/types';
 import { api, type Me, type StoredMove } from '../api';
-import { markRead, readingOf, shareRead } from '../readingProgress';
+import { markRead, markUnread, readingOf, shareRead } from '../readingProgress';
 import { chapterRoot } from '../chapters';
 import { Board } from '../components/Board';
 import { EvalBar } from '../components/EnginePanel';
@@ -21,12 +21,12 @@ import { useTableEngine } from '../engine/useEngine';
 import { moveNag } from '../components/Nag';
 import { t } from '../i18n';
 import { explorerParams, rangeLabel, useSettings } from '../settings';
-import { chapterLines, readingScript, type ChapterLine, type Step } from '../training/readingScript';
+import { chapterLines, ordered, readingScript, type ChapterLine, type Step } from '../training/readingScript';
 import { LineStrip } from '../components/LineStrip';
 import { MoveChips } from '../components/MoveChips';
 import { MoveActionsDialog } from '../components/MoveActionsDialog';
 import { CommentNote, useMoveEdits } from '../components/moveEditing';
-import { Button, Icon, PageHeader, plural, Switch } from '../ui';
+import { Button, Icon, Menu, PageHeader, plural, Switch, type MenuItem } from '../ui';
 import { useRepertoireMenu } from '../components/RepertoireMenu';
 import { useGaps } from '../useGaps';
 
@@ -51,14 +51,16 @@ export function Reading({ me }: { me: Me }) {
    * step on, Précédent one move up (see back). `trail`: the steps shown, the last one on the board.
    */
   type Shown = { k: number };
-  const [trail, setTrail] = useState<Shown[]>([{ k: 0 }]);
+  // The reading opens on the chapter's first move, not on its empty start (step 0).
+  const first = steps[1] && steps[1].line.length === 1 ? 1 : 0;
+  const [trail, setTrail] = useState<Shown[]>([{ k: first }]);
   // Within the chapter's steps (another chapter just opened: its first render still has the old step).
   const at = Math.min(trail.at(-1)!.k, Math.max(0, steps.length - 1));
   /** A fresh start on step `k` (chapter opened, reading resumed, position asked, Recommencer). */
   const setAt = (k: number) => setTrail([{ k }]);
   /** Shows step `k` next. */
   const go = (k: number) => setTrail((h) => (k === h.at(-1)!.k ? h : [...h, { k }]));
-  const restart = () => setAt(0);
+  const restart = () => setAt(first);
   /**
    * Suivant at the end of a chapter: the next one, its moves shared with this chapter (its main
    * line while it stays in it) replayed quickly from the start, without the coach nor the quiz, up
@@ -212,8 +214,15 @@ export function Reading({ me }: { me: Me }) {
   }, [shownPath]);
   useEffect(() => setPlayed([]), [chapter?.id]);
   /** The board on the move `p` of the strip's moves. */
+  /** The line going on from the strip's moves (the board's line first). */
+  const playedLine = [stripLine, ...lines].find((l) => l && inside(l.path, shownPath));
+  /**
+   * The moves of the strip: those played, then (not in a quiz) the rest of their line, greyed
+   * as the moves after the board.
+   */
+  const stripPath = !quiz && playedLine ? playedLine.path : shownPath;
   const goToPlayed = (p: number) => {
-    const line = lines.find((l) => inside(l.path, shownPath)) ?? lines.find((l) => inside(l.path, shownPath.slice(0, p)));
+    const line = playedLine ?? lines.find((l) => inside(l.path, shownPath.slice(0, p)));
     if (line) goToMove(line, p);
   };
   /** The step showing the first `p` moves of `line` (one of its own steps first). */
@@ -248,14 +257,15 @@ export function Reading({ me }: { me: Me }) {
   // In a quiz, open by default only on the opponent's choice (my moves are to be found).
   const wantAlts = !quiz || (!retry && !rep.isMyTurn(boardFen));
   const openAlts = hasAlts && wantAlts ? nextI : null;
-  const altMoves = openAlts !== null ? rep.movesAt(boardFen) : [];
+  // In their order (the main move, the others, the paused ones), as the reading follows them.
+  const altMoves = openAlts !== null ? ordered(rep, boardFen) : [];
   /**
    * Editing from Apprendre, as in the editor: the options of a move dragged (the main one first,
    * paused at the end; long press: pause, delete), the move on the board annotated and commented
    * (pencil).
    */
   const edits = useMoveEdits(id);
-  const optionChips = [...altMoves.filter((m) => !m.paused), ...altMoves.filter((m) => m.paused)] as StoredMove[];
+  const optionChips = altMoves as StoredMove[];
   const [acting, setActing] = useState<StoredMove | null>(null);
   const deleteMove = useMutation({ mutationFn: (m: StoredMove) => api.deleteMove(m.chapterId, m.id), onSuccess: edits.refresh });
   const [editing, setEditing] = useState<number | null>(null);
@@ -362,7 +372,18 @@ export function Reading({ me }: { me: Me }) {
     // On along the moves of the strip: the one played after (gone back over, e.g. an alternative
     // chosen), else the line's; at the end of a line, the next step of the reading.
     if (nextMove) return playOn(nextMove);
-    go(nextFrom(at));
+    const k = nextFrom(at);
+    const into = steps[k]!.line;
+    // Another line ("Retour à 3.Nf3"): back to its intersection, its options shown, its move
+    // outlined as the next one (▶ plays it).
+    if (k !== at && into.length && !(into.length === step.line.length + 1 && inside(into, step.line))) {
+      const line = lines.find((l) => inside(l.path, into));
+      if (line) {
+        setPlayed(into.slice(0, -1));
+        return goToMove(line, into.length - 1);
+      }
+    }
+    go(k);
   };
 
   // How often the players of my level play the opponent's move of this step (Lichess statistics).
@@ -533,6 +554,39 @@ export function Reading({ me }: { me: Me }) {
   const shownComment = draft ? (editMove?.comment ?? undefined) : comment;
   const setNote = (k: number, patch: Note) => draft && setDraft({ ...draft, notes: { ...draft.notes, [k]: { ...draft.notes[k], ...patch } } });
   const boardLast = draft ? draftShown.at(-1) : last;
+  /**
+   * The menu of the move on the board (⋮): its comment edited; it and the moves after it marked as
+   * not read; the strip back on the main line after it (the board stays on the move).
+   */
+  const moveActions = (m: StoredMove): MenuItem[] => {
+    const items: MenuItem[] = [{ label: t('Éditer le commentaire', 'Edit the comment'), onClick: () => setEditing(m.id) }];
+    if (draft || !data) return items;
+    items.push({
+      label: t('Marquer comme non lu', 'Mark as unread'),
+      onClick: () => {
+        const ids = [m.id];
+        const seen = new Set([m.toFen]);
+        const stack = [m.toFen];
+        while (stack.length)
+          for (const x of rep.movesAt(stack.pop()!)) {
+            const stored = storedOf(x);
+            if (stored) ids.push(stored.id);
+            if (!seen.has(x.toFen)) seen.add(x.toFen), stack.push(x.toFen);
+          }
+        markUnread(id, data.moves, ids);
+        setProgressed((n) => n + 1);
+      },
+    });
+    // The line going on with the main move at each position after this one (the moves played after
+    // this one, greyed on the strip, are forgotten: the strip shows that line).
+    const p = boardLine.length;
+    const mainAfter = (l: ChapterLine) => l.path.slice(p).every((x) => ordered(rep, x.fromFen)[0]?.uci === x.uci);
+    const main = lines.find((l) => inside(l.path, boardLine) && mainAfter(l));
+    const onMain = stripLine && inside(stripLine.path, boardLine) && mainAfter(stripLine);
+    if (main && !onMain && rep.movesAt(m.toFen).length)
+      items.push({ label: t('Retourner sur la variante principale après ce coup', 'Back to the main line after this move'), onClick: () => (setPlayed(boardLine), goToMove(main, p)) });
+    return items;
+  };
   const empty = steps.length <= 2;
   // The next move of the script, outlined on the board (where the reading goes).
   // The next step shown (the one Suivant goes to).
@@ -562,8 +616,23 @@ export function Reading({ me }: { me: Me }) {
           : t('La flèche vous montre le coup : jouez-le.', 'The arrow shows you the move: play it.')
     : undefined;
   const done = step.say?.kind === 'done';
+  /**
+   * Where the reading is in the chapter: the line on the strip, not the step shown (on the moves
+   * a line shares with the ones before, e.g. back at its intersection, the step is an earlier one).
+   */
+  const progress = (stripLine && at < stripLine.start ? stripLine.start : at) / Math.max(1, steps.length - 1);
+  /** The end of a line: the move ▶ goes back to play, starting the next line ("Retour à 3.Nf3"). */
+  const backTo = (() => {
+    if (draft || cur || nextMove || done || replay !== null || (quiz && hereMoves.length)) return undefined;
+    const into = steps[nextFrom(at)]?.line;
+    if (!into?.length || (into.length === step.line.length + 1 && inside(into, step.line))) return undefined;
+    return label(into.at(-1)!, into.length - 1).replace(/^(\d+[.…]) /, '$1');
+  })();
   // Share of the moves read, the repertoire's (all chapters) and each chapter's.
   const reading = readingOf(id);
+  // Quiz off: the moves never seen in Apprendre (a dot on the strip and among the options).
+  const readIds = new Set(reading.read);
+  const unseen = (m: RepMove) => !quiz && 'id' in m && (m as StoredMove).id > 0 && !readIds.has((m as StoredMove).id);
   const readPct = (moves: StoredMove[]) => Math.floor(100 * shareRead(reading, moves));
 
   return (
@@ -598,8 +667,8 @@ export function Reading({ me }: { me: Me }) {
             <Switch on={quizOn} onChange={toggleQuiz} label={t('Mode quiz', 'Quiz mode')} />
           </label>
           {/* In the bar's bottom margin: the board stays where the editor's is. */}
-          <div className="reading-progress" title={t(`${Math.round((100 * at) / Math.max(1, steps.length - 1))} % du chapitre`, `${Math.round((100 * at) / Math.max(1, steps.length - 1))}% of the chapter`)}>
-            <span style={{ width: `${(100 * at) / Math.max(1, steps.length - 1)}%` }} />
+          <div className="reading-progress" title={t(`${Math.round(100 * progress)} % du chapitre`, `${Math.round(100 * progress)}% of the chapter`)}>
+            <span style={{ width: `${100 * progress}%` }} />
           </div>
         </div>
         <div className="reading-board">
@@ -627,12 +696,13 @@ export function Reading({ me }: { me: Me }) {
           }}
         >
           {/* The line as a strip of moves: slide it to move along the line, ▾ for the alternatives. */}
-          {(shownPath.length > 0 || openAlts !== null || drafting) && (
+          {(stripPath.length > 0 || openAlts !== null || drafting) && (
             <div className="line-row">
             <LineStrip
-              line={draft ? draft.line.map((m, k) => (k >= draft.from ? unsavedMove(k) : m)) : shownPath}
+              line={draft ? draft.line.map((m, k) => (k >= draft.from ? unsavedMove(k) : m)) : stripPath}
               ply={draft ? draft.ply : boardLine.length}
               draftFrom={draft?.from}
+              unseen={unseen}
               label={(m, i) => label(m, i).replace(/^(\d+[.…]) /, '$1')}
               options={altMoves}
               optionsRow={
@@ -640,6 +710,7 @@ export function Reading({ me }: { me: Me }) {
                   <MoveChips
                     moves={optionChips}
                     outlined={nextMove?.uci}
+                    unseen={unseen}
                     draft={null}
                     moveNumber={(() => {
                       const ply = rootPly + nextI;
@@ -666,14 +737,7 @@ export function Reading({ me }: { me: Me }) {
             {/* Right of the line: annotate and comment the move on the board; a new variation:
                 drop it (✕), save it (✓). */}
             {editMove && editMove.id > 0 && !quiz && editing !== editMove.id && (
-              <Button
-                size="sm"
-                variant="ghost"
-                icon="pencil"
-                className="line-edit"
-                title={t(`Annoter ou commenter ${editMove.san}`, `Annotate or comment ${editMove.san}`)}
-                onClick={() => setEditing(editMove.id)}
-              />
+              <Menu icon="moreVertical" className="btn-sm line-edit" title={t(`Actions sur ${editMove.san}`, `Actions on ${editMove.san}`)} items={moveActions(editMove)} />
             )}
             {drafting && (
               <>
@@ -832,13 +896,17 @@ export function Reading({ me }: { me: Me }) {
         ) : (
         <button
           type="button"
-          className="primary"
           onClick={forward}
           disabled={draft ? draft.ply >= draft.line.length : (done && !nextChapter) || empty}
-          aria-label={done && nextChapter && !draft ? t(`Chapitre suivant : ${nextChapter.name}`, `Next chapter: ${nextChapter.name}`) : t('Suivant', 'Next')}
+          aria-label={backTo ? t(`Retour à ${backTo}`, `Back to ${backTo}`) : done && nextChapter && !draft ? t(`Chapitre suivant : ${nextChapter.name}`, `Next chapter: ${nextChapter.name}`) : t('Suivant', 'Next')}
           title={done && nextChapter && !draft ? t(`Chapitre suivant : ${nextChapter.name}`, `Next chapter: ${nextChapter.name}`) : undefined}
+          className={backTo ? 'primary reading-backto' : 'primary'}
         >
-          <Icon name="chevron" size={26} />
+          {backTo ? (
+            <span>{t(`Retour à ${backTo}`, `Back to ${backTo}`)}</span>
+          ) : (
+            <Icon name="chevron" size={26} />
+          )}
         </button>
         )}
       </nav>

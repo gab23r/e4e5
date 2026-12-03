@@ -62,3 +62,15 @@ export function markRead(repertoireId: string, moves: StoredMove[], chapterId: s
   save(all);
 }
 
+
+/** Moves marked as not read (a move and the ones after it, from Apprendre's menu of a move). */
+export function markUnread(repertoireId: string, moves: StoredMove[], ids: number[]) {
+  const all = load();
+  const r = all[repertoireId];
+  if (!r) return;
+  const drop = new Set(ids);
+  const next: RepertoireReading = { ...r, read: r.read.filter((x) => !drop.has(x)) };
+  next.share = shareRead(next, moves);
+  all[repertoireId] = next;
+  save(all);
+}

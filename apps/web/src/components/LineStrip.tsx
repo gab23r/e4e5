@@ -12,6 +12,7 @@ export function LineStrip({
   line,
   ply,
   draftFrom,
+  unseen,
   label,
   options,
   optionsRow,
@@ -26,6 +27,8 @@ export function LineStrip({
   ply: number;
   /** The moves from this index are a new variation, not saved yet (orange). */
   draftFrom?: number;
+  /** A move never seen: a small dot on it. */
+  unseen?: (m: RepMove) => boolean;
   label: (m: RepMove, i: number) => string;
   /** The moves of the position before the move `open` (its options), in the repertoire's order. */
   options: RepMove[];
@@ -96,7 +99,7 @@ export function LineStrip({
             <span key={`${i}-${m.uci}`} className="line-chip-wrap" ref={(el) => void (chips.current[i + 1] = el)}>
               <button
                 type="button"
-                className={`line-chip${i + 1 === ply ? ' current' : ''}${i + 1 > ply ? ' ahead' : ''}${draftFrom !== undefined && i >= draftFrom ? ' line-draft' : ''}`}
+                className={`line-chip${i + 1 === ply ? ' current' : ''}${i + 1 > ply ? ' ahead' : ''}${draftFrom !== undefined && i >= draftFrom ? ' line-draft' : ''}${unseen?.(m) ? ' unseen' : ''}`}
                 onClick={() => onGoTo(i + 1)}
               >
                 {label(m, i)}
