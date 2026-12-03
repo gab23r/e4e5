@@ -11,12 +11,13 @@ import { CoachOffer } from '../components/CoachOffer';
 import { useRepertoireMenu } from '../components/RepertoireMenu';
 import type { DropTarget } from '../components/useMoveDrag';
 import { MoveChips } from '../components/MoveChips';
+import { CommentNote, useMoveEdits } from '../components/moveEditing';
 import { MoveActionsDialog } from '../components/MoveActionsDialog';
 import { OUTLINE_EXTRA, type ArrowKind } from '../components/arrows';
 import { EvalBar } from '../components/EnginePanel';
 import { useTableEngine } from '../engine/useEngine';
 import { Board } from '../components/Board';
-import { MOVE_NAGS, moveNag, San } from '../components/Nag';
+import { San } from '../components/Nag';
 import { ExplorerPanel } from '../components/ExplorerPanel';
 import { AnalysisToggle, useAnalysisToggle } from '../components/ToolCards';
 import { explorerParams, rangeLabel, useSettings } from '../settings';
@@ -195,53 +196,12 @@ export function RepertoireEditor({ me }: { me: Me }) {
     onSettled: () => qc.invalidateQueries({ queryKey: ['gaps'] }),
   });
   const deleteMove = useMutation({ mutationFn: (m: StoredMove) => api.deleteMove(chapterId, m.id), onSuccess: refresh });
-  /**
-   * Main and paused moves, set by dragging the moves of a position (see dropMove). Shown at once
-   * (same rules as updateMove: the main move is never paused, pausing it hands the main line to
-   * the first other move still trained), then reloaded.
-   */
-  const arrange = useMutation({
-    mutationFn: async (patches: MovePatch[]) => {
-      for (const p of patches) await api.updateMove(chapterId, p.m.id, p.patch);
-    },
-    onMutate: (patches) => {
-      qc.setQueryData<RepertoireDetail>(['repertoire', id], (d) => d && { ...d, moves: patches.reduce(applyPatch, d.moves) });
-    },
-    onSettled: refresh,
-  });
-  /**
-   * A move dropped in the list of its position: at the top of the moves trained, it becomes the
-   * main move; in the paused zone, it is paused (it and what only follows it are not trained).
-   */
-  const dropMove = (moveId: number, target: DropTarget) => {
-    const m = here.find((x) => x.id === moveId);
-    if (!m) return;
-    const active = here.filter((x) => !x.paused);
-    if (target.zone === 'paused') {
-      if (!m.paused) arrange.mutate([{ m, patch: { paused: true } }]);
-    } else if (target.index === 0) {
-      if (m.paused || !m.isMain) arrange.mutate([{ m, patch: { isMain: true } }]);
-    } else if (m.paused) {
-      arrange.mutate([{ m, patch: { paused: false } }]);
-    } else if (active[0]?.id === m.id && active[1]) {
-      // The main move dropped lower: the move now on top becomes the main one.
-      arrange.mutate([{ m: active[1], patch: { isMain: true } }]);
-    }
-  };
+  // Main / paused moves (dragged in the row of next moves), comment and annotation: shared with Apprendre.
+  const edits = useMoveEdits(id);
+  const { arrange, setComment, setNag } = edits;
+  const dropMove = (moveId: number, target: DropTarget) => edits.dropMove(here, moveId, target);
   // A long press on a move chip (right click with a mouse): its actions (pause, delete).
   const [acting, setActing] = useState<StoredMove | null>(null);
-  const setComment = useMutation({
-    mutationFn: ({ m, comment }: { m: StoredMove; comment: string }) => api.updateMove(chapterId, m.id, { comment: comment || null }),
-    onSuccess: refresh,
-  });
-  /** The move's annotation (!, ?, !!…; null: none); its other NAGs (positions, ±…) are kept. */
-  const setNag = useMutation({
-    mutationFn: ({ m, nag }: { m: StoredMove; nag: number | null }) => {
-      const nags = [...(m.nags ?? []).filter((n) => !(n in MOVE_NAGS)), ...(nag ? [nag] : [])];
-      return api.updateMove(chapterId, m.id, { nags: nags.length ? nags : null });
-    },
-    onSuccess: refresh,
-  });
 
   // On a phone the line is one row scrolled sideways: the current move kept in view.
   const pathRef = useRef<HTMLDivElement>(null);
@@ -700,28 +660,6 @@ export function RepertoireEditor({ me }: { me: Me }) {
 }
 
 /**
- * Comment of the move leading to the position: shown as text with a pencil to edit it (the
- * pencil to add one sits at the end of the line); the text area only appears while writing.
- */
-type MovePatch = { m: StoredMove; patch: { isMain?: boolean; paused?: boolean } };
-
-/** A main / paused change applied to the moves, by the rules of updateMove (same chapter, same position). */
-function applyPatch(moves: StoredMove[], { m, patch }: MovePatch): StoredMove[] {
-  const same = (x: StoredMove) => x.chapterId === m.chapterId && x.fromFen === m.fromFen;
-  if (patch.isMain) return moves.map((x) => (x.id === m.id ? { ...x, isMain: true, paused: false } : same(x) ? { ...x, isMain: false } : x));
-  if (patch.paused) {
-    const wasMain = moves.find((x) => x.id === m.id)?.isMain;
-    const heir = wasMain ? moves.find((x) => same(x) && x.id !== m.id && !x.paused) : undefined;
-    return moves.map((x) => (x.id === m.id ? { ...x, isMain: false, paused: true } : x === heir ? { ...x, isMain: true } : x));
-  }
-  return moves.map((x) => (x.id === m.id ? { ...x, ...patch } : x));
-}
-
-
-/** The move annotations offered, from the best to the worst. */
-const NAG_CHOICES = [3, 1, 5, 6, 2, 4];
-
-/**
  * A missing move the repertoire covers now (saved since the report): the opponent move added (or
  * a transposition), or an answer where there was none.
  */
@@ -729,43 +667,4 @@ function coveredBy(whole: Repertoire, g: Gap): boolean {
   if (!g.move) return whole.movesAt(g.fen).length > 0;
   const after = playUci(g.fen, g.move.uci)?.toFen;
   return whole.has(g.fen, g.move.uci) || (!!after && whole.movesAt(after).length > 0);
-}
-
-function CommentNote({ move, editing, onEdit, onSave, onNag }: { move: StoredMove; editing: boolean; onEdit: (on: boolean) => void; onSave: (comment: string) => void; onNag: (nag: number | null) => void }) {
-  const [text, setText] = useState(move.comment ?? '');
-  const current = moveNag(move.nags);
-  if (!editing) {
-    if (!move.comment) return null;
-    return (
-      <div className="comment-note">
-        <span className="comment">{move.comment}</span>
-        <Button size="sm" variant="ghost" icon="pencil" title={t('Modifier le commentaire', 'Edit the comment')} onClick={() => onEdit(true)} />
-      </div>
-    );
-  }
-  const save = () => {
-    if (text.trim() !== (move.comment ?? '')) onSave(text.trim());
-    onEdit(false);
-  };
-  return (
-    <div className="comment-box">
-      {/* The move's annotation: saved at once; the one chosen again removes it. */}
-      <div className="nag-picker" role="group" aria-label={t(`Annotation de ${move.san}`, `Annotation of ${move.san}`)}>
-        {NAG_CHOICES.map((n) => {
-          const nag = MOVE_NAGS[n]!;
-          const on = current?.symbol === nag.symbol;
-          return (
-            <button key={n} type="button" className={`nag-choice nag-${nag.kind} ${on ? 'on' : ''}`} aria-pressed={on} title={on ? t(`Retirer « ${nag.label} »`, `Remove “${nag.label}”`) : nag.label} onClick={() => onNag(on ? null : n)}>
-              {nag.symbol}
-            </button>
-          );
-        })}
-      </div>
-      <textarea autoFocus placeholder={t(`Commentaire sur ${move.san}…`, `Comment on ${move.san}…`)} value={text} onChange={(e) => setText(e.target.value)} rows={3} />
-      <div className="row">
-        <Button size="sm" variant="primary" onClick={save}>{t('Enregistrer', 'Save')}</Button>
-        <Button size="sm" variant="ghost" onClick={() => (setText(move.comment ?? ''), onEdit(false))}>{t('Annuler', 'Cancel')}</Button>
-      </div>
-    </div>
-  );
 }

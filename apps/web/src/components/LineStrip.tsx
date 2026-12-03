@@ -1,49 +1,47 @@
 import type { RepMove } from '@e4e5/core';
-import { useEffect, useRef } from 'react';
-import { t } from '../i18n';
-import { Icon } from '../ui';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { San } from './Nag';
 
 /**
  * A line as a strip of moves sliding from right to left: the move on the board is in the middle,
  * highlighted; sliding the strip brings another move to the middle, and the board follows
- * (`onGoTo`). A move with alternatives has a chevron just before it (›, ⌄ open): a tap opens
- * them (`onOpen`: the move is taken back on the board, its options shown there by arrows) and lists
- * them below the strip, to go to one (`onPick`). `hideAfter`: the moves after this ply are not
- * shown (a quiz).
+ * (`onGoTo`). The options of the next move (`open`) are listed below the strip, to go to one
+ * (`onPick`).
  */
 export function LineStrip({
   line,
   ply,
+  draftFrom,
   label,
-  alternatives,
+  options,
+  optionsRow,
   moveNumber,
   onGoTo,
   onPick,
   open,
-  onOpen,
   start,
-  hideAfter,
 }: {
   line: RepMove[];
   /** Moves played on the board (0: the start of the line). */
   ply: number;
+  /** The moves from this index are a new variation, not saved yet (orange). */
+  draftFrom?: number;
   label: (m: RepMove, i: number) => string;
-  /** The other moves of the position before the move `i`. */
-  alternatives: (i: number) => RepMove[];
+  /** The moves of the position before the move `open` (its options), in the repertoire's order. */
+  options: RepMove[];
+  /** The row of the options, when the page draws it (e.g. draggable, as in the editor). */
+  optionsRow?: ReactNode;
   /** "3." or "3…" for the move `i` (before its options, as in the editor's row of next moves). */
   moveNumber: (i: number) => string;
   onGoTo: (ply: number) => void;
   /** An alternative to the move `i` chosen. */
   onPick: (i: number, move: RepMove) => void;
-  /** The move whose options are open (null: none), and the chevron tapped. */
+  /** The move whose options are shown under the strip (null: none). */
   open: number | null;
-  onOpen: (i: number | null) => void;
   /** Label of the start position (before the first move). */
   start: string;
-  hideAfter?: number;
 }) {
-  const shown = hideAfter === undefined ? line : line.slice(0, hideAfter);
+  const shown = line;
   const scroller = useRef<HTMLDivElement>(null);
   const chips = useRef<(HTMLElement | null)[]>([]);
   /** Scrolled by the app (the board moved): the scroll events are not a slide. */
@@ -81,9 +79,6 @@ export function LineStrip({
   };
   useEffect(() => () => clearTimeout(settle.current), []);
 
-  const alts = open === null ? [] : alternatives(open);
-  // The options in the repertoire's order (the main move first), as the editor shows them.
-  const options = open === null ? [] : [line[open]!, ...alts].sort((a, b) => Number(!!b.isMain) - Number(!!a.isMain));
   return (
     // Its own slides: not the swipe of the panel around it (next / previous step).
     <div className="line-strip" onTouchStart={(e) => e.stopPropagation()} onTouchEnd={(e) => e.stopPropagation()}>
@@ -97,25 +92,11 @@ export function LineStrip({
           {start}
         </button>
         {shown.map((m, i) => {
-          const others = alternatives(i).length;
           return (
             <span key={`${i}-${m.uci}`} className="line-chip-wrap" ref={(el) => void (chips.current[i + 1] = el)}>
-              {/* Just before the move: › (its alternatives), ⌄ when open. */}
-              {others > 0 && (
-                <button
-                  type="button"
-                  className={`line-alt${open === i ? ' open' : ''}`}
-                  onClick={() => onOpen(open === i ? null : i)}
-                  title={t(`${others} autre${others > 1 ? 's' : ''} coup${others > 1 ? 's' : ''} ici`, `${others} other move${others > 1 ? 's' : ''} here`)}
-                  aria-label={t('Voir les alternatives', 'See the alternatives')}
-                  aria-expanded={open === i}
-                >
-                  <Icon name={open === i ? 'chevronDown' : 'chevron'} size={14} />
-                </button>
-              )}
               <button
                 type="button"
-                className={`line-chip${i + 1 === ply ? ' current' : ''}${i + 1 > ply ? ' ahead' : ''}${open === i ? ' opened' : ''}${others > 0 ? ' has-alt' : ''}`}
+                className={`line-chip${i + 1 === ply ? ' current' : ''}${i + 1 > ply ? ' ahead' : ''}${draftFrom !== undefined && i >= draftFrom ? ' line-draft' : ''}`}
                 onClick={() => onGoTo(i + 1)}
               >
                 {label(m, i)}
@@ -124,7 +105,8 @@ export function LineStrip({
           );
         })}
       </div>
-      {open !== null && alts.length > 0 && (
+      {open !== null && options.length > 1 && optionsRow}
+      {open !== null && options.length > 1 && !optionsRow && (
         // As the editor's next moves (components/MoveChips): "3…", then the moves, the main one outlined.
         <div className="move-chips line-alts" role="menu">
           <span className="move-num">{moveNumber(open)}</span>

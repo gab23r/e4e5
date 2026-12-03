@@ -1,12 +1,10 @@
 /**
- * Lecture (/r/:id/read, ?chapter=<id>): a chapter read move by move with a coach, full screen. The
- * coach goes through the main line, then back to each variation (training/readingScript.ts), and
- * says what is going on: where there are choices, which variation comes next and how often the
- * players of my level play it (Lichess statistics), transpositions, the end of the chapter. The
- * repertoire's own comment of each move is shown under its words.
+ * Apprendre (/r/:id/read, ?chapter=<id>): a chapter gone through move by move, the main line, then
+ * back to each variation (training/readingScript.ts); the line as a strip of moves, the options
+ * of the next move, the repertoire's own comment of each move; a quiz; editing as in the editor.
  */
-import { Repertoire, START_FEN, type RepMove } from '@e4e5/core';
-import { useQuery } from '@tanstack/react-query';
+import { playUci, Repertoire, START_FEN, type PlayedMove, type RepMove } from '@e4e5/core';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { DrawShape } from 'chessground/draw';
@@ -15,74 +13,25 @@ import { api, type Me, type StoredMove } from '../api';
 import { markRead, readingOf, shareRead } from '../readingProgress';
 import { chapterRoot } from '../chapters';
 import { Board } from '../components/Board';
+import { EvalBar } from '../components/EnginePanel';
+import { ExplorerPanel } from '../components/ExplorerPanel';
+import { AnalysisToggle, useAnalysisToggle } from '../components/ToolCards';
+import { LEVEL_STEPS, useBestMoves, useLevelDepth } from '../components/BestMoves';
+import { useTableEngine } from '../engine/useEngine';
 import { moveNag } from '../components/Nag';
-import { fmt, t } from '../i18n';
-import { explorerParams, useSettings } from '../settings';
+import { t } from '../i18n';
+import { explorerParams, rangeLabel, useSettings } from '../settings';
 import { chapterLines, readingScript, type ChapterLine, type Step } from '../training/readingScript';
 import { LineStrip } from '../components/LineStrip';
-import { Button, Icon, ModeSwitch, PageHeader, plural } from '../ui';
+import { MoveChips } from '../components/MoveChips';
+import { MoveActionsDialog } from '../components/MoveActionsDialog';
+import { CommentNote, useMoveEdits } from '../components/moveEditing';
+import { Button, Icon, PageHeader, plural, Switch } from '../ui';
 import { useRepertoireMenu } from '../components/RepertoireMenu';
 import { useGaps } from '../useGaps';
 
 /** Going to the next chapter: each move shared with the chapter before, replayed this fast. */
 const REPLAY_STEP_MS = 250;
-
-/** One of the phrasings, the same for a step every time it is shown. */
-const pick = <T,>(seed: number, list: T[]): T => list[seed % list.length]!;
-
-type NagKind = 'brilliant' | 'good' | 'interesting' | 'dubious' | 'mistake' | 'blunder';
-/** The annotation of a move (!!, !, !?, ?!, ?, ??), by kind. */
-const nagOf = (m: RepMove | undefined) => moveNag(m?.nags)?.kind as NagKind | undefined;
-
-/**
- * The verdict of a position annotation at the end of a line (=, ∞, ±, +−…: PGN NAGs 10-19),
- * from my side: its words, and who it favours (1: me, -1: the opponent, 0: nobody).
- */
-function verdict(nags: readonly number[] | null | undefined, color: 'white' | 'black'): { text: string; sign: number } | undefined {
-  const n = nags?.find((x) => x >= 10 && x <= 19);
-  if (n === undefined) return undefined;
-  if (n === 10 || n === 11 || n === 12) return { text: t('Bilan : position égale sur le papier.', 'Verdict: an equal position on paper.'), sign: 0 };
-  if (n === 13) return { text: t('Bilan : position floue, tout reste à jouer.', 'Verdict: an unclear position, everything is still to play for.'), sign: 0 };
-  const white = n % 2 === 0; // 14, 16, 18: White better; 15, 17, 19: Black better
-  const ours = white === (color === 'white');
-  const level = n <= 15 ? 0 : n <= 17 ? 1 : 2;
-  const text = ours
-    ? [t('Bilan : on est légèrement mieux.', 'Verdict: we are slightly better.'), t('Bilan : on est nettement mieux !', 'Verdict: we are clearly better!'), t('Bilan : position gagnante pour nous !', 'Verdict: a winning position for us!')][level]!
-    : [t('Bilan : l’adversaire est un peu mieux, restez prudent.', 'Verdict: the opponent is slightly better, stay careful.'), t('Bilan : l’adversaire est nettement mieux, à retravailler.', 'Verdict: the opponent is clearly better, worth working on.'), t('Bilan : position perdue pour nous… à éviter !', 'Verdict: a lost position for us… to avoid!')][level]!;
-  return { text, sign: ours ? 1 : -1 };
-}
-
-/** Results of the players of my level in a position: games, wins, draws, losses, from my side. */
-interface Practice {
-  games: number;
-  win: number;
-  draw: number;
-  loss: number;
-}
-
-/**
- * How it goes in practice at my level (Lichess statistics of the position), from my side; after
- * a verdict, said against it when the games say otherwise ("Mais en pratique…").
- */
-function practiceText(p: Practice, sign: number | undefined, pct: (x: number) => string, seed: number): string | undefined {
-  if (p.games < 20) return undefined;
-  const score = p.win + p.draw / 2;
-  const tilt = score >= 0.56 ? 1 : score <= 0.44 ? -1 : 0;
-  const details = t(`${pct(p.win)} de victoires, ${pct(p.draw)} de nulles`, `${pct(p.win)} wins, ${pct(p.draw)} draws`);
-  const against = sign !== undefined && sign !== tilt;
-  const lead = against ? t('Mais en pratique', 'But in practice') : t('En pratique', 'In practice');
-  if (tilt > 0)
-    return pick(seed, [
-      t(`${lead}, ça vous sourit : à votre niveau, vous marquez ${pct(score)} des points ici (${details}).`, `${lead}, it smiles on you: at your level you score ${pct(score)} of the points here (${details}).`),
-      t(`${lead}, les joueurs de votre niveau s’en sortent très bien avec votre camp : ${pct(score)} des points (${details}).`, `${lead}, players of your level do very well with your side: ${pct(score)} of the points (${details}).`),
-    ]);
-  if (tilt < 0)
-    return pick(seed, [
-      t(`${lead}, c’est plus dur : à votre niveau, votre camp ne marque que ${pct(score)} des points (${details}).`, `${lead}, it’s harder: at your level your side only scores ${pct(score)} of the points (${details}).`),
-      t(`${lead}, l’adversaire a souvent le dessus : ${pct(score)} des points seulement pour vous (${details}).`, `${lead}, the opponent often comes out on top: only ${pct(score)} of the points for you (${details}).`),
-    ]);
-  return t(`${lead}, c’est équilibré : ${pct(score)} des points pour vous à votre niveau (${details}).`, `${lead}, it’s balanced: ${pct(score)} of the points for you at your level (${details}).`);
-}
 
 export function Reading({ me }: { me: Me }) {
   const { id = '' } = useParams();
@@ -157,24 +106,37 @@ export function Reading({ me }: { me: Me }) {
   }, [startFen, steps, data]);
   const step: Step = steps[Math.min(at, steps.length - 1)]!;
   /**
-   * Quiz (without the arrows): my moves are not shown, I play them on the board. `quizOn`: the
-   * whole reading as a quiz (kept); `retry`: one line done again as a quiz, from its start to its
-   * end (offered at each end of a line). In a quiz, the next move of mine on the line is played
-   * from the board; the first move of a variation, when mine, is asked (`asking`: its position
-   * before is shown). Right, the opponent's reply follows by itself.
+   * Quiz (without the arrows), on the repertoire's tree from the position on the board: my main
+   * move is asked (played on the board; my other moves are not trained here); the opponent's
+   * reply is played by itself when it is the only one, else its options are shown (arrows, the
+   * row under the strip) and I choose which one to follow. `quizOn`: the whole reading as a quiz
+   * (kept); `retry`: one line done again as a quiz (offered at each end of a line), its own moves
+   * asked and played.
    */
   const [quizOn, setQuizOn] = useState(() => localStorage.getItem('readingQuiz') === '1');
   const toggleQuiz = () => {
     localStorage.setItem('readingQuiz', quizOn ? '0' : '1');
     setQuizOn(!quizOn);
-    setAsking(null);
   };
-  const [retry, setRetry] = useState<{ end: number; misses: number } | null>(null);
-  const [asking, setAsking] = useState<{ k: number } | null>(null);
-  /** The mistakes on the move asked (`other`: another move of mine played, not a mistake). */
-  const [tries, setTries] = useState<{ k: number; misses: number; other?: RepMove } | null>(null);
+  const [retry, setRetry] = useState<{ line: ChapterLine; misses: number } | null>(null);
+  /** The mistakes on the move asked, at a position (`other`: another move of mine played, not a mistake). */
+  const [tries, setTries] = useState<{ at: number; misses: number; other?: RepMove; hinted?: boolean } | null>(null);
   const quiz = quizOn || retry !== null;
-  useEffect(() => (setAsking(null), setTries(null)), [at, chapter?.id]);
+  /**
+   * A new variation (quiz off): a move played that is not in the repertoire, and the moves after
+   * it, not saved yet (in orange on the strip). Suivant saves it (Enregistrer), Précédent drops it.
+   */
+  type Note = { comment?: string; nag?: number | null };
+  type Draft = { line: PlayedMove[]; from: number; ply: number; notes: Record<number, Note> };
+  /**
+   * `line`: the moves from the chapter's start, unsaved from `from`; `ply`: the moves on the board
+   * (gone back over, the others greyed); `notes`: the comment and annotation of unsaved moves
+   * (by index), saved with them.
+   */
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const drafting = draft !== null;
+  const draftShown = draft ? draft.line.slice(0, draft.ply) : [];
+  useEffect(() => setDraft(null), [chapter?.id]);
   useEffect(() => setRetry(null), [chapter?.id]);
   // Each step shown: its moves are read, and the reading goes on from it next time.
   const [, setProgressed] = useState(0);
@@ -189,85 +151,6 @@ export function Reading({ me }: { me: Me }) {
   const nextFrom = (i: number) => Math.min(i + 1, steps.length - 1);
   /** Where Suivant goes: the next step. */
   const nextStep = () => nextFrom(at);
-  /** Step `k` goes on from the one on the board by one move (the same line). */
-  const continues = (k: number) => k !== at && steps[k]!.line.length === step.line.length + 1 && inside(steps[k]!.line, step.line);
-  const mineAt = (k: number) => {
-    const m = steps[k]?.line.at(-1);
-    return !!m && rep.isMyTurn(m.fromFen);
-  };
-  const retried = retry !== null && !asking && at >= retry.end;
-  // The move of mine to find, and the mistakes made on it.
-  const contK = nextStep();
-  const askedK = asking?.k ?? (quiz && replay === null && !retried && continues(contK) && mineAt(contK) ? contK : null);
-  const cur = askedK === null ? null : tries?.k === askedK ? tries : { k: askedK, misses: 0 };
-  /** In a quiz, the first move of a variation, when mine, is asked; else the step is shown. */
-  const goStep = (k: number) => {
-    if (quiz && !continues(k) && mineAt(k) && steps[k]!.line.at(-1) !== step.line.at(-1)) setAsking({ k });
-    else go(k);
-  };
-  const forward = () => {
-    // Replaying the moves shared with the chapter before: straight to where it diverges.
-    if (replay !== null) {
-      go(replay);
-      return setReplay(null);
-    }
-    // The end of the chapter: the next one.
-    if (step.say?.kind === 'done') return toNextChapter();
-    // Asked: the move is shown (not found).
-    if (cur) {
-      if (retry) setRetry({ ...retry, misses: retry.misses + 1 });
-      return go(cur.k);
-    }
-    // The line done again: back to the reading.
-    if (retry && at >= retry.end) setRetry(null);
-    const k = nextStep();
-    if (k !== at) goStep(k);
-  };
-  /** After a move of mine found, the opponent's reply on the line is played by itself. */
-  const chain = useRef(false);
-  useEffect(() => {
-    if (!chain.current) return;
-    chain.current = false;
-    if (!quiz || step.end) return;
-    const k = nextFrom(at);
-    if (!continues(k) || mineAt(k)) return;
-    const timer = setTimeout(() => go(k), 500);
-    return () => clearTimeout(timer);
-  }, [at]);
-  /** The move of mine asked, played on the board: right, the step is shown; else try again. */
-  const answer = (uci: string) => {
-    if (!cur) return;
-    const move = steps[cur.k]!.line.at(-1)!;
-    if (uci === move.uci) {
-      chain.current = true;
-      go(cur.k);
-      return true;
-    }
-    // Another move of mine here (seen in another variation): not a mistake, the other one is asked.
-    const other = rep.movesAt(move.fromFen).find((m) => m.uci === uci);
-    if (other) {
-      setTries({ ...cur, other });
-      return 'retry';
-    }
-    setTries({ ...cur, misses: cur.misses + 1, other: undefined });
-    if (retry) setRetry({ ...retry, misses: retry.misses + 1 });
-    return false;
-  };
-  /** "Refaire en quiz": the line ending here, from its start (where its variation begins). */
-  const startRetry = () => {
-    let s = 0;
-    for (let k = at; k >= 0; k--) {
-      const kind = steps[k]!.say?.kind;
-      if (kind === 'jump' || kind === 'start') {
-        s = k;
-        break;
-      }
-    }
-    setRetry({ end: at, misses: 0 });
-    // Its first move (the one leading to the variation) is asked when it is mine.
-    if (mineAt(s)) setAsking({ k: s });
-    else go(s);
-  };
   /**
    * Précédent: always one move up, the position before the last move on the board (the step that
    * showed it, the latest one before); nothing above the chapter's start.
@@ -279,6 +162,8 @@ export function Reading({ me }: { me: Me }) {
     return undefined;
   })();
   const back = () => {
+    // A new variation: one move back along it (the moves after it kept).
+    if (draft) return draft.ply > 0 && setDraft({ ...draft, ply: draft.ply - 1 });
     setReplay(null);
     if (upTo !== undefined) go(upTo);
   };
@@ -314,9 +199,23 @@ export function Reading({ me }: { me: Me }) {
   /** The line of the strip: the one chosen (slid along, an alternative picked) while the board is on it. */
   const [pinned, setPinned] = useState<ChapterLine | null>(null);
   useEffect(() => setPinned(null), [chapter?.id]);
-  // Asked (quiz): the position before the move to find.
-  const boardLine = asking ? steps[asking.k]!.line.slice(0, -1) : step.line;
+  const boardLine = step.line;
   const stripLine = [pinned, currentLine].find((l) => l && inside(l.path, boardLine)) ?? lines.find((l) => inside(l.path, boardLine));
+  /**
+   * The moves of the strip: those played so far, as in the editor; gone back over, the moves
+   * after the board's stay (greyed) until another move is played.
+   */
+  const [played, setPlayed] = useState<RepMove[]>([]);
+  const shownPath = inside(played, boardLine) ? played : boardLine;
+  useEffect(() => {
+    if (shownPath !== played) setPlayed(shownPath);
+  }, [shownPath]);
+  useEffect(() => setPlayed([]), [chapter?.id]);
+  /** The board on the move `p` of the strip's moves. */
+  const goToPlayed = (p: number) => {
+    const line = lines.find((l) => inside(l.path, shownPath)) ?? lines.find((l) => inside(l.path, shownPath.slice(0, p)));
+    if (line) goToMove(line, p);
+  };
   /** The step showing the first `p` moves of `line` (one of its own steps first). */
   const stepOf = (line: ChapterLine, p: number) => {
     const target = line.path.slice(0, p);
@@ -332,44 +231,145 @@ export function Reading({ me }: { me: Me }) {
   };
   /** A move of the position before the move `i` of the strip's line: the line going on with it. */
   const pickAlternative = (i: number, move: RepMove) => {
-    if (!stripLine) return;
-    setAltsPref(null);
-    const prefix = [...stripLine.path.slice(0, i), move];
+    const prefix = [...shownPath.slice(0, i), move];
     const line = lines.find((l) => inside(l.path, prefix));
     if (line) goToMove(line, i + 1);
   };
   /**
-   * The options of the next move of the strip's line, open by default when it has alternatives
-   * (not in a quiz): every move of the position on the board by an arrow (one played there, or
-   * tapped below the strip: its line). The chevron of a move opens its options (the board goes
-   * back before it) or closes them (`altsPref`: that choice, for that move).
+   * The options of the next move, shown when there are several (in a quiz, only the opponent's:
+   * mine are to be found): every move of the position on the board by an arrow, and in a row under
+   * the strip (one played on the board, or tapped there: its line).
    */
-  const [altsPref, setAltsPref] = useState<{ line: ChapterLine; i: number; open: boolean } | null>(null);
   const nextI = boardLine.length;
-  const nextMove = stripLine?.path[nextI];
-  const hasAlts = !!nextMove && rep.movesAt(nextMove.fromFen).length > 1;
-  const wantAlts = altsPref && altsPref.line === stripLine && altsPref.i === nextI ? altsPref.open : !quiz;
+  const boardFen = boardLine.at(-1)?.toFen ?? root;
+  /** The next move: the one played after (gone back), else the line's. */
+  const nextMove = shownPath[nextI] ?? stripLine?.path[nextI];
+  const hasAlts = rep.movesAt(boardFen).length > 1;
+  // In a quiz, open by default only on the opponent's choice (my moves are to be found).
+  const wantAlts = !quiz || (!retry && !rep.isMyTurn(boardFen));
   const openAlts = hasAlts && wantAlts ? nextI : null;
-  const toggleAlts = (i: number | null) => {
-    if (!stripLine) return;
-    if (i === null) return setAltsPref({ line: stripLine, i: nextI, open: false });
-    setAltsPref({ line: stripLine, i, open: true });
-    if (i !== nextI) goToMove(stripLine, i);
-  };
-  const altMoves = openAlts !== null && stripLine ? rep.movesAt(stripLine.path[openAlts]!.fromFen) : [];
+  const altMoves = openAlts !== null ? rep.movesAt(boardFen) : [];
+  /**
+   * Editing from Apprendre, as in the editor: the options of a move dragged (the main one first,
+   * paused at the end; long press: pause, delete), the move on the board annotated and commented
+   * (pencil).
+   */
+  const edits = useMoveEdits(id);
+  const optionChips = [...altMoves.filter((m) => !m.paused), ...altMoves.filter((m) => m.paused)] as StoredMove[];
+  const [acting, setActing] = useState<StoredMove | null>(null);
+  const deleteMove = useMutation({ mutationFn: (m: StoredMove) => api.deleteMove(m.chapterId, m.id), onSuccess: edits.refresh });
+  const [editing, setEditing] = useState<number | null>(null);
   /** A move played on the board while the options are open: one of them, its line. */
   const playAlt = (uci: string) => {
     const m = altMoves.find((x) => x.uci === uci);
     if (!m || openAlts === null) return false;
+    chain.current = true;
     pickAlternative(openAlts, m);
     return true;
+  };
+
+  // The quiz, from the position on the board.
+  const hereFen = boardLine.at(-1)?.toFen ?? root;
+  const hereMoves = rep.movesAt(hereFen);
+  const myTurn = rep.isMyTurn(hereFen);
+  const ply = boardLine.length;
+  /** Line done again: on it while the board follows it; done at its end. */
+  const onRetry = retry !== null && inside(retry.line.path, boardLine);
+  const retried = onRetry && ply >= retry!.line.path.length;
+  /** The move to play here in the quiz: the line's (done again), else my main move / the only reply. */
+  const quizMove = (): RepMove | undefined => {
+    if (!quiz || replay !== null || !hereMoves.length) return undefined;
+    if (onRetry) return retry!.line.path[ply];
+    if (myTurn) return hereMoves.find((m) => m.isMain) ?? hereMoves[0];
+    return hereMoves.length === 1 ? hereMoves[0] : undefined;
+  };
+  const expected = quizMove();
+  const mine = tries?.at === at ? tries : undefined;
+  // Gone back over moves already played (greyed on the strip): nothing asked, ▶ replays them.
+  const revisiting = shownPath.length > ply;
+  const cur = expected && myTurn && !revisiting ? { move: expected, misses: mine?.misses ?? 0, other: mine?.other, hinted: !!mine?.hinted } : null;
+  /** Indice (the bulb in place of ▶): the piece to move shown; then the flag plays the move (missed). */
+  const hint = () => cur && setTries({ at, misses: cur.misses, other: cur.other, hinted: true });
+  /** A move on from the board: the line going on with it (the one done again, the strip's, else the first). */
+  const playOn = (m: RepMove) => {
+    const prefix = [...boardLine, m];
+    const line = [onRetry ? retry!.line : null, stripLine].find((l) => l && inside(l.path, prefix)) ?? lines.find((l) => inside(l.path, prefix));
+    if (line) goToMove(line, prefix.length);
+  };
+  // After my move (or at the start of a line done again), the opponent's only reply (or the
+  // line's) is played by itself; not when going back over the moves (Précédent, the strip).
+  const chain = useRef(false);
+  useEffect(() => {
+    if (!chain.current) return;
+    chain.current = false;
+    if (!expected || myTurn) return;
+    const timer = setTimeout(() => playOn(expected), 500);
+    return () => clearTimeout(timer);
+  }, [at, quiz, onRetry]);
+  /** My move asked, played on the board: right, the line goes on; else try again. */
+  const answer = (uci: string) => {
+    if (!cur) return;
+    if (uci === cur.move.uci) {
+      chain.current = true;
+      playOn(cur.move);
+      return true;
+    }
+    // Another move of mine here: not a mistake (only the main one is trained here).
+    const other = hereMoves.find((m) => m.uci === uci);
+    if (other) {
+      setTries({ at, misses: cur.misses, other, hinted: cur.hinted });
+      return 'retry';
+    }
+    setTries({ at, misses: cur.misses + 1, hinted: cur.hinted });
+    if (retry) setRetry({ ...retry, misses: retry.misses + 1 });
+    return false;
+  };
+  /** "Refaire en quiz": the line on the strip, from where it parts from the line before. */
+  const startRetry = () => {
+    const line = stripLine ?? currentLine;
+    if (!line) return;
+    setRetry({ line, misses: 0 });
+    setTries(null);
+    chain.current = true;
+    const from = line.start > 0 ? Math.max(0, steps[line.start]!.line.length - 1) : 0;
+    goToMove(line, from);
+  };
+  const forward = () => {
+    // A new variation: one move on along it.
+    if (draft) return draft.ply < draft.line.length && setDraft({ ...draft, ply: draft.ply + 1 });
+    // Replaying the moves shared with the chapter before: straight to where it diverges.
+    if (replay !== null) {
+      go(replay);
+      return setReplay(null);
+    }
+    // The end of the chapter: the next one.
+    if (step.say?.kind === 'done') return toNextChapter();
+    // Gone back over moves already played: on along them.
+    if (quiz && revisiting) return playOn(shownPath[ply]!);
+    if (quiz && hereMoves.length) {
+      // Asked: the move is shown (not found).
+      if (cur) {
+        if (retry) setRetry({ ...retry, misses: retry.misses + 1 });
+        chain.current = true;
+        return playOn(cur.move);
+      }
+      // The opponent's choice: the strip's line goes on.
+      const next = expected ?? nextMove ?? hereMoves[0]!;
+      return playOn(next);
+    }
+    // The line done again: back to the reading.
+    if (retried) setRetry(null);
+    // On along the moves of the strip: the one played after (gone back over, e.g. an alternative
+    // chosen), else the line's; at the end of a line, the next step of the reading.
+    if (nextMove) return playOn(nextMove);
+    go(nextFrom(at));
   };
 
   // How often the players of my level play the opponent's move of this step (Lichess statistics).
   const { speed, range } = useSettings();
   const ex = explorerParams(me, speed, range);
   // The options of a move open: how often each is played at my level (the wider, the more played).
-  const altsFen = openAlts !== null && stripLine ? stripLine.path[openAlts]!.fromFen : undefined;
+  const altsFen = openAlts !== null ? boardFen : undefined;
   const altStats = useQuery({
     queryKey: ['explorer', altsFen, ex.speeds, ex.ratings],
     queryFn: () => api.explorer(altsFen!, ex.speeds, ex.ratings),
@@ -384,225 +384,95 @@ export function Reading({ me }: { me: Me }) {
     const m = d?.moves.find((x) => x.uci === uci);
     return total && m ? (m.white + m.draws + m.black) / total : 0;
   };
+
+  /** A move of the chapter, as stored (its id, comment, annotation). */
+  const storedOf = (m: { fromFen: string; uci: string }) =>
+    data?.moves.find((x) => x.chapterId === chapter?.id && x.fromFen === m.fromFen && x.uci === m.uci);
+  /** A line from the chapter's start: its line in the repertoire, else a new variation (unsaved from its first move not in it). */
+  const playLineOf = (line: PlayedMove[]) => {
+    const from = line.findIndex((m) => !rep.has(m.fromFen, m.uci));
+    // The notes of the moves kept (the same moves before the one changed).
+    const keep = draft ? draft.line.findIndex((m, k) => line[k]?.uci !== m.uci) : 0;
+    const notes = Object.fromEntries(Object.entries(draft?.notes ?? {}).filter(([k]) => keep < 0 || Number(k) < keep));
+    if (from >= 0) return setDraft({ line, from, ply: line.length, notes });
+    setDraft(null);
+    const l = lines.find((x) => line.every((m, k) => x.path[k]?.uci === m.uci));
+    if (l) goToMove(l, line.length);
+  };
+  /** A move played on the board (quiz off): the repertoire's, its line; another one, a new variation. */
+  const freePlay = (uci: string) => {
+    const here = draft ? draftShown : boardLine;
+    // The next move of the variation (gone back over): on along it.
+    if (draft && draft.line[draft.ply]?.uci === uci) {
+      setDraft({ ...draft, ply: draft.ply + 1 });
+      return true;
+    }
+    if (!draft) {
+      const own = rep.movesAt(boardFen).find((m) => m.uci === uci);
+      if (own) {
+        playOn(own);
+        return true;
+      }
+    }
+    const m = playUci(here.at(-1)?.toFen ?? root, uci);
+    if (!m) return false;
+    playLineOf([...here, m]);
+    return true;
+  };
+  /** Enregistrer: the variation saved; the board stays at its end (once the chapter is reloaded). */
+  const pendingLine = useRef<string[] | null>(null);
+  const saveLine = useMutation({
+    mutationFn: (ucis: string[]) => api.saveLine(chapter!.id, ucis),
+    onSuccess: async (_r, ucis) => {
+      pendingLine.current = ucis;
+      await edits.refresh();
+    },
+  });
+  /** The notes of the variation saved, put on its moves once saved. */
+  const pendingNotes = useRef<{ m: PlayedMove; note: Note }[]>([]);
+  const saveDraft = () => {
+    if (!chapter || !draft || saveLine.isPending) return;
+    pendingNotes.current = Object.entries(draft.notes).map(([k, note]) => ({ m: draft.line[Number(k)]!, note }));
+    saveLine.mutate(draft.line.map((m) => m.uci));
+  };
+  useEffect(() => {
+    const ucis = pendingLine.current;
+    if (!ucis) return;
+    const line = lines.find((l) => ucis.every((u, k) => l.path[k]?.uci === u));
+    if (!line) return;
+    pendingLine.current = null;
+    setDraft(null);
+    goToMove(line, ucis.length);
+    for (const { m, note } of pendingNotes.current) {
+      const stored = storedOf(m);
+      if (!stored) continue;
+      if (note.comment) edits.setComment.mutate({ m: stored, comment: note.comment });
+      if (note.nag) edits.setNag.mutate({ m: stored, nag: note.nag });
+    }
+    pendingNotes.current = [];
+  }, [lines]);
+
+  // The analysis (one button, as in the editor): Lichess at my level and Stockfish, in one table,
+  // and the evaluation bar; on the position on the board (the new variation's end too).
+  const [analysisOn, toggleAnalysis] = useAnalysisToggle();
+  const anaFen = draft ? (draftShown.at(-1)?.toFen ?? root) : boardFen;
+  const anaPly = draft ? draft.ply : boardLine.length;
+  const engine = useTableEngine(anaFen, analysisOn && !quiz);
+  const [levelDepth, onDepth] = useLevelDepth();
+  const depth = analysisOn && !quiz ? levelDepth : 0;
+  const anaMyTurn = rep.isMyTurn(anaFen);
+  const level = useBestMoves(anaFen, ex.speeds, ex.ratings, depth > 0, depth, rep.color);
+  const anaStats = useQuery({
+    queryKey: ['explorer', anaFen, ex.speeds, ex.ratings],
+    queryFn: () => api.explorer(anaFen, ex.speeds, ex.ratings),
+    enabled: analysisOn && !quiz,
+    staleTime: Infinity,
+    retry: false,
+  });
   const last = step.line.at(-1);
-  const asksStats = !!last && !rep.isMyTurn(last.fromFen) && (step.say?.kind === 'jump' || step.say?.kind === 'theirChoice');
-  const stats = useQuery({
-    queryKey: ['explorer', last?.fromFen, ex.speeds, ex.ratings],
-    queryFn: () => api.explorer(last!.fromFen, ex.speeds, ex.ratings),
-    enabled: asksStats,
-    staleTime: Infinity,
-    retry: false,
-  });
-  const share = (() => {
-    const s = stats.data?.data;
-    if (!asksStats || !s || !last) return undefined;
-    const total = s.white + s.draws + s.black;
-    const m = s.moves.find((x) => x.uci === last.uci);
-    return total && m ? (m.white + m.draws + m.black) / total : undefined;
-  })();
-  // At the end of a line: how the players of my level do in its final position.
-  const endFen = step.end && last ? last.toFen : undefined;
-  const endStats = useQuery({
-    queryKey: ['explorer', endFen, ex.speeds, ex.ratings],
-    queryFn: () => api.explorer(endFen!, ex.speeds, ex.ratings),
-    enabled: !!endFen,
-    staleTime: Infinity,
-    retry: false,
-  });
-  const practice = ((): Practice | undefined => {
-    const d = endFen ? endStats.data?.data : undefined;
-    if (!d) return undefined;
-    const games = d.white + d.draws + d.black;
-    if (!games) return undefined;
-    const mine = data?.color === 'black' ? d.black : d.white;
-    const theirs = data?.color === 'black' ? d.white : d.black;
-    return { games, win: mine / games, draw: d.draws / games, loss: theirs / games };
-  })();
-  const pct = (x: number) => t(`${fmt(100 * x, { maximumFractionDigits: x < 0.1 ? 1 : 0 })} %`, `${fmt(100 * x, { maximumFractionDigits: x < 0.1 ? 1 : 0 })}%`);
-
-  /** What the coach says at this step. */
-  const words = (() => {
-    const s = step.say;
-    const i = step.line.length - 1;
-    const X = last ? label(last, i) : '';
-    const name = chapter?.name ?? '';
-    const parts: string[] = [];
-    switch (s?.kind) {
-      case 'start':
-        parts.push(
-          pick(at, [
-            t(`Bienvenue ! On étudie « ${name} » ensemble. D’abord la ligne principale ; je vous arrête dès qu’il y a des choix.`, `Welcome! Let’s study “${name}” together. The main line first; I’ll stop you whenever there are choices.`),
-            t(`C’est parti pour « ${name} » ! On déroule la ligne principale, les variantes viendront ensuite.`, `Here we go with “${name}”! The main line first, the variations come next.`),
-            t(`Installez-vous, on ouvre « ${name} ». Suivez-moi sur la ligne principale.`, `Make yourself comfortable, we’re opening “${name}”. Follow me down the main line.`),
-          ]),
-        );
-        break;
-      case 'myChoice': {
-        const alts = s.alts.map((m) => label(m, i)).join(t(' ou ', ' or '));
-        const weak = s.alts.find((m) => ['dubious', 'mistake', 'blunder'].includes(nagOf(m) ?? ''));
-        const sharp = s.alts.find((m) => nagOf(m) === 'interesting');
-        if (weak) {
-          parts.push(t(`Ici, on joue ${X}. On regardera aussi ${label(weak, i)}, mais méfiance : ce n’est pas le plus précis.`, `Here we play ${X}. We’ll also look at ${label(weak, i)}, but beware: it’s not the most accurate.`));
-          break;
-        }
-        if (sharp) {
-          parts.push(t(`Ici, on joue ${X}, le choix sûr. Pour les amateurs de sensations, ${label(sharp, i)} viendra plus tard !`, `Here we play ${X}, the safe choice. For thrill-seekers, ${label(sharp, i)} comes later!`));
-          break;
-        }
-        parts.push(
-          pick(i, [
-            t(`Ici, on joue ${X}. ${alts} se joue aussi : on y reviendra.`, `Here we play ${X}. ${alts} is playable too: we’ll come back to it.`),
-            t(`Notre choix : ${X}. Gardez ${alts} dans un coin de la tête, on le regardera plus tard.`, `Our choice: ${X}. Keep ${alts} in mind, we’ll look at it later.`),
-            t(`${X}, c’est notre coup principal. Il existe une autre idée (${alts}), patience !`, `${X} is our main move. There’s another idea (${alts}): patience!`),
-          ]),
-        );
-        break;
-      }
-      case 'theirChoice': {
-        const k = s.alts.length;
-        const others = k === 1 ? t('l’autre réponse', 'the other reply') : t(`les ${k} autres réponses`, `the ${k} other replies`);
-        parts.push(
-          share !== undefined
-            ? share >= 0.4
-              ? t(`${X} : la réponse la plus naturelle, jouée dans ${pct(share)} des parties à votre niveau. On verra ${others} ensuite.`, `${X}: the most natural reply, played in ${pct(share)} of the games at your level. We’ll see ${others} next.`)
-              : t(`Votre adversaire a le choix. On commence par ${X} (${pct(share)} des parties), puis on verra ${others}.`, `Your opponent has a choice. We start with ${X} (${pct(share)} of the games), then ${others}.`)
-            : pick(i, [
-                t(`L’adversaire a plusieurs options : on commence par ${X}, ${others} suivront.`, `The opponent has several options: we start with ${X}, ${others} will follow.`),
-                t(`Premier embranchement côté adversaire : ${X} d’abord, ${others} plus tard.`, `A fork on the opponent’s side: ${X} first, ${others} later.`),
-              ]),
-        );
-        break;
-      }
-      case 'jump': {
-        const instead = label(s.instead, i);
-        const kind = nagOf(last);
-        const p = share !== undefined ? pct(share) : undefined;
-        if (s.mine) {
-          const byKind: Partial<Record<NagKind, string[]>> = {
-            brilliant: [t(`Préparez-vous à un feu d’artifice : ${X} !`, `Get ready for fireworks: ${X}!`), t(`Place au chef-d’œuvre : ${X}. Ouvrez grand les yeux.`, `Here comes the masterpiece: ${X}. Eyes wide open.`)],
-            good: [t(`Regardons maintenant ${X} : un coup qui mérite son point d’exclamation !`, `Now let’s look at ${X}: a move that deserves its exclamation mark!`), t(`Autre excellent choix : ${X}. Retenez-le bien.`, `Another excellent choice: ${X}. Remember it well.`)],
-            interesting: [t(`Une option plus aventureuse : ${X}. Ça va piquer !`, `A more adventurous option: ${X}. This will sting!`), t(`Pour surprendre l’adversaire : ${X}, plein d’idées.`, `To surprise the opponent: ${X}, full of ideas.`)],
-            dubious: [t(`On peut aussi tenter ${X}, même si ce n’est pas le plus précis.`, `We can also try ${X}, even if it’s not the most accurate.`)],
-            mistake: [t(`Attention, ${X} est une erreur : voyons pourquoi il vaut mieux jouer ${instead}.`, `Careful, ${X} is a mistake: let’s see why ${instead} is better.`)],
-            blunder: [t(`Pour mémoire : ${X} est une gaffe. Voyons ce qu’il ne faut surtout pas faire.`, `For the record: ${X} is a blunder. Let’s see what not to do.`)],
-          };
-          parts.push(
-            pick(
-              at,
-              (kind && byKind[kind]) ?? [
-                t(`Revenons en arrière : au lieu de ${instead}, on peut aussi jouer ${X}.`, `Let’s go back: instead of ${instead}, we can also play ${X}.`),
-                t(`Une autre arme pour nous : ${X}, plutôt que ${instead}.`, `Another weapon for us: ${X}, rather than ${instead}.`),
-                t(`Et si on jouait ${X} ? Voyons ce que ça donne.`, `What if we played ${X}? Let’s see where it goes.`),
-              ],
-            ),
-          );
-        } else if ((kind === 'mistake' || kind === 'blunder') && share !== undefined && share >= 0.15) {
-          parts.push(t(`Piège classique : ${X} est une erreur, et pourtant ${p} des joueurs de votre niveau tombent dedans ! Apprenons à la punir.`, `A classic trap: ${X} is a mistake, and yet ${p} of the players of your level fall for it! Let’s learn to punish it.`));
-        } else if (kind === 'blunder') {
-          parts.push(pick(at, [t(`Et si l’adversaire craquait avec ${X} ? C’est une gaffe : à nous de la punir !`, `What if the opponent cracked with ${X}? It’s a blunder: our job to punish it!`), t(`${X}, la gaffe à ne pas laisser passer. Voyons comment en profiter.`, `${X}, the blunder not to let slip. Let’s see how to cash in.`)]));
-        } else if (kind === 'mistake') {
-          parts.push(pick(at, [t(`${X} est une erreur${p ? ` (jouée dans ${p} des parties)` : ''}. Voyons comment en profiter.`, `${X} is a mistake${p ? ` (played in ${p} of the games)` : ''}. Let’s see how to take advantage.`), t(`L’adversaire se trompe avec ${X} : soyons prêts à le sanctionner.`, `The opponent goes wrong with ${X}: let’s be ready to punish it.`)]));
-        } else if (kind === 'dubious') {
-          parts.push(t(`${X} est douteux, mais on le croise en partie${p ? ` (${p} des parties)` : ''}. Il faut savoir y répondre.`, `${X} is dubious, but you’ll meet it in games${p ? ` (${p} of the games)` : ''}. We must know how to answer.`));
-        } else if (kind === 'interesting') {
-          parts.push(t(`${X} : l’adversaire tente sa chance. Restons concentrés.`, `${X}: the opponent tries their luck. Let’s stay focused.`));
-        } else if (kind === 'good' || kind === 'brilliant') {
-          parts.push(t(`${X} est la réponse la plus solide de l’adversaire${p ? ` (${p} des parties)` : ''} : attention !`, `${X} is the opponent’s soundest reply${p ? ` (${p} of the games)` : ''}: watch out!`));
-        } else if (share !== undefined && share >= 0.3) {
-          parts.push(t(`Votre adversaire jouera sûrement ${X} : c’est le choix de ${p} des joueurs de votre niveau. À connaître par cœur !`, `Your opponent will most likely play ${X}: ${p} of the players of your level choose it. Learn it by heart!`));
-        } else if (s.big) {
-          parts.push(
-            pick(at, [
-              t(`Analysons maintenant l’autre grande variante : ${X}.`, `Now let’s analyse the other big variation: ${X}.`),
-              t(`On attaque un gros morceau : ${X}. Concentration !`, `Here comes a big one: ${X}. Focus!`),
-            ]),
-          );
-        } else if (share !== undefined && share < 0.05) {
-          parts.push(t(`Plus rare (${p} des parties), mais mieux vaut être prêt : ${X}.`, `Rarer (${p} of the games), but better be ready: ${X}.`));
-        } else {
-          // With the statistics, always how often it is played.
-          parts.push(
-            pick(
-              at,
-              p
-                ? [
-                    t(`Revenons en arrière : et si l’adversaire jouait ${X} ? C’est ${p} des parties à votre niveau.`, `Let’s go back: what if the opponent played ${X}? That’s ${p} of the games at your level.`),
-                    t(`Regardons maintenant ${X}, joué dans ${p} des parties.`, `Now let’s look at ${X}, played in ${p} of the games.`),
-                    t(`Autre réponse possible : ${X} (${p} des parties). Voyons comment on s’en sort.`, `Another possible reply: ${X} (${p} of the games). Let’s see how we handle it.`),
-                  ]
-                : [
-                    t(`Revenons en arrière : et si l’adversaire jouait ${X} ?`, `Let’s go back: what if the opponent played ${X}?`),
-                    t(`Regardons maintenant ${X}.`, `Now let’s look at ${X}.`),
-                    t(`Autre réponse possible : ${X}. Voyons comment on s’en sort.`, `Another possible reply: ${X}. Let’s see how we handle it.`),
-                  ],
-            ),
-          );
-        }
-        break;
-      }
-      case 'transposition':
-        parts.push(
-          pick(at, [
-            t('Tiens, cette position, on la connaît déjà : elle transpose dans une ligne vue plus tôt.', 'Look, we already know this position: it transposes into a line we saw earlier.'),
-            t('Transposition ! On retombe sur une position déjà étudiée.', 'Transposition! We’re back in a position we already studied.'),
-          ]),
-        );
-        break;
-      case 'done':
-        parts.push(
-          pick(steps.length, [
-            t('Bravo, vous avez fait le tour du chapitre ! Le meilleur moyen de le retenir : le réviser tout de suite.', 'Well done, you went through the whole chapter! The best way to remember it: review it right away.'),
-            t('Chapitre terminé ! Vous connaissez maintenant toutes ses lignes… sur le papier. On passe à la pratique ?', 'Chapter done! You now know all its lines… on paper. Shall we practise?'),
-          ]),
-        );
-        break;
-    }
-    // An annotated move with nothing else to say: the coach reacts to it (or adds a word after
-    // the announcement of a choice).
-    const kind = nagOf(last);
-    if (last && kind && s?.kind !== 'jump' && s?.kind !== 'done') {
-      const mine = rep.isMyTurn(last.fromFen);
-      const react: Partial<Record<NagKind, string[]>> = mine
-        ? {
-            brilliant: [t('Un coup brillant ! Celui-là, encadrez-le.', 'A brilliant move! Frame that one.'), t('Magnifique ! C’est le genre de coup qu’on montre aux copains.', 'Magnificent! The kind of move you show your friends.')],
-            good: [t('Retenez bien ce coup : c’est la clé de la position.', 'Remember this move well: it’s the key to the position.'), t('Le coup juste ! Bien joué à qui l’a trouvé.', 'The right move! Well done if you found it.'), t('Précis et efficace, notre marque de fabrique.', 'Accurate and effective, our trademark.')],
-            interesting: [t('Un coup intéressant, plein d’idées.', 'An interesting move, full of ideas.'), t('On sort des sentiers battus : l’adversaire devra réfléchir.', 'Off the beaten track: the opponent will have to think.')],
-            dubious: [t('Un coup un peu douteux… mais jouable.', 'A slightly dubious move… but playable.'), t('Pas le plus précis, mais il a ses arguments.', 'Not the most accurate, but it has its arguments.')],
-            mistake: [t('Hmm, ce coup est une erreur : gardez-le en tête pour ne pas le jouer !', 'Hmm, this move is a mistake: keep it in mind so you don’t play it!')],
-            blunder: [t('Aïe, c’est une gaffe : surtout ne pas jouer ça en partie !', 'Ouch, that’s a blunder: never play it in a game!')],
-          }
-        : {
-            blunder: [t('Aïe, une gaffe de l’adversaire ! Voyons comment la punir.', 'Ouch, a blunder by the opponent! Let’s see how to punish it.'), t('Ça, c’est une grosse faute : on ne la laisse pas passer !', 'That’s a big mistake: we won’t let it pass!'), t('Cadeau ! L’adversaire vient de se tirer une balle dans le pied.', 'A gift! The opponent just shot themselves in the foot.')],
-            mistake: [t('Une erreur de l’adversaire : à nous d’en profiter.', 'A mistake by the opponent: our turn to take advantage.'), t('L’adversaire se trompe. Ouvrez l’œil, il y a quelque chose à prendre.', 'The opponent goes wrong. Keep your eyes open, there’s something to grab.')],
-            dubious: [t('Un coup douteux… il faut savoir y répondre.', 'A dubious move… we must know how to answer it.'), t('Pas très convaincant, ce coup. Montrons pourquoi.', 'Not very convincing, this move. Let’s show why.')],
-            good: [t('Un bon coup de l’adversaire, attention.', 'A good move by the opponent, watch out.'), t('L’adversaire joue bien : pas de place pour l’approximation.', 'The opponent plays well: no room for sloppiness.')],
-            brilliant: [t('Un coup très fort de l’adversaire : restez vigilant !', 'A very strong move by the opponent: stay alert!')],
-            interesting: [t('Un coup ambitieux de l’adversaire.', 'An ambitious move by the opponent.'), t('L’adversaire tente un coup de poker.', 'The opponent goes for a gamble.')],
-          };
-      const list = react[kind];
-      if (list) parts.push(pick(at + 1, list));
-    }
-    // At the end of a line, the verdict of its position annotation (=, ±, +−…).
-    const said = step.end && last ? verdict(last.nags, data?.color ?? 'white') : undefined;
-    const inPractice = practice ? practiceText(practice, said?.sign, pct, at) : undefined;
-    if (step.end === 'main')
-      parts.push(
-        pick(at, [
-          t('C’est la fin de la ligne principale. Regardons maintenant les variantes !', 'That’s the end of the main line. Now let’s look at the variations!'),
-          t('Voilà pour la ligne principale. Place aux variantes.', 'So much for the main line. On to the variations.'),
-        ]),
-      );
-    else if (step.end === 'line' && s?.kind !== 'done')
-      parts.push(pick(at, [t('Fin de cette variante.', 'End of this variation.'), t('Et voilà pour cette ligne.', 'And that’s it for this line.'), t('Cette variante est bouclée.', 'This variation is wrapped up.')]));
-    if (said) parts.push(said.text);
-    if (inPractice) parts.push(inPractice);
-    return parts.join(' ');
-  })();
-
-  // The repertoire's own comment of the move (PGN): said instead of the coach's words, not after them.
-  // Replaying the moves shared with the chapter before: the coach says nothing.
+  // The repertoire's own comment of the move (PGN), the only words shown (not while replaying the
+  // moves shared with the chapter before).
   const comment = replay === null && step.say?.kind !== 'done' && last?.comment ? last.comment : undefined;
-  const said = comment || replay !== null ? undefined : words;
   // Éditer (or Échap): the editor on the chapter and the line of the reading, the same moves in
   // the same order from the chapter's start (a position alone may be reached there by another
   // move order: a transposition, with other statistics on the way).
@@ -613,10 +483,12 @@ export function Reading({ me }: { me: Me }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest('textarea, input, select')) return;
-      if (e.key === 'ArrowRight' || e.key === ' ') (e.preventDefault(), forward());
+      // My move to find: the hint first, then the move (as the bulb, then the flag).
+      if (e.key === 'ArrowRight' || e.key === ' ') (e.preventDefault(), cur && !cur.hinted && cur.misses < 2 ? hint() : forward());
       if (e.key === 'ArrowLeft') (e.preventDefault(), back());
       if (e.key === 'q') toggleQuiz();
-      if (e.key === 'Escape') navigate(exit, { replace: true });
+      if ((e.key === 'a' || e.key === 'e') && !quiz) toggleAnalysis(!analysisOn);
+      if (e.key === 'Escape' && drafting) setDraft(null);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -630,15 +502,37 @@ export function Reading({ me }: { me: Me }) {
     repertoire: data,
     chapterId: chapter?.id,
     ignoredCount: data ? (gaps.data?.[data.color]?.ignored?.[id] ?? 0) : 0,
-    extra: [{ label: t('Recommencer depuis le début', 'Start again from the beginning'), onClick: restart }],
+    extra: [
+      { label: t('Recommencer depuis le début', 'Start again from the beginning'), onClick: restart },
+      // Until everything is here: the full editor (explorer, missing moves), on the same line.
+      { label: t('Ouvrir dans l’éditeur complet', 'Open in the full editor'), onClick: () => navigate(exit) },
+    ],
   });
   if (isLoading) return <div className="reading"><p className="muted">{t('Chargement…', 'Loading…')}</p></div>;
   if (error || !data) return <div className="reading"><p className="error">{t('Impossible de charger le répertoire.', 'Could not load the repertoire.')}</p></div>;
 
-  // Asked: the position before the move to find.
-  const before = asking ? steps[asking.k]!.line.slice(0, -1) : undefined;
-  const fen = before ? (before.at(-1)?.toFen ?? root) : (last?.toFen ?? root);
-  const boardLast = before ? before.at(-1) : last;
+  const fen = draft ? (draftShown.at(-1)?.toFen ?? root) : (last?.toFen ?? root);
+  /**
+   * The move on the board, to annotate and comment (pencil): in a new variation, an unsaved one
+   * (its note kept with the variation, a negative id) or a saved one; else the step's move.
+   */
+  const draftIdx = draft ? draft.ply - 1 : -1;
+  const noteOf = (k: number) => draft?.notes[k];
+  const unsavedMove = (k: number): StoredMove => {
+    const m = draft!.line[k]!;
+    const note = noteOf(k);
+    return { ...m, id: -1 - k, source: '', chapterId: chapter?.id ?? '', comment: note?.comment ?? null, nags: note?.nag ? [note.nag] : null };
+  };
+  const editMove: StoredMove | undefined = draft
+    ? draftIdx < 0
+      ? undefined
+      : draftIdx >= draft.from
+        ? unsavedMove(draftIdx)
+        : storedOf(draft.line[draftIdx]!)
+    : (last as StoredMove | undefined);
+  const shownComment = draft ? (editMove?.comment ?? undefined) : comment;
+  const setNote = (k: number, patch: Note) => draft && setDraft({ ...draft, notes: { ...draft.notes, [k]: { ...draft.notes[k], ...patch } } });
+  const boardLast = draft ? draftShown.at(-1) : last;
   const empty = steps.length <= 2;
   // The next move of the script, outlined on the board (where the reading goes).
   // The next step shown (the one Suivant goes to).
@@ -646,15 +540,23 @@ export function Reading({ me }: { me: Me }) {
   const ahead = next && next.length === step.line.length + 1 && next.slice(0, -1).every((m, k) => m === step.line[k]) ? next.at(-1) : undefined;
   const arrow = (m: RepMove): DrawShape => ({ orig: m.uci.slice(0, 2) as Key, dest: m.uci.slice(2, 4) as Key, brush: 'repertoire' });
   // In a quiz: no arrow, but the answer after two mistakes.
-  const answerMove = cur ? steps[cur.k]!.line.at(-1)! : undefined;
+  const answerMove = cur?.move;
   // The options of a move open (line strip): every move of the position, by an arrow.
-  const shapes: DrawShape[] =
-    openAlts !== null ? altMoves.map((m) => ({ ...arrow(m), modifiers: { lineWidth: Math.max(4, Math.round(4 + 12 * altShare(m.uci))) } })) : answerMove ? (cur!.misses >= 2 ? [arrow(answerMove)] : []) : ahead && !quiz ? [arrow(ahead)] : [];
+  // The analysis: Stockfish's best move (dark arrow), not in a quiz.
+  const ucis = (u: string, brush: string, lineWidth: number): DrawShape => ({ orig: u.slice(0, 2) as Key, dest: u.slice(2, 4) as Key, brush, modifiers: { lineWidth } });
+  const engineBest = analysisOn ? engine.lines[0]?.pv[0]?.uci : undefined;
+  const analysisShapes: DrawShape[] = quiz || !engineBest ? [] : [ucis(engineBest, 'engine', 4)];
+  const moveShapes: DrawShape[] = drafting
+    ? []
+    : openAlts !== null ? altMoves.map((m) => ({ ...arrow(m), modifiers: { lineWidth: Math.max(4, Math.round(4 + 12 * altShare(m.uci))) } })) : answerMove ? (cur!.misses >= 2 ? [arrow(answerMove)] : cur!.hinted ? [{ orig: answerMove.uci.slice(0, 2) as Key, brush: 'repertoire' }] : []) : ahead && !quiz ? [arrow(ahead)] : [];
+  const shapes = [...moveShapes, ...analysisShapes];
   const quizWords = cur
     ? cur.other
-      ? t(`${cur.other.san} est aussi dans le répertoire, on le verra dans une autre variante. Ici, on joue un autre coup.`, `${cur.other.san} is in the repertoire too, we’ll see it in another variation. Here we play another move.`)
+      ? onRetry
+        ? t(`${cur.other.san} est aussi dans le répertoire, mais cette ligne continue avec un autre coup.`, `${cur.other.san} is in the repertoire too, but this line goes on with another move.`)
+        : t(`${cur.other.san} est aussi dans le répertoire, mais ici on s’entraîne sur le coup principal.`, `${cur.other.san} is in the repertoire too, but here we train the main move.`)
       : cur.misses === 0
-        ? t('À vous : quel coup jouez-vous ici ?', 'Your turn: what do you play here?')
+        ? undefined
         : cur.misses === 1
           ? t('Pas tout à fait… essayez encore.', 'Not quite… try again.')
           : t('La flèche vous montre le coup : jouez-le.', 'The arrow shows you the move: play it.')
@@ -689,21 +591,35 @@ export function Reading({ me }: { me: Me }) {
               </option>
             ))}
           </select>
-          <ModeSwitch mode="read" edit={exit} read={`/r/${id}/read${chapter ? `?chapter=${chapter.id}` : ''}`} />
+          {/* Quiz on / off (q): without the arrows, my moves played on the board. Off: the moves
+              shown, a move of my own played adds a variation. */}
+          <label className="quiz-switch" title={t('Mode quiz : sans les flèches, vous jouez vos coups (q)', 'Quiz mode: without the arrows, you play your moves (q)')}>
+            <span>{t('Quiz', 'Quiz')}</span>
+            <Switch on={quizOn} onChange={toggleQuiz} label={t('Mode quiz', 'Quiz mode')} />
+          </label>
           {/* In the bar's bottom margin: the board stays where the editor's is. */}
           <div className="reading-progress" title={t(`${Math.round((100 * at) / Math.max(1, steps.length - 1))} % du chapitre`, `${Math.round((100 * at) / Math.max(1, steps.length - 1))}% of the chapter`)}>
             <span style={{ width: `${(100 * at) / Math.max(1, steps.length - 1)}%` }} />
           </div>
         </div>
         <div className="reading-board">
-          <Board fen={fen} orientation={data.color} lastMove={boardLast?.uci} lastMoveNags={boardLast?.nags} shapes={shapes} onMove={openAlts !== null ? playAlt : cur ? answer : undefined} />
+          {analysisOn && !quiz && <EvalBar line={engine.lines[0]} orientation={data.color} />}
+          <Board
+            fen={fen}
+            orientation={data.color}
+            lastMove={boardLast?.uci}
+            lastMoveNags={drafting ? undefined : last?.nags}
+            shapes={shapes}
+            onMove={cur ? answer : quiz ? (openAlts !== null ? playAlt : undefined) : (uci) => (openAlts !== null && playAlt(uci)) || freePlay(uci)}
+          />
         </div>
 
         <div
           className="reading-text panel"
           onTouchStart={(e) => setTouchX(e.touches[0]!.clientX)}
           onTouchEnd={(e) => {
-            if (touchX === null) return;
+            // A new variation: saved or dropped by its buttons only, not by a swipe.
+            if (touchX === null || drafting) return;
             const dx = e.changedTouches[0]!.clientX - touchX;
             if (dx < -50) forward();
             if (dx > 50) back();
@@ -711,41 +627,101 @@ export function Reading({ me }: { me: Me }) {
           }}
         >
           {/* The line as a strip of moves: slide it to move along the line, ▾ for the alternatives. */}
-          {stripLine && (
+          {(shownPath.length > 0 || openAlts !== null || drafting) && (
+            <div className="line-row">
             <LineStrip
-              line={stripLine.path}
-              ply={boardLine.length}
+              line={draft ? draft.line.map((m, k) => (k >= draft.from ? unsavedMove(k) : m)) : shownPath}
+              ply={draft ? draft.ply : boardLine.length}
+              draftFrom={draft?.from}
               label={(m, i) => label(m, i).replace(/^(\d+[.…]) /, '$1')}
-              alternatives={(i) => rep.movesAt(stripLine.path[i]!.fromFen).filter((m) => m.uci !== stripLine.path[i]!.uci)}
+              options={altMoves}
+              optionsRow={
+                <div className="line-alts">
+                  <MoveChips
+                    moves={optionChips}
+                    outlined={nextMove?.uci}
+                    draft={null}
+                    moveNumber={(() => {
+                      const ply = rootPly + nextI;
+                      return ply % 2 === 0 ? `${ply / 2 + 1}.` : `${(ply + 1) / 2}…`;
+                    })()}
+                    onPlay={(uci) => {
+                      const m = altMoves.find((x) => x.uci === uci);
+                      if (m) pickAlternative(nextI, m);
+                    }}
+                    onDrop={(moveId, target) => edits.dropMove(optionChips, moveId, target)}
+                    onActions={setActing}
+                  />
+                </div>
+              }
               moveNumber={(i) => {
                 const ply = rootPly + i;
                 return ply % 2 === 0 ? `${ply / 2 + 1}.` : `${(ply + 1) / 2}…`;
               }}
-              onGoTo={(p) => goToMove(stripLine, p)}
+              onGoTo={(p) => (draft ? setDraft({ ...draft, ply: p }) : goToPlayed(p))}
               onPick={pickAlternative}
-              open={openAlts}
-              onOpen={toggleAlts}
+              open={drafting ? null : openAlts}
               start={t('Début', 'Start')}
-              hideAfter={quiz ? boardLine.length : undefined}
             />
+            {/* Right of the line: annotate and comment the move on the board; a new variation:
+                drop it (✕), save it (✓). */}
+            {editMove && editMove.id > 0 && !quiz && editing !== editMove.id && (
+              <Button
+                size="sm"
+                variant="ghost"
+                icon="pencil"
+                className="line-edit"
+                title={t(`Annoter ou commenter ${editMove.san}`, `Annotate or comment ${editMove.san}`)}
+                onClick={() => setEditing(editMove.id)}
+              />
+            )}
+            {drafting && (
+              <>
+                <Button size="sm" variant="ghost" icon="close" className="line-edit" title={t('Annuler la variante (Échap)', 'Drop the variation (Esc)')} onClick={() => setDraft(null)} />
+                <Button size="sm" variant="primary" icon="check" className="line-edit" title={t('Enregistrer la variante', 'Save the variation')} onClick={saveDraft} disabled={saveLine.isPending} />
+              </>
+            )}
+            </div>
           )}
-          {/* The coach's words on the whole width (the move is highlighted on the strip above). */}
-          {empty ? (
-            <p className="muted">{t('Ce chapitre n’a pas encore de coups.', 'This chapter has no moves yet.')}</p>
-          ) : asking ? null : (
-            (said || comment) && (
+          {/* The move's own comment (the move is highlighted on the strip above); none: no zone. */}
+          {saveLine.error && <p className="error small-text">{saveLine.error.message}</p>}
+          {editMove && !quiz && (editing === editMove.id || editMove.id < 0) ? (
+            // The move on the board edited: its annotation and comment (as in the editor); an
+            // unsaved one: kept with the variation.
+            <CommentNote
+              key={editMove.id}
+              move={editMove}
+              editing
+              live={editMove.id < 0}
+              onEdit={(on) => setEditing(on ? editMove.id : null)}
+              onSave={(text) => (editMove.id < 0 ? setNote(-1 - editMove.id, { comment: text }) : edits.setComment.mutate({ m: editMove, comment: text }))}
+              onNag={(nag) => (editMove.id < 0 ? setNote(-1 - editMove.id, { nag }) : edits.setNag.mutate({ m: editMove, nag }))}
+            />
+          ) : empty && !drafting ? (
+            <p className="muted">{t('Ce chapitre n’a pas encore de coups : jouez-les sur l’échiquier.', 'This chapter has no moves yet: play them on the board.')}</p>
+          ) : (
+            shownComment && (
               <div className="coach" key={at}>
                 <div className="coach-bubble">
-                  {said && <p>{said}</p>}
-                  {/* The repertoire's own comment of the move, in the coach's voice. */}
-                  {comment && <p className="coach-comment">{comment}</p>}
+                  <p className="coach-comment">{shownComment}</p>
                 </div>
               </div>
             )
           )}
+          {acting && (
+            <MoveActionsDialog
+              san={acting.san}
+              nags={acting.nags}
+              paused={!!acting.paused}
+              where={t('de ce répertoire', 'from this repertoire')}
+              onPause={(pause) => edits.arrange.mutate([{ m: acting, patch: { paused: pause } }])}
+              onDelete={() => deleteMove.mutate(acting)}
+              onClose={() => setActing(null)}
+            />
+          )}
           {/* In a quiz: the move to find (after the coach's words on the move before, if any). */}
           {quizWords && (
-            <div className="coach" key={`q${cur!.k}`}>
+            <div className="coach" key={`q${at}`}>
               <div className="coach-bubble quiz">
                 <p>{quizWords}</p>
               </div>
@@ -766,7 +742,7 @@ export function Reading({ me }: { me: Me }) {
             </div>
           )}
           {/* At each end of a line: do it again as a quiz (without the arrows). */}
-          {step.end && !cur && !retried && !empty && (
+          {step.end && !cur && !retried && !empty && !drafting && (
             <Button className="reading-quiz-offer" icon="target" onClick={startRetry}>
               {t('Refaire cette ligne en quiz', 'Do this line again as a quiz')}
             </Button>
@@ -783,33 +759,88 @@ export function Reading({ me }: { me: Me }) {
             </div>
           )}
         </div>
+        {/* The analysis: the Lichess moves at my level with Stockfish's evaluation (as in the editor). */}
+        {analysisOn && !quiz && (
+          <div className="reading-analysis">
+          <ExplorerPanel
+            fen={anaFen}
+            color={rep.color}
+            inRep={(uci) => rep.has(anaFen, uci)}
+            nagsOf={(uci) => rep.movesAt(anaFen).find((m) => m.uci === uci)?.nags}
+            stats={anaStats.data}
+            error={anaStats.error}
+            loading={anaStats.isLoading}
+            onPick={(uci) => void freePlay(uci)}
+            isMissing={() => false}
+            firstMoveNumber={rootPly + anaPly}
+            onPlay={(moves) => playLineOf([...(draft ? draftShown : boardLine), ...moves])}
+            level={{
+              data: level.data,
+              loading: level.isLoading,
+              error: level.error,
+              depth,
+              maxDepth: LEVEL_STEPS,
+              onDepth,
+              myTurn: anaMyTurn,
+              range: rangeLabel(ex.ratings),
+              engineBest,
+            }}
+            engine={{ byMove: engine.byMove, best: engine.lines[0], lines: engine.lines, depth: engine.depth, maxDepth: engine.maxDepth, onShown: engine.onShown }}
+          />
+          </div>
+        )}
       </div>
 
       <nav className="reading-nav">
-        <button type="button" onClick={back} disabled={!canBack} aria-label={t('Précédent', 'Previous')}>
-          <Icon name="back" size={26} />
-        </button>
-        {/* The whole reading as a quiz (without the arrows: my moves played on the board). */}
+        {/* Not in a quiz: nothing that gives the answer away. */}
+        {!quiz && <AnalysisToggle enabled={analysisOn} onToggle={toggleAnalysis} />}
+        {/* The same in a new variation: back and on along it (✕ and ✓ right of the line). */}
+        {/* From the start again (the chapter's first move; a new variation dropped). */}
         <button
           type="button"
-          className={`reading-skip reading-quiz${quizOn ? ' on' : ''}`}
-          onClick={toggleQuiz}
-          aria-pressed={quizOn}
-          title={t('Mode quiz : sans les flèches, vous jouez vos coups (q)', 'Quiz mode: without the arrows, you play your moves (q)')}
+          className="reading-restart"
+          onClick={() => {
+            // The alternatives chosen forgotten: the strip empty, the main line next.
+            setDraft(null);
+            setReplay(null);
+            setPlayed([]);
+            setPinned(null);
+            setTries(null);
+            setRetry(null);
+            restart();
+          }}
+          disabled={!draft && at === 0 && shownPath.length === 0}
+          title={t('Recommencer depuis le début', 'Start again from the beginning')}
+          aria-label={t('Recommencer', 'Start again')}
         >
-          <Icon name="target" size={20} />
-          {t('Quiz', 'Quiz')}
+          <Icon name="replay" size={22} />
         </button>
+        <button type="button" onClick={back} disabled={draft ? draft.ply === 0 : !canBack} aria-label={t('Précédent', 'Previous')}>
+          <Icon name="back" size={26} />
+        </button>
+        {cur ? (
+          // My move to find (quiz): the bulb shows the piece to move, then the flag plays the move.
+          cur.hinted || cur.misses >= 2 ? (
+            <button type="button" className="primary" onClick={forward} title={t('Jouer le coup (compté comme manqué)', 'Play the move (counted as missed)')} aria-label={t('Solution', 'Solution')}>
+              <Icon name="flag" size={24} />
+            </button>
+          ) : (
+            <button type="button" className="primary" onClick={hint} title={t('Indice : la pièce à jouer', 'Hint: the piece to move')} aria-label={t('Indice', 'Hint')}>
+              <Icon name="bulb" size={24} />
+            </button>
+          )
+        ) : (
         <button
           type="button"
           className="primary"
           onClick={forward}
-          disabled={(done && !nextChapter) || empty}
-          aria-label={done && nextChapter ? t(`Chapitre suivant : ${nextChapter.name}`, `Next chapter: ${nextChapter.name}`) : t('Suivant', 'Next')}
-          title={done && nextChapter ? t(`Chapitre suivant : ${nextChapter.name}`, `Next chapter: ${nextChapter.name}`) : undefined}
+          disabled={draft ? draft.ply >= draft.line.length : (done && !nextChapter) || empty}
+          aria-label={done && nextChapter && !draft ? t(`Chapitre suivant : ${nextChapter.name}`, `Next chapter: ${nextChapter.name}`) : t('Suivant', 'Next')}
+          title={done && nextChapter && !draft ? t(`Chapitre suivant : ${nextChapter.name}`, `Next chapter: ${nextChapter.name}`) : undefined}
         >
           <Icon name="chevron" size={26} />
         </button>
+        )}
       </nav>
     </div>
   );
