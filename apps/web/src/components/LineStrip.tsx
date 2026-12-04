@@ -22,6 +22,7 @@ export function LineStrip({
   onPick,
   open,
   start,
+  afterCurrent,
 }: {
   line: RepMove[];
   /** Moves played on the board (0: the start of the line). */
@@ -47,6 +48,8 @@ export function LineStrip({
    * where the strip slides back to the start).
    */
   start?: string;
+  /** Right after the move on the board (e.g. a button to annotate it). */
+  afterCurrent?: ReactNode;
 }) {
   const shown = line;
   const scroller = useRef<HTMLDivElement>(null);
@@ -109,6 +112,7 @@ export function LineStrip({
               >
                 {label(m, i)}
               </button>
+              {i + 1 === ply && afterCurrent}
             </span>
           );
         })}

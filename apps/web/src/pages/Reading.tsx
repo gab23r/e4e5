@@ -246,8 +246,16 @@ export function Reading({ me }: { me: Me }) {
     return undefined;
   })();
   const back = () => {
-    // A new variation: one move back along it (the moves after it kept).
-    if (draft) return draft.ply > 0 && setDraft({ ...draft, ply: draft.ply - 1 });
+    // A new variation: its last move added is taken back; back on a position the repertoire knows
+    // (no new move left), the variation is over: the reading as usual there (the repertoire's
+    // line, its alternatives).
+    if (draft) {
+      if (draft.ply <= 0) return;
+      const ply = draft.ply - 1;
+      if (ply <= draft.from) return playLineOf(draft.line.slice(0, ply));
+      const notes = Object.fromEntries(Object.entries(draft.notes).filter(([k]) => Number(k) < ply));
+      return setDraft({ ...draft, line: draft.line.slice(0, ply), ply, notes });
+    }
     setReplay(null);
     if (upTo !== undefined) go(upTo);
   };
@@ -808,7 +816,13 @@ export function Reading({ me }: { me: Me }) {
     const lastIs = (x: Step, keys: Set<string>) => x.line.length > 0 && keys.has(`${x.line.at(-1)!.fromFen} ${x.line.at(-1)!.uci}`);
     if (!data || !chapter) return undefined;
     const here = unreadIn(data.moves.filter((m) => m.chapterId === chapter.id));
-    for (let k = at + 1; k < steps.length; k++) if (lastIs(steps[k]!, here)) return { k };
+    /** "6… Qf6": the move of a line, numbered from its chapter's start (`plyAt0`: its first ply). */
+    const named = (line: RepMove[], plyAt0: number) => {
+      const ply = plyAt0 + line.length - 1;
+      const m = line.at(-1)!;
+      return `${ply % 2 === 0 ? `${ply / 2 + 1}.` : `${(ply + 1) / 2}…`} ${m.san}${moveNag(m.nags)?.symbol ?? ''}`;
+    };
+    for (let k = at + 1; k < steps.length; k++) if (lastIs(steps[k]!, here)) return { k, move: named(steps[k]!.line, rootPly) };
     const i = chapters.indexOf(chapter);
     for (const c of [...chapters.slice(i + 1), ...chapters.slice(0, i + 1)]) {
       const moves = data.moves.filter((m) => m.chapterId === c.id);
@@ -816,7 +830,12 @@ export function Reading({ me }: { me: Me }) {
       if (!keys.size) continue;
       const start = chapterRoot(c);
       const hit = readingScript(new Repertoire(data.color, moves), start).find((x) => lastIs(x, keys));
-      if (hit) return c.id === chapter.id ? { k: steps.findIndex((x) => x.line.map((m) => m.uci).join(',') === hit.line.map((m) => m.uci).join(',')) } : { chapter: c.id, fen: start, line: hit.line.map((m) => m.uci).join(',') };
+      const f = c.startFen?.split(' ');
+      const plyAt0 = f ? 2 * ((Number(f[5]) || 1) - 1) + (f[1] === 'b' ? 1 : 0) : 0;
+      if (hit)
+        return c.id === chapter.id
+          ? { k: steps.findIndex((x) => x.line.map((m) => m.uci).join(',') === hit.line.map((m) => m.uci).join(',')), move: named(hit.line, rootPly) }
+          : { chapter: c.id, fen: start, line: hit.line.map((m) => m.uci).join(','), move: `${named(hit.line, plyAt0)} (${c.name})` };
     }
     return undefined;
   })();
@@ -929,12 +948,12 @@ export function Reading({ me }: { me: Me }) {
           extra={
             chapters.length > 0 && (
               <>
-                {/* Right of the chapter, above the green bar: ↻ from the start, and the next move not
-                    read yet (not in a quiz, nor in a new variation). */}
-                {!quiz && !drafting && (
+                {/* Right of the chapter, above the green bar: ↻ from the start (a new variation dropped),
+                    and the analysis. Not in a quiz (nothing that gives the answer away). */}
+                {!quiz && (
                   <span className="reading-bar-actions">
-                    <Button size="sm" variant="ghost" icon="replay" title={t('Recommencer depuis le début', 'Start again from the beginning')} onClick={startOver} disabled={at <= first && shownPath.length <= 1} />
-                    <Button size="sm" variant="ghost" icon="nextUnread" title={unreadTarget ? t('Aller au prochain coup non lu', 'Go to the next move not read yet') : t('Tout est lu', 'Everything is read')} onClick={toUnread} disabled={!unreadTarget} />
+                    <Button size="sm" variant="ghost" icon="replay" title={t('Recommencer depuis le début', 'Start again from the beginning')} onClick={startOver} disabled={!drafting && at <= first && shownPath.length <= 1} />
+                    <AnalysisToggle enabled={analysisOn} onToggle={toggleAnalysis} />
                   </span>
                 )}
                 {/* In a quiz, how far it has gone (in the bar's bottom margin); else what is read of
@@ -1027,6 +1046,22 @@ export function Reading({ me }: { me: Me }) {
                 return ply % 2 === 0 ? `${ply / 2 + 1}.` : `${(ply + 1) / 2}…`;
               }}
               onGoTo={(p) => (draft ? setDraft({ ...draft, ply: p }) : goToPlayed(p))}
+              // A new move (not saved yet): its annotation and comment on demand, by this button.
+              afterCurrent={
+                editMove && editMove.id < 0 && !quiz ? (
+                  // On / off: the zone opened, the button stays (filled) to close it.
+                  <button
+                    type="button"
+                    className={`line-note-btn${editing === editMove.id ? ' on' : ''}`}
+                    aria-pressed={editing === editMove.id}
+                    onClick={() => setEditing(editing === editMove.id ? null : editMove.id)}
+                    title={t(`Annoter ou commenter ${editMove.san}`, `Annotate or comment ${editMove.san}`)}
+                    aria-label={t(`Annoter ou commenter ${editMove.san}`, `Annotate or comment ${editMove.san}`)}
+                  >
+                    <Icon name="pencil" size={14} />
+                  </button>
+                ) : null
+              }
               onPick={pickAlternative}
               open={drafting ? null : openAlts}
             />
@@ -1045,7 +1080,7 @@ export function Reading({ me }: { me: Me }) {
           )}
           {/* The move's own comment (the move is highlighted on the strip above); none: no zone. */}
           {saveLine.error && <p className="error small-text">{saveLine.error.message}</p>}
-          {editMove && !quiz && (editing === editMove.id || editMove.id < 0) ? (
+          {editMove && !quiz && editing === editMove.id ? (
             // The move on the board edited: its annotation and comment (as in the editor); an
             // unsaved one: kept with the variation.
             <CommentNote
@@ -1126,6 +1161,12 @@ export function Reading({ me }: { me: Me }) {
               )}
             </div>
           )}
+          {/* At each end of a line: go on with the reading at the next move not read yet. */}
+          {step.end && !cur && !retried && !empty && !drafting && !quiz && unreadTarget && (
+            <Button className="reading-quiz-offer" variant="primary" icon="nextUnread" onClick={toUnread}>
+              {t(`Reprendre la lecture à ${unreadTarget.move}`, `Go on reading at ${unreadTarget.move}`)}
+            </Button>
+          )}
           {/* At each end of a line: do it again as a quiz (without the arrows). */}
           {step.end && !cur && !retried && !empty && !drafting && !quiz && retryLine() && (
             <Button className="reading-quiz-offer" icon="target" onClick={startRetry}>
@@ -1180,7 +1221,6 @@ export function Reading({ me }: { me: Me }) {
 
       <nav className="reading-nav">
         {/* Not in a quiz: nothing that gives the answer away. */}
-        {!quiz && <AnalysisToggle enabled={analysisOn} onToggle={toggleAnalysis} />}
         {/* The same in a new variation: back and on along it (✕ and ✓ right of the line). */}
         {!quiz && (
         <button
@@ -1192,6 +1232,20 @@ export function Reading({ me }: { me: Me }) {
         >
           <Icon name="chevronsLeft" size={24} />
         </button>
+        )}
+        {/* The next move not read yet (right of «; not in a quiz, nor in a new variation). */}
+        {!quiz && (
+          <button
+            type="button"
+            onClick={toUnread}
+            // At the end of a line (▶ has nothing left): green, the reading goes on from here.
+            className={atLineEnd && unreadTarget ? 'primary' : undefined}
+            disabled={!unreadTarget || drafting}
+            title={unreadTarget ? t(`Reprendre la lecture à ${unreadTarget.move}`, `Go on reading at ${unreadTarget.move}`) : t('Tout est lu', 'Everything is read')}
+            aria-label={t('Prochain coup non lu', 'Next move not read yet')}
+          >
+            <Icon name="nextUnread" size={24} />
+          </button>
         )}
         {/* In a quiz: give up, the rest of the line played to its end. */}
         {quiz && (

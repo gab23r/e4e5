@@ -33,7 +33,7 @@ export function AnalysisToggle({ enabled, onToggle }: { enabled: boolean; onTogg
       aria-label={enabled ? t('Arrêter l’analyse', 'Stop the analysis') : t('Analyser la position', 'Analyse the position')}
       aria-pressed={enabled}
     >
-      <Icon name="analysis" />
+      <Icon name="engine" />
     </button>
   );
 }

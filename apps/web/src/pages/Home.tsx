@@ -3,19 +3,23 @@
  * repertoires to review, my training mistakes to review (one at a time), the missing move of the day, and my
  * activity over the last weeks. Without any repertoire: what the app does and how to start.
  */
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { api, type Gap, type Me, type RepertoireSummary, type ReviewError, type TrainingSummary } from '../api';
 import { BotAvatar, botColor } from '../components/BotAvatar';
 import { MiniBoard } from '../components/MiniBoard';
+import { Board } from '../components/Board';
+import type { DrawShape } from 'chessground/draw';
+import type { Key } from 'chessground/types';
 import { San } from '../components/Nag';
 import { SwipeRow } from '../components/SwipeRow';
 import { ProgressChart } from '../components/ProgressChart';
 import { cardsQuery } from '../offline/reviews';
 import { chapterForPosition, chapterRoot, playLine } from '../chapters';
-import { lastReading } from '../readingProgress';
-import { playUci, START_FEN } from '@e4e5/core';
+import { lastReading, readingOf } from '../readingProgress';
+import { linesToStudy, type StudyLine } from '../newLine';
+import { pathTo, playUci, Repertoire, START_FEN } from '@e4e5/core';
 import { moveText } from '../chessText';
 import { fmt, lang, t } from '../i18n';
 import { useTrainingSummary } from '../useTrainingSummary';
@@ -45,7 +49,7 @@ export function Home({ me }: { me: Me }) {
   return (
     <div className="home stack">
       <Progress due={due} fresh={fresh} more={available - fresh} answers={answers.data} loading={!summary.data} />
-      <ContinueReading reps={reps.data} />
+      <NewLine reps={reps.data} gaps={gaps.data} />
       <PlayCard me={me} />
       <ToReview reps={reps.data} summary={summary.data} />
       <div className="home-grid">
@@ -61,6 +65,73 @@ export function Home({ me }: { me: Me }) {
  * What is left to do, the zero counts left out: "3 lignes à revoir et 2 nouvelles aujourd'hui."
  * (long) or "3 à revoir · 2 nouvelles" (short).
  */
+/**
+ * "Lignes à étudier aujourd'hui": the three lines not read yet (Apprendre) met most often in
+ * practice at my level, in different chapters (newLine.ts: the opponent's move's frequency, from
+ * the gap report: my Elo, my speeds); one tapped opens the reading just before its first move not
+ * read. Statistics not there yet: "Continuer de lire".
+ */
+function NewLine({ reps, gaps }: { reps: RepertoireSummary[]; gaps: Awaited<ReturnType<typeof api.gaps>> | undefined }) {
+  const active = reps.filter((r) => r.active);
+  const details = useQueries({ queries: active.map((r) => ({ queryKey: ['repertoire', r.id], queryFn: () => api.repertoire(r.id) })) });
+  const version = details.map((q) => q.dataUpdatedAt).join();
+  const lines = useMemo(
+    () => linesToStudy(details.flatMap((q) => (q.data ? [q.data] : [])), (color) => gaps?.[color]?.reach, (id) => readingOf(id).read),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [version, gaps],
+  );
+  if (!lines.length) return <ContinueReading reps={reps} />;
+  return (
+    <section className="stack">
+      <h3 className="home-head-title">{t('Lignes à étudier aujourd’hui', 'Lines to study today')}</h3>
+      <div className="study-lines">
+        {lines.map((l) => (
+          <StudyLineRow key={l.move.chapterId} line={l} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** One line to study: the position before its first move not read (arrow), its chapter and repertoire, how often it comes up (its moves on hover). */
+function StudyLineRow({ line: { rep, move, reply, p } }: { line: StudyLine }) {
+  const chapter = rep.chapters.find((c) => c.id === move.chapterId)!;
+  const root = chapterRoot(chapter);
+  const graph = new Repertoire(rep.color, rep.moves.filter((m) => m.chapterId === chapter.id));
+  // The line up to the move to study, and the opponent's reply giving its frequency (after a move of mine).
+  const line = [...(pathTo(graph, move.fromFen, root) ?? []), move, ...(reply ? [reply] : [])];
+  // Move numbers from the chapter's start (a chapter may start later in the game).
+  const f = chapter.startFen?.split(' ');
+  const firstPly = f ? 2 * ((Number(f[5]) || 1) - 1) + (f[1] === 'b' ? 1 : 0) : 0;
+  const text = line
+    .map((m, i) => {
+      const ply = firstPly + i;
+      return ply % 2 === 0 ? `${ply / 2 + 1}.${m.san}` : i === 0 ? `${(ply + 1) / 2}…${m.san}` : m.san;
+    })
+    .join(' ');
+  const pct = 100 * p >= 1 ? `${Math.round(100 * p)}` : (100 * p).toFixed(1).replace('.', lang === 'fr' ? ',' : '.');
+  return (
+    <Link
+      to={`/r/${rep.id}?${new URLSearchParams({ chapter: chapter.id, fen: move.fromFen })}`}
+      className="card study-line"
+      title={t('Étudier cette ligne (pas encore lue)', 'Study this line (not read yet)')}
+    >
+      <MiniBoard fen={move.fromFen} orientation={rep.color} arrows={[{ uci: move.uci, kind: 'repertoire' }]} />
+      <span className="study-line-text">
+        {/* The chapter, the repertoire below it (smaller, greyed; once when they have the same name). */}
+        <strong title={text}>{chapter.name}</strong>
+        {chapter.name !== rep.name && <span className="study-line-rep">{rep.name}</span>}
+        <span className="muted small-text">
+          {rep.color === 'white'
+            ? t(`Dans ${pct} % de vos parties avec les Blancs`, `In ${pct}% of your games with White`)
+            : t(`Dans ${pct} % de vos parties avec les Noirs`, `In ${pct}% of your games with Black`)}
+        </span>
+      </span>
+      <Icon name="chevron" size={20} />
+    </Link>
+  );
+}
+
 /**
  * "Continuer de lire": the repertoire read last (not finished), on the position where the reading
  * stopped (its thumbnail), opened there (the reading goes on with the last line read in its chapter).
@@ -331,7 +402,8 @@ function Deck<T>({
   onIgnore: (item: T) => Promise<unknown>;
   /** The dismissing action: its label and the side it is swiped to. */
   dismiss?: { label: string; side: 'left' | 'right' };
-  render: (item: T) => ReactNode;
+  /** `dismiss`: the item done with (as swiped to the dismissing side). */
+  render: (item: T, dismiss: () => void) => ReactNode;
 }) {
   const [later, setLater] = useState<string[]>(() => (laterKey ? laterSaved(laterKey) : []));
   /** Ignored here, hidden at once (until the list is computed again). */
@@ -360,7 +432,7 @@ function Deck<T>({
       {item ? (
         <>
           <SwipeRow key={id(item)} {...{ [dismiss.side]: dismissSide(item), ...(laterKey ? { [dismiss.side === 'left' ? 'right' : 'left']: laterSide(item) } : {}) }}>
-            {render(item)}
+            {render(item, () => void ignore(item))}
           </SwipeRow>
           <div className="gap-deck-foot">
             <span className="muted small-text gap-deck-hint">
@@ -446,6 +518,12 @@ function ErrorDeck({ reps }: { reps: Map<string, RepertoireSummary> }) {
   }, [training.data, reps]);
   // "Tout afficher": every mistake as a list, instead of one card at a time.
   const [all, setAll] = useState(false);
+  /** Done with (the right move played, or "C'est compris"): kept aside, hidden at once. */
+  const [done, setDone] = useState<string[]>([]);
+  const putAside = (e: ReviewError) => {
+    localStorage.setItem(IGNORED_KEY, JSON.stringify([...ignoredSaved(), errorId(e)].slice(-500)));
+    setDone((d) => [...d, errorId(e)]);
+  };
   if (!training.data) return null;
   const toggle = errors.length > 1 && (
     <button type="button" className="home-head-more" onClick={() => setAll(!all)}>
@@ -460,8 +538,8 @@ function ErrorDeck({ reps }: { reps: Map<string, RepertoireSummary> }) {
           {toggle}
         </div>
         <div className="home-list">
-          {errors.map((e) => (
-            <TrainingErrorCard key={errorId(e)} error={e} rep={reps.get(e.repertoireId)} compact />
+          {errors.filter((e) => !done.includes(errorId(e))).map((e) => (
+            <TrainingErrorCard key={errorId(e)} error={e} rep={reps.get(e.repertoireId)} compact onSolved={() => putAside(e)} />
           ))}
         </div>
       </section>
@@ -485,10 +563,13 @@ function ErrorDeck({ reps }: { reps: Map<string, RepertoireSummary> }) {
           <Button size="sm" to="/train?mode=test">{t('Jouer une partie', 'Play a game')}</Button>
         </div>
       }
-      render={(e) => <TrainingErrorCard error={e} rep={reps.get(e.repertoireId)} />}
+      render={(e, dismiss) => <TrainingErrorCard error={e} rep={reps.get(e.repertoireId)} onSolved={dismiss} />}
     />
   );
 }
+
+/** An arrow on the board (chessground), with one of the app's brushes (components/arrows.ts). */
+const arrowShape = (uci: string, brush: string): DrawShape => ({ orig: uci.slice(0, 2) as Key, dest: uci.slice(2, 4) as Key, brush });
 
 /** "aujourd'hui", "hier", else the date. */
 const whenText = (at: number) => {
@@ -497,44 +578,83 @@ const whenText = (at: number) => {
 };
 
 /**
- * A mistake of my training: the position, the moves I played instead (orange) and the move
- * expected (green); a tap trains it again.
+ * A mistake of my training, to put right on the board: the position and the moves I played instead
+ * (orange); the move expected is to find, given (green arrow, green in the text) only after a wrong
+ * move here. The right move played on the board, the card goes (as "C'est compris"); another one
+ * is refused. The book: the position in Apprendre, to look at it closely.
  */
-function TrainingErrorCard({ error, rep, compact }: { error: ReviewError; rep: RepertoireSummary | undefined; compact?: boolean }) {
-  const to = `/r/${error.repertoireId}/train?${new URLSearchParams({ mode: 'review', from: error.fen })}`;
+function TrainingErrorCard({ error, rep, compact, onSolved }: { error: ReviewError; rep: RepertoireSummary | undefined; compact?: boolean; onSolved?: () => void }) {
+  const [solved, setSolved] = useState(false);
+  /** A wrong move played on this card: the answer is shown. */
+  const [missed, setMissed] = useState(false);
   const move = error.uci ? playUci(error.fen, error.uci) : null;
   const wrong = [...new Set(error.played)].filter((u) => u !== error.uci).flatMap((u) => {
     const m = playUci(error.fen, u);
     return m ? [{ uci: u, san: m.san }] : [];
   });
+  const shapes: DrawShape[] = [
+    ...wrong.map((w) => arrowShape(w.uci, 'played')),
+    ...(missed && error.uci ? [arrowShape(error.uci, 'repertoire')] : []),
+  ];
   const mode = error.mode === 'test' ? t('en test', 'in a test') : t('en révision', 'in review');
+  const good = move && <strong className="good-move"><San san={move.san} /></strong>;
+  const play = (uci: string) => {
+    if (!error.uci || uci !== error.uci) {
+      setMissed(true);
+      return false;
+    }
+    setSolved(true);
+    setTimeout(() => onSolved?.(), 900);
+    return true;
+  };
   return (
-    <Link to={to} className={`card home-gap ${compact ? 'compact' : ''}`} draggable={false}>
-      <MiniBoard
-        fen={error.fen}
-        orientation={error.color}
-        arrows={[...wrong.map((w) => ({ uci: w.uci, kind: 'played' as const })), ...(error.uci ? [{ uci: error.uci, kind: 'repertoire' as const }] : [])]}
-      />
+    <div className={`card home-gap home-error ${compact ? 'compact' : ''}`}>
+      {/* Not the card's swipe: the pieces are moved here. */}
+      <div className="home-error-board no-swipe">
+        <Board
+          fen={solved && move ? move.toFen : error.fen}
+          orientation={error.color}
+          lastMove={solved ? error.uci ?? undefined : undefined}
+          shapes={solved ? undefined : shapes}
+          onMove={solved || !error.uci ? undefined : play}
+        />
+      </div>
       <span className="home-gap-text">
-        {wrong.length > 0 && (
+        {solved ? (
+          t(<>✓ {good}, bien joué !</>, <>✓ {good}, well played!</>)
+        ) : (
           <>
-            {t('Vous avez joué ', 'You played ')}
-            {wrong.map((w, i) => (
-              <span key={w.uci}>
-                {i > 0 && (i === wrong.length - 1 ? t(' puis ', ' then ') : ', ')}
-                <strong className="hole-move"><San san={w.san} /></strong>
-              </span>
-            ))}
-            {' · '}
+            {wrong.length > 0 && (
+              <>
+                {t('Vous avez joué ', 'You played ')}
+                {wrong.map((w, i) => (
+                  <span key={w.uci}>
+                    {i > 0 && (i === wrong.length - 1 ? t(' puis ', ' then ') : ', ')}
+                    <strong className="hole-move"><San san={w.san} /></strong>
+                  </span>
+                ))}
+                {' · '}
+              </>
+            )}
+            {wrong.length > 0
+              ? t(<>manqué {mode} {whenText(error.reviewedAt)}.</>, <>missed {mode} {whenText(error.reviewedAt)}.</>)
+              : t(<>Manqué {mode} {whenText(error.reviewedAt)}.</>, <>Missed {mode} {whenText(error.reviewedAt)}.</>)}{' '}
+            {missed
+              ? t(<>Le coup attendu était {good ?? '?'} : jouez-le.</>, <>The expected move was {good ?? '?'}: play it.</>)
+              : t('Retrouvez le bon coup.', 'Find the right move.')}
           </>
         )}
-        {t(
-          <>Manqué {mode} {whenText(error.reviewedAt)} : le coup attendu était <strong>{move ? <San san={move.san} /> : '?'}</strong>. Rejouez-le.</>,
-          <>Missed {mode} {whenText(error.reviewedAt)}: the expected move was <strong>{move ? <San san={move.san} /> : '?'}</strong>. Play it again.</>,
-        )}
         {rep && <span className="muted small-text"> · {rep.name}</span>}
+        <Link
+          to={`/r/${error.repertoireId}?${new URLSearchParams({ fen: error.fen })}`}
+          className="btn btn-sm btn-ghost btn-icon home-error-open"
+          title={t('Analyser dans le répertoire', 'Look at it in the repertoire')}
+          aria-label={t('Analyser dans le répertoire', 'Look at it in the repertoire')}
+        >
+          <Icon name="book" size={18} />
+        </Link>
       </span>
-    </Link>
+    </div>
   );
 }
 

@@ -10,7 +10,6 @@ import { useGaps } from '../useGaps';
 import { lineText } from '../chessText';
 import { useLongPress } from '../components/useLongPress';
 import { MiniBoard } from '../components/MiniBoard';
-import { BotAvatar, COACH_FACE } from '../components/BotAvatar';
 
 const COLORS: { color: Color; label: string }[] = [
   { color: 'white', label: t('Avec les Blancs', 'With White') },
@@ -240,10 +239,19 @@ function RepertoireRow({ rep, counts, missing, firstGap }: {
               className="btn btn-sm rep-read"
               // Started: on the next move not read yet.
               onClick={() => navigate(read > 0 && read < 1 ? `/r/${rep.id}?unread=1` : `/r/${rep.id}`)}
-              title={read > 0 ? t(`Reprendre au prochain coup non lu (${pctRead} % vu)`, `Go on at the next move not read yet (${pctRead}% seen)`) : t('Apprendre ce répertoire avec le coach', 'Learn this repertoire with the coach')}
+              title={
+                read >= 1
+                  ? t('Tout est lu (100 %) : relire le répertoire', 'Everything is read (100%): read the repertoire again')
+                  : read > 0
+                    ? t(`Reprendre au prochain coup non lu (${pctRead} % lu)`, `Go on at the next move not read yet (${pctRead}% read)`)
+                    : t('Apprendre ce répertoire (0 % lu)', 'Learn this repertoire (0% read)')
+              }
+              aria-label={t(`Étudier le répertoire, ${pctRead} % lu`, `Study the repertoire, ${pctRead}% read`)}
+              // The icon alone, the button filled in green as far as it is read (grey at 0 %, green at 100 %).
+              style={{ '--read': `${100 * read}%` } as React.CSSProperties}
             >
-              <BotAvatar name={COACH_FACE} size={20} />
-              {read > 0 && read < 1 ? t(`Continuer · ${pctRead} %`, `Continue · ${pctRead}%`) : read >= 1 ? t('Apprendre · 100 %', 'Learn · 100%') : t('Apprendre', 'Learn')}
+              <Icon name="nextUnread" size={18} />
+              {t('Étudier', 'Study')}
             </button>
             <Button size="sm" icon="play" onClick={() => navigate(`/r/${rep.id}/train?mode=test`)}>{t('Jouer', 'Play')}</Button>
           </span>

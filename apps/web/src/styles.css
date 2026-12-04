@@ -352,7 +352,8 @@ kbd { display: inline-block; min-width: 18px; padding: 0 4px; margin: 0 1px; bor
 .rep-row .meta { color: var(--muted); font-size: 0.85rem; margin-top: -3px; }
 .rep-row .badges { display: flex; gap: 4px; flex-wrap: wrap; }
 .rep-row .badges:empty { display: none; }
-.rep-read { gap: 6px; padding-left: 6px; }
+.rep-read { min-width: 64px; color: var(--text); border-color: transparent; background: linear-gradient(to right, var(--accent) var(--read, 0%), var(--surface-3) var(--read, 0%)); }
+.rep-read:hover { filter: brightness(1.12); background: linear-gradient(to right, var(--accent) var(--read, 0%), var(--surface-3) var(--read, 0%)); }
 button.badge { border: 0; cursor: pointer; font-family: inherit; line-height: inherit; min-height: 0; transition: filter 0.15s; }
 button.badge:hover { filter: brightness(1.25); }
 button.badge:not(.warn, .hole, .accent, .danger):hover { background: var(--surface-3); }
@@ -1072,6 +1073,12 @@ a.card.home-gap { display: flex; flex-direction: column; gap: 22px; align-items:
 .home-gap:hover { text-decoration: none; background: var(--surface-2); }
 .home-gap .mini-board { width: min(100%, 360px); height: auto; aspect-ratio: 1; align-self: center; flex: none; pointer-events: none; }
 .home-gap-text { font-size: 1.05rem; line-height: 1.5; padding: 0 2px 2px; }
+/* Revoir vos erreurs: a board to play the right move on (green in the text), the book to open it. */
+.card.home-error { display: flex; flex-direction: column; gap: 18px; align-items: stretch; padding: 18px; color: var(--text); }
+.home-error-board { width: min(100%, 360px); align-self: center; flex: none; }
+.good-move { color: var(--rep); }
+.home-error-open { vertical-align: middle; margin-left: 4px; color: var(--muted); }
+@media (min-width: 640px) { .card.home-error { flex-direction: row; align-items: center; gap: 28px; } .home-error-board { width: 240px; align-self: auto; } }
 @media (min-width: 640px) { a.card.home-gap { flex-direction: row; align-items: center; gap: 28px; } .home-gap .mini-board { width: 240px; align-self: auto; } }
 .home-empty { display: flex; align-items: center; gap: 14px; padding: 16px 18px; }
 .home-empty-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -1322,6 +1329,15 @@ a.card.continue-reading { display: flex; align-items: center; gap: 14px; color: 
 @media (min-width: 640px) { .continue-reading .mini-board { width: 200px; height: 200px; } }
 .continue-reading-text { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .continue-reading-text strong { font-size: 1.05rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.study-lines { display: flex; flex-direction: column; gap: 8px; }
+a.card.study-line { display: flex; align-items: center; gap: 12px; padding: 10px 12px; color: var(--text); }
+.study-line:hover { text-decoration: none; background: var(--surface-2); }
+.study-line .mini-board { width: 104px; height: 104px; flex: none; pointer-events: none; }
+.study-line-rep { font-size: 0.8rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.study-line-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.study-line-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.study-line > svg { flex: none; color: var(--muted); }
+.new-line-moves { max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-weight: 600; }
 .continue-reading-bar { align-self: stretch; height: 4px; border-radius: 2px; background: var(--surface-3); overflow: hidden; margin: 2px 0 4px; }
 .continue-reading-bar span { display: block; height: 100%; background: var(--accent); }
 /* The repertoire's chapter bar: ↻ and the next move not read, right of the chapter. */
@@ -1336,8 +1352,31 @@ a.card.continue-reading { display: flex; align-items: center; gap: 14px; color: 
 .reading-progress.segmented .zone::before { content: ''; position: absolute; left: 0; right: 0; top: 4px; height: 6px; border-radius: 3px; background: var(--surface-3); }
 .reading-progress.segmented .zone.seen::before { background: var(--accent); }
 .reading-progress.segmented .zone:hover:not(:disabled)::before { filter: brightness(1.35); }
-.reading-progress.segmented .zone.current::before { box-shadow: 0 0 0 1.5px var(--text); }
+.reading-progress.segmented .zone.current::before { box-shadow: 0 0 0 1px var(--text); }
 .reading-progress.segmented .zone:disabled { cursor: default; }
 /* A zone of paused moves (and what follows them): hatched green, apart from the read (green) and
    not read (grey) ones; not counted in the share read. */
 .reading-progress.segmented .zone.paused::before { background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--accent) 75%, transparent) 0 2px, transparent 2px 5px), var(--surface-2); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
+/* The zone outlined (where the reading is) when it is a paused one: both outlines. */
+.reading-progress.segmented .zone.paused.current::before { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent), 0 0 0 1px var(--text); }
+/* Room for the outline of the first and last zones (the bar clips what goes past its edges). */
+.reading-progress.segmented { padding: 0 2px; }
+/* A new move on the strip: the button opening its annotation and comment (orange, as the new moves). */
+.line-note-btn { flex: none; display: inline-grid; place-items: center; width: 28px; min-height: 28px; height: 28px; margin-left: 4px; padding: 0; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--hole) 60%, transparent); background: color-mix(in srgb, var(--hole) 18%, transparent); color: var(--hole); }
+.line-note-btn:hover { background: var(--hole); color: #fff; border-color: var(--hole); }
+.line-note-btn.on { background: var(--hole); color: #fff; border-color: var(--hole); }
+/* The analysis button in the chapter bar: the size of the ↻ next to it. */
+.reading-bar-actions .analysis-toggle { width: 36px; min-height: 32px; height: 32px; padding: 0; background: none; border: 0; box-shadow: none; color: var(--muted); }
+/* A plain icon in the chapter bar: green while the analysis is on. */
+.reading-bar-actions .analysis-toggle:hover { background: none; color: var(--text); }
+.reading-bar-actions .analysis-toggle.on, .reading-bar-actions .analysis-toggle.on:hover { background: none; border: 0; color: var(--accent); }
+/* Phone: the column beside the thumbnail is narrow; the two buttons one above the other, its width. */
+@media (max-width: 639px) {
+  .rep-row .rep-actions { align-self: stretch; }
+  .rep-row .rep-buttons { flex-direction: column; align-items: stretch; width: 100%; }
+  .rep-row .rep-buttons .btn { justify-content: center; }
+}
+/* The read button: its fill from the outer edge (not repeated under the border), wide enough to show it. */
+.rep-read, .rep-read:hover { background-origin: border-box; }
+.rep-row .rep-actions .btn.rep-read { min-width: 64px; }
+.rep-read { gap: 6px; }

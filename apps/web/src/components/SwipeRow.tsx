@@ -33,7 +33,8 @@ export function SwipeRow({ right, left, children }: { right?: Side; left?: Side;
       className="swipe-row"
       onPointerDown={(e) => {
         // Not from an open dialog of the row (React events bubble through it).
-        if (e.pointerType !== 'touch' || (e.target as Element).closest('dialog')) return;
+        // Nor from a board where pieces are moved (.no-swipe).
+        if (e.pointerType !== 'touch' || (e.target as Element).closest('dialog, .no-swipe')) return;
         start.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
         axis.current = null;
         swiped.current = false;
