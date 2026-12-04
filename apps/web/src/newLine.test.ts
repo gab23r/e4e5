@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RepertoireDetail } from './api';
-import { lineProgress, linesToStudy, mostLikelyUnread, todaysLines } from './newLine';
+import { lineMoves, lineProgress, linesToStudy, mostLikelyUnread, todaysLines } from './newLine';
 
 // Positions: White to move in "w…" FENs, Black in "b…" ones (the side is the second field).
 const W = (x: string) => `${x} w`;
@@ -75,7 +75,7 @@ describe('the new line to study today', () => {
     expect(todaysLines([white], { day: 10, lines: first.chosen }, 10, []).lines.map((l) => l.move.id)).toEqual([1]);
     expect(todaysLines([white], { day: 10, lines: first.chosen }, 11, []).lines).toEqual([]);
   });
-  it('chapters sharing their start (1.e4 c5 in each): offered from their own moves, a move read in one counts in all', () => {
+  it('chapters sharing their start (1.e4 c5 in each): the common moves offered once, a move read in one counts in all', () => {
     // Black: chapters "Fc4" and "fermée", both 1.e4 c5, then 2.Bc4 (20%) / 2.Nc3 (15%).
     const shared = (id: number, chapterId: string, from: string, to: string, uci: string) =>
       ({ id, chapterId, fromFen: from, toFen: to, uci, san: uci, paused: false }) as unknown as RepertoireDetail['moves'][number];
@@ -88,9 +88,48 @@ describe('the new line to study today', () => {
       shared(6, 'closed', W('c5'), B('nc3'), 'b1c3'),
     ]);
     const probs = { white: {}, black: { [B('e4')]: 0.6, [W('c5')]: 0.6, [B('bc4')]: 0.2, [B('nc3')]: 0.15 } };
-    const lines = linesToStudy([sicilian], (c) => probs[c], () => [], Infinity);
-    expect(lines.map((l) => [l.move.id, l.p])).toEqual([[3, 0.2], [6, 0.15]]); // not 60% each (1.e4)
+    // The common start not read: offered once, in the first chapter; the other one from its own moves.
+    expect(linesToStudy([sicilian], (c) => probs[c], () => [], Infinity).map((l) => [l.move.id, l.p])).toEqual([[1, 0.6], [6, 0.15]]);
+    // Read (in the first chapter): each chapter from its own moves, not 60% each.
+    expect(linesToStudy([sicilian], (c) => probs[c], () => [1, 2], Infinity).map((l) => [l.move.id, l.p])).toEqual([[3, 0.2], [6, 0.15]]);
     // The Fc4 chapter read (1.e4 c5 2.Bc4 there): its 1.e4 and 1…c5 count as read in "fermée" too.
     expect(lineProgress(sicilian, sicilian.moves[3]!, [1, 2, 3])).toBeCloseTo(2 / 3);
+  });
+  it('the line to study goes through the frequent reply, not the PGN’s main move there', () => {
+    // 4.d4 (mine), then 4…Nf6 (main in the PGN) or 4…c6 (the most played), 5.Bd2 after 4…c6.
+    const sc = rep('sc', 'white', [{ id: 'c', active: true }], [
+      { ...move(1, 'c', W('p'), B('d4')), isMain: true },
+      { ...move(2, 'c', B('d4'), W('nf6')), isMain: true },
+      move(3, 'c', B('d4'), W('c6')),
+      { ...move(4, 'c', W('c6'), B('bd2')), isMain: true },
+    ] as RepertoireDetail['moves']);
+    const probs = { white: { [W('nf6')]: 0.2, [W('c6')]: 0.3 }, black: {} };
+    const best = linesToStudy([sc], (c) => probs[c], () => [], Infinity)[0]!;
+    expect(best.reply?.id).toBe(3);
+    expect(lineMoves(sc, best.move, best.reply).map((m) => m.id)).toEqual([1, 3, 4]);
+  });
+  it('a move in several chapters (2.Nf3 in "Najdorf" and "Alapine"): offered in the first one, at its frequency', () => {
+    const m = (id: number, chapterId: string, from: string, to: string, uci: string) =>
+      ({ id, chapterId, fromFen: from, toFen: to, uci, san: uci, paused: false }) as unknown as RepertoireDetail['moves'][number];
+    const sic = rep('s2', 'black', [{ id: 'najdorf', active: true, position: 0 }, { id: 'alapine', active: true, position: 1 }] as never, [
+      m(1, 'najdorf', B('c5'), W('nf3'), 'g1f3'),
+      m(2, 'alapine', B('c5'), W('nf3'), 'g1f3'),
+      m(3, 'alapine', B('c5'), W('c3'), 'c2c3'),
+    ]);
+    const probs = { white: {}, black: { [W('nf3')]: 0.5, [W('c3')]: 0.08 } };
+    const lines = linesToStudy([sic], (c) => probs[c], () => [], Infinity);
+    expect(lines.map((l) => [l.move.chapterId, l.move.id, l.p])).toEqual([['najdorf', 1, 0.5], ['alapine', 3, 0.08]]);
+  });
+  it('most played first: the line follows the opponent’s most frequent move at each of its choices', () => {
+    // Scotch: 4.Nxd4 (mine), then 4…Nf6 (main in the PGN) or 4…Nxd4 (the most played), 5.Qxd4 after it.
+    const sc = rep('sc2', 'white', [{ id: 'c', active: true }], [
+      { ...move(1, 'c', W('p'), B('nxd4')), isMain: true },
+      { ...move(2, 'c', B('nxd4'), W('nf6')), isMain: true },
+      move(3, 'c', B('nxd4'), W('nxd4b')),
+      { ...move(4, 'c', W('nxd4b'), B('qxd4')), isMain: true },
+    ] as RepertoireDetail['moves']);
+    const probs = { [W('nf6')]: 0.1, [W('nxd4b')]: 0.2 };
+    expect(lineMoves(sc, sc.moves[0]!, undefined, probs).map((m) => m.id)).toEqual([1, 3, 4]);
+    expect(lineMoves(sc, sc.moves[0]!).map((m) => m.id)).toEqual([1, 2]); // the PGN's order: its main moves
   });
 });

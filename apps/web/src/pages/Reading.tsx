@@ -141,6 +141,7 @@ export function Reading({ me }: { me: Me }) {
   // ?line=<uci,…> (from the start, or from ?fen=): that line in the chapter following it the
   // furthest (the one given by ?chapter= else), its moves not in the repertoire a new variation.
   const [lineAsked, setLineAsked] = useState<PlayedMove[] | null>(null);
+  const viaAsked = useRef<string[] | null>(null);
   useEffect(() => {
     if (startLine === null || !data) return;
     const moves = playLine(startFen ?? START_FEN, startLine ? startLine.split(',') : []);
@@ -154,6 +155,9 @@ export function Reading({ me }: { me: Me }) {
     // the Explorer's list of the chapters with this position): the chapter's own way there.
     const end = asked.at(-1)?.toFen;
     const own = end && !asked.every((m) => rep.has(m.fromFen, m.uci)) ? pathTo(rep, end, root) : null;
+    // ?via=<uci,…> (Accueil › Lignes à étudier): the line to follow from there (its moves after the
+    // board: through the frequent reply, not the PGN's main move).
+    viaAsked.current = params.get('via')?.split(',') ?? null;
     setLineAsked(own ?? asked);
     setParams(chapter ? { chapter: chapter.id } : {}, { replace: true });
   }, [startLine, data, chapter?.id]);
@@ -611,7 +615,10 @@ export function Reading({ me }: { me: Me }) {
     const notes = Object.fromEntries(Object.entries(draft?.notes ?? {}).filter(([k]) => keep < 0 || Number(k) < keep));
     if (from >= 0) return setDraft({ line, from, ply: line.length, notes });
     setDraft(null);
-    const l = lines.find((x) => line.every((m, k) => x.path[k]?.uci === m.uci));
+    const fits = (x: ChapterLine) => line.every((m, k) => x.path[k]?.uci === m.uci);
+    const via = viaAsked.current;
+    viaAsked.current = null;
+    const l = (via && lines.find((x) => fits(x) && via.every((u, k) => x.path[k]?.uci === u))) || lines.find(fits);
     if (l) goToMove(l, line.length);
   };
   // The line asked by ?line= (above), once the chapter is open.

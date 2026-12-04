@@ -92,8 +92,10 @@ function NewLine({ reps, gaps }: { reps: RepertoireSummary[]; gaps: Awaited<Retu
     return result.lines;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [version, gaps, ignored, today, ready, learnOrder]);
+  // The lines most played first: they follow the opponent's most frequent moves (else the PGN's main ones).
+  const probsOf = (color: 'white' | 'black') => (learnOrder === 'frequency' ? gaps?.[color]?.reach : undefined);
   const putAside = (l: StudyLine) => {
-    const next = [...ignored, ...lineMoves(l.rep, l.move).map((m) => m.id)].slice(-2000);
+    const next = [...ignored, ...lineMoves(l.rep, l.move, l.reply, probsOf(l.rep.color)).map((m) => m.id)].slice(-2000);
     localStorage.setItem(STUDY_IGNORED_KEY, JSON.stringify(next));
     setIgnored(next);
   };
@@ -103,7 +105,7 @@ function NewLine({ reps, gaps }: { reps: RepertoireSummary[]; gaps: Awaited<Retu
       <h3 className="home-head-title">{t('Lignes à étudier aujourd’hui', 'Lines to study today')}</h3>
       <div className="study-lines">
         {lines.map((l) => (
-          <StudyLineRow key={l.move.id} line={l} onIgnore={() => putAside(l)} />
+          <StudyLineRow key={l.move.id} line={l} probs={probsOf(l.rep.color)} onIgnore={() => putAside(l)} />
         ))}
       </div>
     </section>
@@ -111,8 +113,8 @@ function NewLine({ reps, gaps }: { reps: RepertoireSummary[]; gaps: Awaited<Retu
 }
 
 /** localStorage: today's lines to study (kept until the next day), and the lines put aside. */
-// (v2: chosen from each chapter's own moves; the choice made before is made again.)
-const STUDY_TODAY_KEY = 'studyLinesToday2';
+// (v5: lines along the opponent's most frequent moves; the choice made before is made again.)
+const STUDY_TODAY_KEY = 'studyLinesToday5';
 const STUDY_IGNORED_KEY = 'studyLinesIgnored';
 function savedJson<T>(key: string): T | null {
   try {
@@ -123,7 +125,8 @@ function savedJson<T>(key: string): T | null {
 }
 
 /** One line to study: the position before its first move not read (arrow), its chapter and repertoire, how often it comes up (its moves on hover). */
-function StudyLineRow({ line: { rep, move, reply, p }, onIgnore }: { line: StudyLine; onIgnore: () => void }) {
+/** `probs` (the lines most played first): the line follows the opponent's most frequent moves. */
+function StudyLineRow({ line: { rep, move, reply, p }, probs, onIgnore }: { line: StudyLine; probs?: Record<string, number>; onIgnore: () => void }) {
   const chapter = rep.chapters.find((c) => c.id === move.chapterId)!;
   const root = chapterRoot(chapter);
   const graph = new Repertoire(rep.color, rep.moves.filter((m) => m.chapterId === chapter.id));
@@ -141,12 +144,18 @@ function StudyLineRow({ line: { rep, move, reply, p }, onIgnore }: { line: Study
   const pct = 100 * p >= 1 ? `${Math.round(100 * p)}` : (100 * p).toFixed(1).replace('.', lang === 'fr' ? ',' : '.');
   // How far the line is studied (its moves read, to its end); opened on its next move not read.
   const readIds = readingOf(rep.id).read;
-  const progress = lineProgress(rep, move, readIds);
-  const next = nextUnread(rep, move, readIds);
+  const progress = lineProgress(rep, move, readIds, reply, probs);
+  const next = nextUnread(rep, move, readIds, reply, probs);
   const done = progress >= 1;
+  // Opened on its next move not read, the reading following this line (through the frequent reply,
+  // not the PGN's main move there): ?line= up to it, ?via= the whole line.
+  const before = pathTo(graph, move.fromFen, root) ?? [];
+  const whole = [...before, ...lineMoves(rep, move, reply, probs)];
+  const upTo = whole.slice(0, Math.max(0, whole.indexOf(next)));
+  const ucisOf = (ms: { uci: string }[]) => ms.map((m) => m.uci).join(',');
   return (
     <Link
-      to={`/r/${rep.id}?${new URLSearchParams({ chapter: chapter.id, fen: next.fromFen })}`}
+      to={`/r/${rep.id}?${new URLSearchParams({ chapter: chapter.id, fen: root, line: ucisOf(upTo), via: ucisOf(whole) })}`}
       className={`card study-line${done ? ' done' : ''}`}
       title={done ? t('Ligne étudiée : la relire', 'Line studied: read it again') : t('Étudier cette ligne', 'Study this line')}
     >

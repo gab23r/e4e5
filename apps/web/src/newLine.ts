@@ -11,15 +11,22 @@ function readKeysOf(rep: RepertoireDetail, readIds: number[]): Set<string> {
   return new Set(rep.moves.filter((m) => read.has(m.id)).map(moveKey));
 }
 
-/** The moves in several chapters of a repertoire (their common start, e.g. 1.e4 c5 in every Sicilian chapter). */
-function sharedKeysOf(rep: RepertoireDetail): Set<string> {
-  const chaptersOf = new Map<string, Set<string>>();
+/**
+ * The chapter each move is studied in: a move in several chapters (their common start, e.g. 1.e4
+ * c5 in every Sicilian chapter, or 2.Nf3 in several of them) in the first active one having it,
+ * in the chapters' order; the others go on with their own moves.
+ */
+function ownersOf(rep: RepertoireDetail): Map<string, string> {
+  const order = [...rep.chapters].filter((c) => c.active).sort((a, b) => a.position - b.position);
+  const rank = new Map(order.map((c, i) => [c.id, i]));
+  const owner = new Map<string, string>();
   for (const m of rep.moves) {
-    if (m.paused) continue;
+    if (m.paused || !rank.has(m.chapterId)) continue;
     const k = moveKey(m);
-    chaptersOf.set(k, (chaptersOf.get(k) ?? new Set()).add(m.chapterId));
+    const cur = owner.get(k);
+    if (cur === undefined || rank.get(m.chapterId)! < rank.get(cur)!) owner.set(k, m.chapterId);
   }
-  return new Set([...chaptersOf].filter(([, c]) => c.size > 1).map(([k]) => k));
+  return owner;
 }
 
 /** The side to move in a position (FEN). */
@@ -50,7 +57,7 @@ export function linesToStudy(
   for (const rep of reps)
     for (const c of rep.chapters) {
       if (!c.active) continue;
-      const one = mostLikelyUnread([{ ...rep, chapters: [c] }], reach, readIds, ignored);
+      const one = mostLikelyUnread([rep], reach, readIds, ignored, c.id);
       if (one) best.set(c.id, { ...one, rep });
     }
   return [...best.values()].sort((a, b) => b.p - a.p).slice(0, n);
@@ -68,6 +75,8 @@ export function mostLikelyUnread(
   reach: (color: Color) => Record<string, number> | undefined,
   readIds: (repertoireId: string) => number[],
   ignored: ReadonlySet<number> = new Set(),
+  /** Only the moves of this chapter. */
+  onlyChapter?: string,
 ): StudyLine | null {
   let top: StudyLine | null = null;
   for (const rep of reps) {
@@ -78,12 +87,12 @@ export function mostLikelyUnread(
     const live = rep.moves.filter((m) => !m.paused && chapters.has(m.chapterId));
     const after = new Map<string, StoredMove[]>();
     for (const m of live) after.set(`${m.chapterId} ${m.fromFen}`, [...(after.get(`${m.chapterId} ${m.fromFen}`) ?? []), m]);
-    // A chapter is offered from its own moves (the start shared with other chapters is read on the way).
-    const shared = sharedKeysOf(rep);
-    const ownIn = new Set(live.filter((m) => !shared.has(moveKey(m))).map((m) => m.chapterId));
+    // A move in several chapters is offered in one of them (ownersOf).
+    const owner = ownersOf(rep);
     for (const m of live) {
+      if (onlyChapter !== undefined && m.chapterId !== onlyChapter) continue;
       if (read.has(moveKey(m)) || ignored.has(m.id)) continue;
-      if (shared.has(moveKey(m)) && ownIn.has(m.chapterId)) continue;
+      if (owner.get(moveKey(m)) !== m.chapterId) continue;
       let p = probs[m.toFen] ?? 0;
       let reply: StoredMove | undefined;
       if (turnOf(m.fromFen) === rep.color) {
@@ -100,15 +109,20 @@ export function mostLikelyUnread(
 }
 
 /**
- * The moves of a line to study: from its first move not read to the end of the line, along the
- * main moves of its chapter (paused ones left out; a move back to a position on the way ends it).
+ * The moves of a line to study: from its first move not read to the end of the line, through the
+ * opponent's reply giving its frequency when given (e.g. 4…c6, the most played, not the PGN's main
+ * 4…Nf6), then along the main moves of its chapter (paused ones left out; a move back to a
+ * position on the way ends it).
  */
-export function lineMoves(rep: RepertoireDetail, move: StoredMove): StoredMove[] {
-  const out = [move];
-  const seen = new Set([move.fromFen, move.toFen]);
-  for (let fen = move.toFen; ; ) {
+export function lineMoves(rep: RepertoireDetail, move: StoredMove, reply?: StoredMove, probs?: Record<string, number>): StoredMove[] {
+  const out = reply ? [move, reply] : [move];
+  const seen = new Set([move.fromFen, ...out.map((m) => m.toFen)]);
+  for (let fen = out.at(-1)!.toFen; ; ) {
     const here = rep.moves.filter((m) => m.chapterId === move.chapterId && m.fromFen === fen && !m.paused);
-    const next = here.find((m) => m.isMain) ?? here[0];
+    // `probs` (the lines most played first): the opponent's most frequent move at each of its
+    // choices (e.g. 4…Nxd4, not the PGN's main 4…Nf6); my main move, as in the PGN.
+    const frequent = probs && here.length > 1 && turnOf(fen) !== rep.color ? [...here].sort((a, b) => (probs[b.toFen] ?? 0) - (probs[a.toFen] ?? 0))[0] : undefined;
+    const next = frequent ?? here.find((m) => m.isMain) ?? here[0];
     if (!next || seen.has(next.toFen)) return out;
     out.push(next);
     seen.add(next.toFen);
@@ -117,16 +131,16 @@ export function lineMoves(rep: RepertoireDetail, move: StoredMove): StoredMove[]
 }
 
 /** Share of a line to study read (0-1; a move read in another chapter counts). */
-export function lineProgress(rep: RepertoireDetail, move: StoredMove, readIds: number[]): number {
-  const moves = lineMoves(rep, move);
+export function lineProgress(rep: RepertoireDetail, move: StoredMove, readIds: number[], reply?: StoredMove, probs?: Record<string, number>): number {
+  const moves = lineMoves(rep, move, reply, probs);
   const read = readKeysOf(rep, readIds);
   return moves.filter((m) => read.has(moveKey(m))).length / moves.length;
 }
 
 /** The next move not read of a line to study (all read: its first move). */
-export function nextUnread(rep: RepertoireDetail, move: StoredMove, readIds: number[]): StoredMove {
+export function nextUnread(rep: RepertoireDetail, move: StoredMove, readIds: number[], reply?: StoredMove, probs?: Record<string, number>): StoredMove {
   const read = readKeysOf(rep, readIds);
-  return lineMoves(rep, move).find((m) => !read.has(moveKey(m))) ?? move;
+  return lineMoves(rep, move, reply, probs).find((m) => !read.has(moveKey(m))) ?? move;
 }
 
 /** A line of the day, kept on the device: by its moves' ids (its frequency kept as it was chosen). */
@@ -185,19 +199,18 @@ export function linesInOrder(
   for (const rep of reps) {
     const read = readKeysOf(rep, readIds(rep.id));
     const probs = reach(rep.color);
-    const shared = sharedKeysOf(rep);
+    const owner = ownersOf(rep);
     for (const c of [...rep.chapters].sort((a, b) => a.position - b.position)) {
       if (!c.active) continue;
       const live = rep.moves.filter((m) => m.chapterId === c.id && !m.paused);
       const after = new Map<string, StoredMove[]>();
       for (const m of live) after.set(`${m.chapterId} ${m.fromFen}`, [...(after.get(`${m.chapterId} ${m.fromFen}`) ?? []), m]);
       const byKey = new Map(live.map((m) => [moveKey(m), m]));
-      // From the chapter's own moves (the start shared with other chapters is read on the way).
-      const own = live.some((m) => !shared.has(moveKey(m)));
       for (const step of readingScript(new Repertoire(rep.color, live), chapterRoot(c))) {
         const last = step.line.at(-1);
         const m = last && byKey.get(`${last.fromFen} ${last.uci}`);
-        if (!m || read.has(moveKey(m)) || ignored.has(m.id) || (own && shared.has(moveKey(m)))) continue;
+        // A move in several chapters: offered in one of them (ownersOf).
+        if (!m || read.has(moveKey(m)) || ignored.has(m.id) || owner.get(moveKey(m)) !== c.id) continue;
         const replies = turnOf(m.fromFen) === rep.color ? (after.get(`${c.id} ${m.toFen}`) ?? []) : [];
         const reply = replies.find((r) => r.isMain) ?? replies[0];
         out.push({ rep, move: m, reply, p: probs?.[(reply ?? m).toFen] ?? 0 });
