@@ -153,7 +153,6 @@ export function MoveChips<M extends ChipMove>({
       {...dragProps(m)}
     >
       <San san={m.san} nags={m.nags} />
-      {m.comment && <span className="chip-note" aria-hidden="true" />}
     </button>
   );
 

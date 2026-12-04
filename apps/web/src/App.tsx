@@ -101,8 +101,8 @@ export function App() {
   const userId = me.data?.id;
   // Training answers waiting in the queue are recorded from here.
   useEffect(() => (userId ? startReviewSync(qc, userId) : undefined), [qc, userId]);
-  // Badge of the Entraîner tab: lines to review today, plus the new lines still allowed today
-  // (one daily limit for all repertoires).
+  // Badge of the Entraîner tab: lines to review today, plus the lines studied in Apprendre not
+  // reviewed yet (no daily quota).
   const summary = useTrainingSummary(me.data);
   // Home page: my series of days in a row, in the app bar.
   const onHome = pathname === '/';
@@ -116,7 +116,7 @@ export function App() {
   const active = (summary.data ?? []).filter((s) => s.active);
   const toTrain =
     active.reduce((n, s) => n + s.dueLines, 0) +
-    Math.min(summary.data?.[0]?.remainingNewLines ?? 0, active.reduce((n, s) => n + s.availableLines, 0));
+    active.reduce((n, s) => n + s.availableLines, 0);
   const badge = (to: string) =>
     to === '/train' ? (
       <Badge n={toTrain} label={t(`${toTrain} lignes à revoir aujourd’hui`, `${toTrain} lines to review today`)} />

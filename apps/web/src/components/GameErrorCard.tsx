@@ -67,8 +67,8 @@ export function GameErrorCard({ item, rep, onDone }: { item: InboxItem; rep: Rep
         learnt
           ? t(`Ajoutée à vos révisions du jour : après ${position}.`, `Added to today's reviews: after ${position}.`)
           : t(
-              `Après ${position} : position pas encore apprise, elle viendra avec vos nouvelles lignes.`,
-              `After ${position}: position not learnt yet, it will come with your new lines.`,
+              `Après ${position} : position pas encore apprise, à étudier d’abord dans Apprendre (Lignes à étudier).`,
+              `After ${position}: position not learnt yet, to study first in Apprendre (Lines to study).`,
             ),
       );
     },

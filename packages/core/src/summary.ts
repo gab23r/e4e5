@@ -94,14 +94,22 @@ export function prepareSummary(
 export function countSummary(
   prepared: PreparedSummary[],
   cardOf: (fen: string, uci: string) => MoveCardTimes | undefined,
-  { dayStart, newPerDay, now }: Omit<SummaryOptions, 'depth'>,
+  {
+    dayStart,
+    newPerDay,
+    now,
+    eligible,
+  }: Omit<SummaryOptions, 'depth'> & {
+    /** A new position (no move learnt) can be learnt now (e.g. its moves read first); default: all. */
+    eligible?: (repertoireId: string, fen: string, moves: RepMove[]) => boolean;
+  },
 ): RepertoireSummaryCounts[] {
   // A line learnt today that is in several repertoires (shared moves) counts once, in the first one.
   const countedToday = new Set<string>();
   const rows = prepared.map((r) => {
     const { graph, list } = r;
     const state = new Map(list.map((p) => [p.fen, positionReview(graph.movesAt(p.fen), (uci) => cardOf(p.fen, uci), now)]));
-    const fresh = list.filter((p) => state.get(p.fen)!.status === 'new');
+    const fresh = list.filter((p) => state.get(p.fen)!.status === 'new' && (!eligible || eligible(r.id, p.fen, graph.movesAt(p.fen))));
     const today = new Set(list.filter((p) => (state.get(p.fen)!.learntAt ?? 0) >= dayStart).map((p) => p.fen));
     const dueSet = new Set(list.filter((p) => state.get(p.fen)!.status === 'due').map((p) => p.fen));
     return {

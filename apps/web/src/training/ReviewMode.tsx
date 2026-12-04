@@ -7,7 +7,6 @@ import type { Grade } from '../api';
 import { Board } from '../components/Board';
 import { San } from '../components/Nag';
 import { OpeningName } from '../components/OpeningName';
-import { dayStart } from '../settings';
 import { answerArrows, inTime, JUMP_MS, REPLAY_MS, REPLAYED_PLIES, REPLY_MS, savedSession, saveSession } from './common';
 import { DrillActions, LineDone, QuizLine, SwipeBar, useMyMovesHere, type TrailDot, type TrailResult } from './DrillParts';
 import { outcomeOf, type Outcome } from './Feedback';
@@ -73,7 +72,6 @@ interface SavedReview {
   answered: Map<string, number>;
   skipped: Set<string>;
   stats: Stats;
-  extraNew: number;
   ahead: boolean;
 }
 /** Lines of the trail kept when the page is left (the one being replayed is always kept). */
@@ -170,26 +168,15 @@ function weightedPick<T>(items: T[], chance: (t: T) => number | undefined, isMai
  */
 export function ReviewMode({
   sources,
-  newPerDay,
   onReview,
   onCounts,
   idle,
   onTest,
   reachOf,
   chanceOf,
-  learntElsewhere = 0,
-  noNewLimit = false,
-  addNew = 0,
-  onAddedNew,
   sessionKey,
 }: {
   sources: Source[];
-  newPerDay: number;
-  /** All unseen positions are available (e.g. training a chosen subtree). */
-  noNewLimit?: boolean;
-  /** New lines to add to today's (Accueil › Apprendre plus), once; then `onAddedNew`. */
-  addNew?: number;
-  onAddedNew?: () => void;
   /** `played`: the wrong moves played before (UCI, in order). */
   onReview: (source: Source, fen: string, uci: string, grade: Grade, played?: string[]) => void;
   onCounts: (c: { dueLines: number; freshLines: number; reviewed: number; asked: number; firstTry: number }) => void;
@@ -208,21 +195,11 @@ export function ReviewMode({
    * the branch followed when several continue a line equally well.
    */
   chanceOf?: (source: Source, fen: string) => number | undefined;
-  /** Lines learnt today in the repertoires not in this session (the daily limit is shared). */
-  learntElsewhere?: number;
   /** The scope of the session: put aside under this key when the page is left, taken up on return. */
   sessionKey?: string;
 }) {
   /** The session put aside when the page was left (e.g. for the explorer): back where it was. */
   const [saved] = useState(() => (sessionKey ? restore(savedSession<SavedReview>(sessionKey), sources) : undefined));
-  const [extraNew, setExtraNew] = useState(saved?.extraNew ?? 0);
-  const added = useRef(false);
-  useEffect(() => {
-    if (addNew <= 0 || added.current) return;
-    added.current = true;
-    setExtraNew((n) => n + addNew);
-    onAddedNew?.();
-  }, [addNew]);
   const [ahead, setAhead] = useState(saved?.ahead ?? false);
   /** Positions (fen) answered in this session, and when last (not asked again when reviewing ahead). */
   const answered = useRef(saved?.answered ?? new Map<string, number>());
@@ -272,23 +249,23 @@ export function ReviewMode({
   }, []);
 
   const queue = useMemo(() => {
-    const today0 = dayStart();
     const due: (Item & { at: number })[] = [];
     const upcoming: (Item & { at: number })[] = [];
     const reach = (item: Item) => reachOf?.(item.source, item.target.fen) ?? -1;
-    // Everything in lines (a review always goes through a whole line). New lines: one daily
-    // limit for all repertoires, minus the lines learnt today here and elsewhere.
-    // A line learnt today in several repertoires (shared moves) counts once.
-    const learntStarts = new Set<string>();
+    // Everything in lines (a review always goes through a whole line). New lines: the ones read
+    // in Apprendre (a position with a move of mine read), without a daily quota; the others are
+    // studied there first (Accueil › Lignes à étudier).
     const linesBySource: Item[][][] = [];
+    let unread = 0;
     for (const source of sources) {
       const state = new Map(source.positions.map((p) => [p.fen, source.stateOf(p.fen, now)]));
-      const today = new Set(source.positions.filter((p) => (state.get(p.fen)!.learntAt ?? 0) >= today0).map((p) => p.fen));
-      for (const p of lineStarts(source.positions.filter((p) => today.has(p.fen)), (f) => today.has(f))) learntStarts.add(p.fen);
       const unseenHere: Item[] = [];
       for (const target of source.positions) {
         const { status, at } = state.get(target.fen)!;
-        if (status === 'new') unseenHere.push({ source, target });
+        if (status === 'new') {
+          if (source.rep.movesAt(target.fen).some((m) => source.isRead(target.fen, m.uci))) unseenHere.push({ source, target });
+          else unread++;
+        }
         else if (status === 'due') due.push({ source, target, at });
         else upcoming.push({ source, target, at });
       }
@@ -297,8 +274,7 @@ export function ReviewMode({
       const lines = groupLines(unseenHere.map((i) => ({ ...i, fen: i.target.fen, path: i.target.path })));
       linesBySource.push(lines.map((line) => line.map(({ source, target }) => ({ source, target }))));
     }
-    const learntToday = learntElsewhere + learntStarts.size;
-    const remaining = noNewLimit ? Infinity : Math.max(0, newPerDay + extraNew - learntToday);
+    const remaining = Infinity;
     let chosen: Item[][];
     if (reachOf) {
       // By frequency: the most likely lines first, all repertoires together.
@@ -312,7 +288,6 @@ export function ReviewMode({
     }
     const fresh: Item[] = chosen.flat();
     const freshLines = chosen.length;
-    const unseenLines = linesBySource.reduce((n, l) => n + l.length, 0) - freshLines;
     if (reachOf) fresh.sort((a, b) => reach(b) - reach(a));
     due.sort((a, b) => a.at - b.at);
     upcoming.sort((a, b) => a.at - b.at);
@@ -328,8 +303,8 @@ export function ReviewMode({
       const set = new Set(due.filter((i) => i.source === source).map((i) => i.target.fen));
       return n + lineStarts(source.positions.filter((p) => set.has(p.fen)), (f) => set.has(f)).length;
     }, 0);
-    return { due, fresh, items, unseenLines, nextDue, early: early.length, dueLines, freshLines };
-  }, [sources, now, newPerDay, extraNew, noNewLimit, ahead, reachOf, learntElsewhere]);
+    return { due, fresh, items, unread, nextDue, early: early.length, dueLines, freshLines };
+  }, [sources, now, ahead, reachOf]);
 
   useEffect(() => {
     onCounts({ dueLines: queue.dueLines, freshLines: queue.freshLines, ...stats });
@@ -368,7 +343,10 @@ export function ReviewMode({
     const now = Date.now();
     const pending = source.stateOf(fen, now).pending;
     const soon = pending.length ? pending : source.stateOf(fen, now + SOON_MS).pending;
-    const pool = soon.length ? soon : source.rep.movesAt(fen);
+    const all = soon.length ? soon : source.rep.movesAt(fen);
+    // A move never learnt is asked only once read in Apprendre.
+    const known = all.filter((m) => source.cardOf(fen, m.uci) || source.isRead(fen, m.uci));
+    const pool = known.length ? known : all;
     const expected = pool[Math.floor(Math.random() * pool.length)]!;
     return { source, target: item.target, expected, isNew: !source.cardOf(fen, expected.uci), lead };
   };
@@ -381,7 +359,7 @@ export function ReviewMode({
 
   /**
    * Next question after answering: a started line is always followed to its end, even when
-   * its next positions are not due (or beyond the daily limit of new ones). When the
+   * its next positions are not due (nor new ones read in Apprendre). When the
    * opponent has several replies, the branch reaching a position to review soonest.
    */
   const nextAfter = (done: Item, played: RepMove): { next: Question | null; end?: LineEnd } => {
@@ -592,7 +570,6 @@ export function ReviewMode({
       answered: answered.current,
       skipped: skipped.current,
       stats,
-      extraNew,
       ahead,
     };
   };
@@ -621,13 +598,11 @@ export function ReviewMode({
         )}
         {queue.nextDue && <p>{t(`Prochaine révision ${inTime(queue.nextDue)}.`, `Next review ${inTime(queue.nextDue)}.`)}</p>}
         <div className="row">
-          {queue.unseenLines > 0 && (
-            <button className="primary" onClick={() => setExtraNew((n) => n + 3)}>
-              {t(
-                `Apprendre ${plural(Math.min(3, queue.unseenLines), 'nouvelle ligne', 'nouvelles lignes')} (${fmt(queue.unseenLines)} pas encore ${queue.unseenLines > 1 ? 'apprises' : 'apprise'})`,
-                `Learn ${plural(Math.min(3, queue.unseenLines), 'new line', 'new lines')} (${fmt(queue.unseenLines)} not learnt yet)`,
-              )}
-            </button>
+          {/* New lines are studied in Apprendre first (Accueil › Lignes à étudier aujourd'hui). */}
+          {queue.unread > 0 && (
+            <Link className="btn btn-primary" to="/">
+              {t('Étudier de nouvelles lignes', 'Study new lines')}
+            </Link>
           )}
           {queue.early > 0 && (
             <button
@@ -640,7 +615,7 @@ export function ReviewMode({
             </button>
           )}
           {onTest && sources.some((s) => s.positions.length > 0) && (
-            <button className={queue.unseenLines > 0 ? '' : 'primary'} onClick={onTest} title={t('L’adversaire joue les coups les plus fréquents à votre niveau', 'The opponent plays the most frequent moves at your level')}>
+            <button className={queue.unread > 0 ? '' : 'primary'} onClick={onTest} title={t('L’adversaire joue les coups les plus fréquents à votre niveau', 'The opponent plays the most frequent moves at your level')}>
               {t('Jouer une partie', 'Play a game')}
             </button>
           )}

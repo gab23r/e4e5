@@ -5,6 +5,7 @@ import { api, type Me } from './api';
 import { cardsQuery } from './offline/reviews';
 import { preparedOf } from './training/graphCache';
 import { dayStart, useSettings } from './settings';
+import { readKeys } from './readingProgress';
 import { useGapReach } from './useGaps';
 
 const minute = () => Math.floor(Date.now() / 60_000) * 60_000;
@@ -26,14 +27,14 @@ function useMinute(): number {
 let last: { prepared: PreparedSummary[]; cards: unknown; key: string; value: RepertoireSummaryCounts[] } | null = null;
 
 /**
- * Training summary per repertoire (lines to review, new lines today), with the user's settings:
- * new lines per day, and the depth of the lines (the gap report gives the probabilities; also the
+ * Training summary per repertoire (lines to review, new lines: the ones read in Apprendre, not
+ * reviewed yet, without a daily quota), with the user's settings: the depth of the lines (the gap report gives the probabilities; also the
  * positions trained at each depth). Computed on the device from the repertoires, the move cards
  * and the gap report (core trainingSummary): right offline, and at once after an answer. Loading
  * it loads every repertoire, which keeps them all on the device for offline training.
  */
 export function useTrainingSummary(me: Me | undefined): { data: RepertoireSummaryCounts[] | undefined } {
-  const { newPerDay, lineDepth, mainMoveOnly } = useSettings();
+  const { lineDepth, mainMoveOnly } = useSettings();
   const list = useQuery({ queryKey: ['repertoires'], queryFn: api.repertoires, enabled: !!me });
   const reps = useQueries({
     queries: (list.data ?? []).map((r) => ({ queryKey: ['repertoire', r.id], queryFn: () => api.repertoire(r.id), enabled: !!me })),
@@ -55,7 +56,7 @@ export function useTrainingSummary(me: Me | undefined): { data: RepertoireSummar
   // The counts, after every answer: cheap, and computed once for all the hooks.
   const data = useMemo(() => {
     if (!prepared || !cards.data) return undefined;
-    const key = `${dayStart(new Date(now))}|${newPerDay}|${now}`;
+    const key = `${dayStart(new Date(now))}|${now}`;
     if (last && last.cards === cards.data && last.key === key && last.prepared.length === prepared.length && last.prepared.every((p, i) => p === prepared[i])) {
       return last.value;
     }
@@ -66,9 +67,16 @@ export function useTrainingSummary(me: Me | undefined): { data: RepertoireSummar
         { due: Date.parse(c.due), createdAt: Date.parse(c.createdAt), recall: c.fsrs ? recallOf(c.fsrs, c.reps, at) : c.recall },
       ]),
     );
-    const value = countSummary(prepared, (fen, uci) => cardMap.get(`${fen} ${uci}`), { dayStart: dayStart(new Date(now)), newPerDay, now });
+    // New lines: no daily quota, the ones read in Apprendre (a move read: it can be reviewed).
+    const read = new Map(reps.map((q) => [q.data!.id, readKeys(q.data!.id, q.data!.moves)]));
+    const value = countSummary(prepared, (fen, uci) => cardMap.get(`${fen} ${uci}`), {
+      dayStart: dayStart(new Date(now)),
+      newPerDay: Infinity,
+      now,
+      eligible: (id, fen, moves) => moves.some((m) => read.get(id)?.has(`${fen} ${m.uci}`)),
+    });
     last = { prepared, cards: cards.data, key, value };
     return value;
-  }, [prepared, cards.data, newPerDay, now]);
+  }, [prepared, cards.data, now]);
   return { data };
 }

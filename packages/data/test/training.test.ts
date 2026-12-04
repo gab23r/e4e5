@@ -47,8 +47,12 @@ describe('training', () => {
     const t0 = Date.now() - 10_000;
     await recordAnswer(db, 'u1', repId, { fen, uci: 'g1f3', grade: 'again', id: 'answer-p1', reviewedAt: t0, played: ['f1c4', 'd2d4'] });
     expect(await trainingErrors(db, 'u1', t0 - 1000)).toMatchObject([{ uci: 'g1f3', played: ['f1c4', 'd2d4'] }]);
-    // None played (helped at once, or recorded before they were): an empty list.
-    await recordAnswer(db, 'u1', repId, { fen, uci: 'g1f3', grade: 'again', id: 'answer-p2', reviewedAt: t0 + 1000 });
+    // Missed again: the wrong moves of every answer since it was last right, each once.
+    await recordAnswer(db, 'u1', repId, { fen, uci: 'g1f3', grade: 'again', id: 'answer-p2', reviewedAt: t0 + 1000, played: ['d2d4', 'b1c3'] });
+    expect(await trainingErrors(db, 'u1', t0 - 1000)).toMatchObject([{ played: ['f1c4', 'd2d4', 'b1c3'] }]);
+    // Right since, then missed without a wrong move (helped at once): none left.
+    await recordAnswer(db, 'u1', repId, { fen, uci: 'g1f3', grade: 'good', id: 'answer-p3', reviewedAt: t0 + 2000 });
+    await recordAnswer(db, 'u1', repId, { fen, uci: 'g1f3', grade: 'again', id: 'answer-p4', reviewedAt: t0 + 3000 });
     expect(await trainingErrors(db, 'u1', t0 - 1000)).toMatchObject([{ played: [] }]);
   });
 

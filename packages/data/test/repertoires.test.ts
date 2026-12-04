@@ -18,6 +18,7 @@ import {
   importPgn,
   listRepertoires,
   moveChapters,
+  moveMoveToChapter,
   positionChapters,
   chapterMovesAt,
   reorderChapters,
@@ -253,3 +254,26 @@ describe('chapters', () => {
     expect(keep.repertoireId).toBe(caro.repertoireId);
   });
 });
+
+describe('a move moved to another chapter', () => {
+  it('goes there with what follows it, the way to it added when missing, and leaves its chapter', async () => {
+    const rep = await createRepertoire(db, 'u1', { name: 'Sicilienne', color: 'black' });
+    const a = await createChapter(db, 'u1', rep.id, { name: 'Najdorf' });
+    const b = await createChapter(db, 'u1', rep.id, { name: 'Autres' });
+    // Najdorf: 1.e4 c5 2.Nf3 d6, and 2.c3 Nf6 3.e5 (to move to "Autres").
+    await saveLine(db, 'u1', a.id, ['e2e4', 'c7c5', 'g1f3', 'd7d6']);
+    await saveLine(db, 'u1', a.id, ['e2e4', 'c7c5', 'c2c3', 'g8f6', 'e4e5']);
+    const c3 = (await getChapter(db, 'u1', a.id)).moves.find((m) => m.uci === 'c2c3')!;
+    await updateMove(db, 'u1', a.id, c3.id, { comment: 'Alapin' });
+    const result = await moveMoveToChapter(db, 'u1', a.id, c3.id, b.id);
+    expect(result.moved).toBe(3);
+    const left = (await getChapter(db, 'u1', a.id)).moves.map((m) => m.uci);
+    expect(left.sort()).toEqual(['c7c5', 'd7d6', 'e2e4', 'g1f3']);
+    const there = (await getChapter(db, 'u1', b.id)).moves;
+    expect(there.map((m) => m.uci).sort()).toEqual(['c2c3', 'c7c5', 'e2e4', 'e4e5', 'g8f6']); // 1.e4 c5 added
+    expect(there.find((m) => m.uci === 'c2c3')).toMatchObject({ comment: 'Alapin', isMain: true });
+    expect(result.ids.every((x) => x.to !== null)).toBe(true);
+    await expect(moveMoveToChapter(db, 'u1', b.id, there.find((m) => m.uci === 'c2c3')!.id, b.id)).rejects.toThrow(DataError);
+  });
+});
+

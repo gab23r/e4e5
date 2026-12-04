@@ -118,3 +118,20 @@ export function lastReading(): { repertoireId: string; chapterId: string; line: 
   const line = r.lines[r.chapter!];
   return { repertoireId, chapterId: r.chapter!, line: line ? line.split(',') : [], share: r.share ?? 0 };
 }
+
+/** The moves read of a repertoire, as "fen uci" (a move in several chapters: read in any of them). */
+export function readKeys(repertoireId: string, moves: StoredMove[]): Set<string> {
+  const read = new Set(readingOf(repertoireId).read);
+  return new Set(moves.filter((m) => read.has(m.id)).map((m) => `${m.fromFen} ${m.uci}`));
+}
+
+/** Moves marked as read (a move and the ones after it, from Apprendre's menu of a move). */
+export function markReadIds(repertoireId: string, moves: StoredMove[], ids: number[]) {
+  const all = load();
+  const r = all[repertoireId] ?? { read: [], lines: {} };
+  const known = new Set(moves.map((m) => m.id));
+  const next: RepertoireReading = { ...r, read: [...new Set([...r.read, ...ids])].filter((x) => known.has(x)) };
+  next.share = shareRead(next, moves);
+  all[repertoireId] = next;
+  save(all);
+}

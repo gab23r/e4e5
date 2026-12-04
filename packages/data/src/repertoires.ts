@@ -7,6 +7,7 @@
 import {
   fenKey,
   mergeChapterMoves,
+  pathTo,
   pgnToMoves,
   playUci,
   playUciOn,
@@ -458,6 +459,82 @@ export async function deleteMove(db: Db, userId: string, chapterId: string, move
   await db.delete(repMoves).where(and(eq(repMoves.id, moveId), eq(repMoves.chapterId, chapter.id)));
   const pruned = await pruneOrphans(db, chapter);
   return { ok: true as const, pruned };
+}
+
+/**
+ * Moves a move and everything after it (in its chapter) to another chapter of the same colour:
+ * copied there with their comments, annotations, main moves and pauses (the moves leading to its
+ * position added too when the chapter lacks them: the source's way there), then deleted from the
+ * source (what stays reachable another way stays). The ids of the moves moved, before and after
+ * (the reading progress follows them).
+ */
+export async function moveMoveToChapter(db: Db, userId: string, chapterId: string, moveId: number, targetChapterId: string) {
+  const source = await ownChapter(db, userId, chapterId);
+  const target = await ownChapter(db, userId, targetChapterId);
+  if (source.id === target.id) throw new DataError(400, 'Même chapitre');
+  if (source.color !== target.color) throw new DataError(400, 'Le chapitre doit être de la même couleur');
+  const rows = await loadMoves(db, source.id);
+  const move = rows.find((m) => m.id === moveId);
+  if (!move) throw new DataError(404, 'Coup introuvable');
+  const graph = new Repertoire(source.color, rows);
+  const targetRows = await loadMoves(db, target.id);
+  const targetGraph = new Repertoire(target.color, targetRows);
+  const targetRoot = chapterRoot(target);
+  // The way to the move's position in the target: its own, else the source's (from the target's start).
+  let lead: RepMove[] | null = pathTo(targetGraph, move.fromFen, targetRoot);
+  if (!lead) {
+    const way = pathTo(graph, move.fromFen, chapterRoot(source));
+    const from = !way ? -1 : targetRoot === chapterRoot(source) ? 0 : way.findIndex((m) => m.fromFen === targetRoot);
+    if (!way || from < 0) throw new DataError(400, 'Ce chapitre ne mène pas à la position de ce coup');
+    lead = way.slice(from);
+  }
+  // The move and what follows it in the source.
+  const moved: RepMoveRow[] = [move];
+  const taken = new Set([move.id]);
+  const queue = [move.toFen];
+  const seen = new Set(queue);
+  while (queue.length)
+    for (const m of graph.movesAt(queue.shift()!) as RepMoveRow[]) {
+      if (!taken.has(m.id)) taken.add(m.id), moved.push(m);
+      if (!seen.has(m.toFen)) seen.add(m.toFen), queue.push(m.toFen);
+    }
+  const copy = (m: RepMove & Partial<RepMoveRow>, main: boolean) => ({
+    chapterId: target.id,
+    fromFen: m.fromFen,
+    toFen: m.toFen,
+    uci: m.uci,
+    san: m.san,
+    comment: m.comment ?? null,
+    nags: m.nags ?? null,
+    isMain: main,
+    paused: !!m.paused,
+    source: 'manual' as const,
+  });
+  const values = [];
+  for (const m of [...lead!, ...moved] as (RepMove & Partial<RepMoveRow>)[]) {
+    if (targetGraph.has(m.fromFen, m.uci)) continue;
+    // Main where the target has nothing yet; else as in the source (the moved move: not main there).
+    const first = targetGraph.movesAt(m.fromFen).length === 0;
+    targetGraph.add(m);
+    values.push(copy(m, first || (m !== move && !!m.isMain)));
+  }
+  for (let i = 0; i < values.length; i += BATCH) await db.insert(repMoves).values(values.slice(i, i + BATCH)).onConflictDoNothing();
+  // Out of the source: the move, then what is only reachable through it.
+  await db.delete(repMoves).where(and(eq(repMoves.id, move.id), eq(repMoves.chapterId, source.id)));
+  await pruneOrphans(db, source);
+  // Its position keeps a main move (the first other one still trained).
+  if (move.isMain) {
+    const [heir] = await db
+      .select({ id: repMoves.id })
+      .from(repMoves)
+      .where(and(eq(repMoves.chapterId, source.id), eq(repMoves.fromFen, move.fromFen), eq(repMoves.paused, false)))
+      .orderBy(asc(repMoves.id))
+      .limit(1);
+    if (heir) await db.update(repMoves).set({ isMain: true }).where(eq(repMoves.id, heir.id));
+  }
+  const after = await loadMoves(db, target.id);
+  const idOf = new Map(after.map((m) => [`${m.fromFen} ${m.uci}`, m.id]));
+  return { moved: moved.length, ids: moved.map((m) => ({ from: m.id, to: idOf.get(`${m.fromFen} ${m.uci}`) ?? null })) };
 }
 
 /**

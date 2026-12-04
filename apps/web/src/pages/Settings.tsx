@@ -4,7 +4,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { gapCutoffFor, LINE_DEPTHS } from '@e4e5/core';
 import type { Me, TrainingSummary } from '../api';
 import { RatingRange } from '../components/RatingRange';
-import { depthPct, explorerParams, NO_LIMIT, SPEED_CHOICES, SPEED_NAMES, useSettings, type LearnOrder, type SpeedChoice } from '../settings';
+import { depthPct, explorerParams, SPEED_CHOICES, SPEED_NAMES, useSettings, type LearnOrder, type SpeedChoice } from '../settings';
 import { fmt, lang, setLang, t, type Lang } from '../i18n';
 import { PageHeader, plural, Tabs } from '../ui';
 import { useTrainingSummary } from '../useTrainingSummary';
@@ -136,35 +136,22 @@ export function Settings({ me }: { me: Me }) {
         <h3>{t('Entraînement et préparation', 'Training and preparation')}</h3>
         <div className="setting">
           <div className="what">
-            <strong>{t('Nouvelles lignes par jour', 'New lines per day')}</strong>
-            <div className="hint">
-              {t(
-                'Pour tous les répertoires actifs ensemble. Chaque ligne est apprise en entier ; les lignes à revoir ne sont jamais limitées.',
-                'For all the active repertoires together. Each line is learnt in full; lines due for review are never limited.',
-              )}
-            </div>
-          </div>
-          <select value={settings.newPerDay} onChange={(e) => settings.setNewPerDay(Number(e.target.value))}>
-            {[1, 3, 5, 10, 20, NO_LIMIT].map((n) => (
-              <option key={n} value={n}>{n === NO_LIMIT ? t('Sans limite', 'No limit') : n}</option>
-            ))}
-          </select>
-        </div>
-        <div className="setting">
-          <div className="what">
-            <strong>{t('Ordre des nouvelles lignes', 'Order of new lines')}</strong>
+            <strong>{t('Ordre des lignes à étudier', 'Order of the lines to study')}</strong>
             <div className="hint">
               {settings.learnOrder === 'frequency'
-                ? t('D’abord ce que vos adversaires jouent le plus à votre niveau (statistiques Lichess).', 'First what your opponents play most at your level (Lichess statistics).')
+                ? t(
+                    'Accueil › Lignes à étudier : d’abord ce que vos adversaires jouent le plus à votre niveau (statistiques Lichess).',
+                    'Home › Lines to study: first what your opponents play most at your level (Lichess statistics).',
+                  )
                 : t(
-                    'L’ordre du répertoire : ligne principale d’abord, puis les variantes (utile pour un cours pensé dans un ordre précis).',
-                    'The repertoire’s order: main line first, then the sidelines (useful for a course designed in a specific order).',
+                    'Accueil › Lignes à étudier : dans l’ordre du répertoire (du PGN), ligne principale d’abord puis les variantes, chapitre après chapitre.',
+                    'Home › Lines to study: in the repertoire’s order (the PGN’s), main line first then the variations, chapter after chapter.',
                   )}
             </div>
           </div>
           <select value={settings.learnOrder} onChange={(e) => settings.setLearnOrder(e.target.value as LearnOrder)}>
             <option value="frequency">{t('Les plus jouées à mon niveau', 'Most played at my level')}</option>
-            <option value="repertoire">{t('Ordre du répertoire', 'Repertoire order')}</option>
+            <option value="repertoire">{t('Ordre du répertoire (PGN)', 'Repertoire order (PGN)')}</option>
           </select>
         </div>
         <div className="setting">

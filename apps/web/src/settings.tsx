@@ -33,9 +33,6 @@ interface Settings {
   /** null: automatic, from the user's own rating. */
   range: RatingRange | null;
   setRange: (r: RatingRange | null) => void;
-  /** New lines to learn per day, all repertoires together (NO_LIMIT: no limit). */
-  newPerDay: number;
-  setNewPerDay: (n: number) => void;
   /**
    * Depth of the lines: positions trained, and holes listed, from this share of the games at my
    * level (core LINE_DEPTHS; 0: whole lines).
@@ -52,7 +49,7 @@ interface Settings {
   /** Where I have several moves in a position: only the main one (the first) is trained. */
   mainMoveOnly: boolean;
   setMainMoveOnly: (on: boolean) => void;
-  /** Order of the new positions to learn: most played at my level first, or the repertoire's order. */
+  /** Order of the lines to study (Accueil): most played at my level first, or the repertoire's (PGN) order. */
   learnOrder: LearnOrder;
   setLearnOrder: (o: LearnOrder) => void;
   /** Move sounds on the boards (read by components/sound.ts from the same localStorage key). */
@@ -72,9 +69,8 @@ interface Settings {
 /** A depth of the lines (share of the games) as a percentage: "0,5 %" / "0.5%". */
 export const depthPct = (x: number) => t(`${fmt(100 * x)} %`, `${fmt(100 * x)}%`);
 
+
 export type LearnOrder = 'frequency' | 'repertoire';
-/** "Sans limite" for the new lines per day. */
-export const NO_LIMIT = 1000;
 
 /** localStorage key of the move sounds setting (JSON boolean). */
 export const SOUND_KEY = 'sound';
@@ -112,7 +108,6 @@ function usePersisted<T>(key: string, fallback: T): [T, (v: T) => void] {
 export function SettingsProvider({ children }: { children: ReactNode }) {
   const [speed, setSpeed] = usePersisted<SpeedChoice>('speed', 'both');
   const [range, setRange] = usePersisted<RatingRange | null>('ratingRange', null);
-  const [newPerDay, setNewPerDay] = usePersisted('newLinesPerDayAll', 5);
   const [lineDepth, setLineDepth] = usePersisted('lineDepth', 0.01);
   const [gamesDays, setGamesDays] = usePersisted('gamesDays', 90);
   const [gamesSpeeds, setGamesSpeeds] = usePersisted<string[]>('gamesSpeeds', ['blitz', 'rapid', 'classical']);
@@ -124,7 +119,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   const [bot, setBot] = usePersisted<string | null>('bot', null);
   return (
     <Ctx.Provider
-      value={{ speed, setSpeed, range, setRange, newPerDay, setNewPerDay, lineDepth, setLineDepth, gapCutoff: gapCutoffFor(lineDepth), gamesDays, setGamesDays, gamesSpeeds, setGamesSpeeds, learnOrder, setLearnOrder, mainMoveOnly, setMainMoveOnly, sound, setSound, haptics, setHaptics, answerSeconds, setAnswerSeconds, bot, setBot }}
+      value={{ speed, setSpeed, range, setRange, lineDepth, setLineDepth, gapCutoff: gapCutoffFor(lineDepth), gamesDays, setGamesDays, gamesSpeeds, setGamesSpeeds, learnOrder, setLearnOrder, mainMoveOnly, setMainMoveOnly, sound, setSound, haptics, setHaptics, answerSeconds, setAnswerSeconds, bot, setBot }}
     >
       {children}
     </Ctx.Provider>

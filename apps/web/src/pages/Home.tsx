@@ -18,7 +18,7 @@ import { ProgressChart } from '../components/ProgressChart';
 import { cardsQuery } from '../offline/reviews';
 import { chapterForPosition, chapterRoot, playLine } from '../chapters';
 import { lastReading, readingOf } from '../readingProgress';
-import { linesToStudy, type StudyLine } from '../newLine';
+import { lineMoves, lineProgress, linesInOrder, linesToStudy, nextUnread, todaysLines, type ChosenLine, type StudyLine } from '../newLine';
 import { pathTo, playUci, Repertoire, START_FEN } from '@e4e5/core';
 import { moveText } from '../chessText';
 import { fmt, lang, t } from '../i18n';
@@ -41,14 +41,14 @@ export function Home({ me }: { me: Me }) {
 
   const active = (summary.data ?? []).filter((s) => s.active);
   const due = active.reduce((n, s) => n + s.dueLines, 0);
-  const available = active.reduce((n, s) => n + s.availableLines, 0);
-  const fresh = Math.min(summary.data?.[0]?.remainingNewLines ?? 0, available);
+  // Lines read in Apprendre, not reviewed yet (no daily quota: they all come in the review).
+  const fresh = active.reduce((n, s) => n + s.availableLines, 0);
   const byId = new Map(reps.data.map((r) => [r.id, r]));
   const missing = [...(gaps.data?.white?.gaps ?? []), ...(gaps.data?.black?.gaps ?? [])].filter((g) => g.repertoireId && g.move).sort((a, b) => b.prob - a.prob);
 
   return (
     <div className="home stack">
-      <Progress due={due} fresh={fresh} more={available - fresh} answers={answers.data} loading={!summary.data} />
+      <Progress due={due} fresh={fresh} answers={answers.data} loading={!summary.data} />
       <NewLine reps={reps.data} gaps={gaps.data} />
       <PlayCard me={me} />
       <ToReview reps={reps.data} summary={summary.data} />
@@ -62,10 +62,6 @@ export function Home({ me }: { me: Me }) {
 }
 
 /**
- * What is left to do, the zero counts left out: "3 lignes à revoir et 2 nouvelles aujourd'hui."
- * (long) or "3 à revoir · 2 nouvelles" (short).
- */
-/**
  * "Lignes à étudier aujourd'hui": the three lines not read yet (Apprendre) met most often in
  * practice at my level, in different chapters (newLine.ts: the opponent's move's frequency, from
  * the gap report: my Elo, my speeds); one tapped opens the reading just before its first move not
@@ -75,26 +71,59 @@ function NewLine({ reps, gaps }: { reps: RepertoireSummary[]; gaps: Awaited<Retu
   const active = reps.filter((r) => r.active);
   const details = useQueries({ queries: active.map((r) => ({ queryKey: ['repertoire', r.id], queryFn: () => api.repertoire(r.id) })) });
   const version = details.map((q) => q.dataUpdatedAt).join();
-  const lines = useMemo(
-    () => linesToStudy(details.flatMap((q) => (q.data ? [q.data] : [])), (color) => gaps?.[color]?.reach, (id) => readingOf(id).read),
+  /** Lines put aside (×): their moves (to the end of the line), never offered again; the variations from them still are. */
+  const [ignored, setIgnored] = useState<number[]>(() => savedJson<number[]>(STUDY_IGNORED_KEY) ?? []);
+  const today = dayOf(Date.now());
+  // The order of the lines (Paramètres): most played at my level (needs the statistics), or the PGN's.
+  const { learnOrder } = useSettings();
+  const ready = (learnOrder === 'repertoire' || !!gaps) && details.every((q) => q.data);
+  const lines = useMemo(() => {
+    const ds = details.flatMap((q) => (q.data ? [q.data] : []));
+    const skip = new Set(ignored);
+    const reach = (color: 'white' | 'black') => gaps?.[color]?.reach;
+    const read = (id: string) => readingOf(id).read;
+    const candidates = learnOrder === 'repertoire' ? linesInOrder(ds, reach, read, skip) : linesToStudy(ds, reach, read, Infinity, skip);
+    // Today's choice, kept for the day (made again when the order changes).
+    const kept = savedJson<{ day: number; order?: string; lines: ChosenLine[] }>(STUDY_TODAY_KEY);
+    const keptLines = kept && kept.order === learnOrder ? { ...kept, lines: kept.lines.filter((l) => !skip.has(l.moveId)) } : null;
+    const result = todaysLines(ds, keptLines, today, candidates);
+    // Kept once everything is known (not an empty choice while the statistics load).
+    if (ready) localStorage.setItem(STUDY_TODAY_KEY, JSON.stringify({ day: today, order: learnOrder, lines: result.chosen }));
+    return result.lines;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [version, gaps],
-  );
+  }, [version, gaps, ignored, today, ready, learnOrder]);
+  const putAside = (l: StudyLine) => {
+    const next = [...ignored, ...lineMoves(l.rep, l.move).map((m) => m.id)].slice(-2000);
+    localStorage.setItem(STUDY_IGNORED_KEY, JSON.stringify(next));
+    setIgnored(next);
+  };
   if (!lines.length) return <ContinueReading reps={reps} />;
   return (
     <section className="stack">
       <h3 className="home-head-title">{t('Lignes à étudier aujourd’hui', 'Lines to study today')}</h3>
       <div className="study-lines">
         {lines.map((l) => (
-          <StudyLineRow key={l.move.chapterId} line={l} />
+          <StudyLineRow key={l.move.id} line={l} onIgnore={() => putAside(l)} />
         ))}
       </div>
     </section>
   );
 }
 
+/** localStorage: today's lines to study (kept until the next day), and the lines put aside. */
+// (v2: chosen from each chapter's own moves; the choice made before is made again.)
+const STUDY_TODAY_KEY = 'studyLinesToday2';
+const STUDY_IGNORED_KEY = 'studyLinesIgnored';
+function savedJson<T>(key: string): T | null {
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? 'null') as T | null;
+  } catch {
+    return null;
+  }
+}
+
 /** One line to study: the position before its first move not read (arrow), its chapter and repertoire, how often it comes up (its moves on hover). */
-function StudyLineRow({ line: { rep, move, reply, p } }: { line: StudyLine }) {
+function StudyLineRow({ line: { rep, move, reply, p }, onIgnore }: { line: StudyLine; onIgnore: () => void }) {
   const chapter = rep.chapters.find((c) => c.id === move.chapterId)!;
   const root = chapterRoot(chapter);
   const graph = new Repertoire(rep.color, rep.moves.filter((m) => m.chapterId === chapter.id));
@@ -110,24 +139,50 @@ function StudyLineRow({ line: { rep, move, reply, p } }: { line: StudyLine }) {
     })
     .join(' ');
   const pct = 100 * p >= 1 ? `${Math.round(100 * p)}` : (100 * p).toFixed(1).replace('.', lang === 'fr' ? ',' : '.');
+  // How far the line is studied (its moves read, to its end); opened on its next move not read.
+  const readIds = readingOf(rep.id).read;
+  const progress = lineProgress(rep, move, readIds);
+  const next = nextUnread(rep, move, readIds);
+  const done = progress >= 1;
   return (
     <Link
-      to={`/r/${rep.id}?${new URLSearchParams({ chapter: chapter.id, fen: move.fromFen })}`}
-      className="card study-line"
-      title={t('Étudier cette ligne (pas encore lue)', 'Study this line (not read yet)')}
+      to={`/r/${rep.id}?${new URLSearchParams({ chapter: chapter.id, fen: next.fromFen })}`}
+      className={`card study-line${done ? ' done' : ''}`}
+      title={done ? t('Ligne étudiée : la relire', 'Line studied: read it again') : t('Étudier cette ligne', 'Study this line')}
     >
       <MiniBoard fen={move.fromFen} orientation={rep.color} arrows={[{ uci: move.uci, kind: 'repertoire' }]} />
       <span className="study-line-text">
         {/* The chapter, the repertoire below it (smaller, greyed; once when they have the same name). */}
         <strong title={text}>{chapter.name}</strong>
         {chapter.name !== rep.name && <span className="study-line-rep">{rep.name}</span>}
-        <span className="muted small-text">
-          {rep.color === 'white'
-            ? t(`Dans ${pct} % de vos parties avec les Blancs`, `In ${pct}% of your games with White`)
-            : t(`Dans ${pct} % de vos parties avec les Noirs`, `In ${pct}% of your games with Black`)}
+        {/* How often it comes up (unknown without statistics: not said). */}
+        {p > 0 && (
+          <span className="muted small-text">
+            {rep.color === 'white'
+              ? t(`Dans ${pct} % de vos parties avec les Blancs`, `In ${pct}% of your games with White`)
+              : t(`Dans ${pct} % de vos parties avec les Noirs`, `In ${pct}% of your games with Black`)}
+          </span>
+        )}
+        {/* Its progress: the button filled in green as far as it is read (as in Répertoires). */}
+        <span className="btn btn-sm rep-read study-line-go" style={{ '--read': `${100 * progress}%` } as CSSProperties}>
+          {done ? <Icon name="check" size={16} /> : <Icon name="nextUnread" size={18} />}
+          {done ? t('Étudiée', 'Studied') : progress > 0 ? t(`Étudier · ${Math.floor(100 * progress)} %`, `Study · ${Math.floor(100 * progress)}%`) : t('Étudier', 'Study')}
         </span>
       </span>
-      <Icon name="chevron" size={20} />
+      {/* Put aside: another line comes instead. */}
+      <button
+        type="button"
+        className="study-line-ignore"
+        title={t('Ignorer cette ligne', 'Ignore this line')}
+        aria-label={t('Ignorer cette ligne', 'Ignore this line')}
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          onIgnore();
+        }}
+      >
+        <Icon name="close" size={16} />
+      </button>
     </Link>
   );
 }
@@ -169,14 +224,19 @@ function ContinueReading({ reps }: { reps: RepertoireSummary[] }) {
   );
 }
 
+/**
+ * What is left to review, the zero counts left out: "3 lignes à revoir et 2 lignes étudiées
+ * aujourd'hui." (long) or "3 à revoir · 2 étudiées" (short). `fresh`: lines read in Apprendre,
+ * never reviewed yet.
+ */
 export function todo(due: number, fresh: number, form: 'long' | 'short'): string {
   const long = form === 'long';
   const parts = [
     due > 0 && (long ? t(`${plural(due, 'ligne', 'lignes')} à revoir`, `${plural(due, 'line', 'lines')} to review`) : t(`${fmt(due)} à revoir`, `${fmt(due)} due`)),
     fresh > 0 &&
       (long && !due
-        ? t(plural(fresh, 'nouvelle ligne', 'nouvelles lignes'), plural(fresh, 'new line', 'new lines'))
-        : t(plural(fresh, 'nouvelle', 'nouvelles'), `${fmt(fresh)} new`)),
+        ? t(plural(fresh, 'ligne étudiée', 'lignes étudiées'), plural(fresh, 'line studied', 'lines studied'))
+        : t(plural(fresh, 'étudiée', 'étudiées'), `${fmt(fresh)} studied`)),
   ].filter(Boolean);
   return long ? `${parts.join(t(' et ', ' and '))}${t(' aujourd’hui.', ' today.')}` : parts.join(' · ');
 }
@@ -199,7 +259,7 @@ function streakOf(answers: { at: number }[]): number {
  * week added, their curve over the last weeks; the days in a row and today's answers; the button
  * to go on training.
  */
-function Progress({ due, fresh, more, answers, loading }: { due: number; fresh: number; more: number; answers?: { at: number; ok: boolean }[]; loading: boolean }) {
+function Progress({ due, fresh, answers, loading }: { due: number; fresh: number; answers?: { at: number; ok: boolean }[]; loading: boolean }) {
   const cards = useQuery(cardsQuery);
   const today = dayOf(Date.now());
   const learnt = (cards.data ?? []).map((c) => Date.parse(c.createdAt)).filter((x) => Number.isFinite(x)).sort((a, b) => a - b);
@@ -228,17 +288,12 @@ function Progress({ due, fresh, more, answers, loading }: { due: number; fresh: 
         {thisWeek > 0 && <span className="home-progress-delta">{t(`+${fmt(thisWeek)} cette semaine`, `+${fmt(thisWeek)} this week`)}</span>}
       </div>
       {cards.data && total > 0 && <ProgressChart points={points} label={t('Coups appris', 'Moves learnt')} />}
-      {/* Today: the new lines to learn and the lines to review, each with its count. */}
+      {/* Today: the lines studied (read in Apprendre) to review a first time, and the lines due. */}
       {!loading && (
         <div className="home-today-counts">
           <div className={`home-count${fresh > 0 ? ' on' : ''}`}>
             <strong>{fmt(fresh)}</strong>
-            <span>{t(fresh > 1 ? 'nouvelles lignes à apprendre' : 'nouvelle ligne à apprendre', fresh === 1 ? 'new line to learn' : 'new lines to learn')}</span>
-            {fresh === 0 && more > 0 && (
-              <Link className="home-count-more" to={`/train?more=${Math.min(3, more)}`}>
-                <Icon name="plus" size={14} /> {t(`En apprendre ${Math.min(3, more)} de plus`, `Learn ${Math.min(3, more)} more`)}
-              </Link>
-            )}
+            <span>{t(fresh > 1 ? 'lignes étudiées à réviser' : 'ligne étudiée à réviser', fresh === 1 ? 'line studied to review' : 'lines studied to review')}</span>
           </div>
           <div className={`home-count${due > 0 ? ' on' : ''}`}>
             <strong>{fmt(due)}</strong>

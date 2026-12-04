@@ -400,6 +400,8 @@ export interface Api {
   saveLine: (chapterId: string, ucis: string[]) => Promise<{ added: number }>;
   updateMove: (chapterId: string, moveId: number, patch: { comment?: string | null; nags?: number[] | null; isMain?: boolean; paused?: boolean }) => Promise<StoredMove>;
   deleteMove: (chapterId: string, moveId: number) => Promise<{ ok: true; pruned: number }>;
+  /** Moves a move and what follows it to another chapter of the same colour (the ids of the moves moved, before and after). */
+  moveMoveToChapter: (chapterId: string, moveId: number, targetChapterId: string) => Promise<{ moved: number; ids: { from: number; to: number | null }[] }>;
   /** The studies of a Lichess player (private ones too for my own account), most recently updated first. */
   lichessStudiesBy: (username: string) => Promise<LichessStudyListItem[]>;
   lichessStudy: (id: string) => Promise<LichessStudy>;

@@ -147,13 +147,21 @@ export async function trainingErrors(db: Db, userId: string, since: number) {
     .innerJoin(repertoires, eq(repertoires.id, chapters.repertoireId))
     .where(and(eq(repertoires.userId, userId), gte(reviewLog.reviewedAt, new Date(since))))
     .orderBy(asc(reviewLog.reviewedAt));
-  // The last answer per move asked (a position in several repertoires: once).
+  // The last answer per move asked (a position in several repertoires: once), with every wrong
+  // move played on it since it was last answered right (each once, in order).
   const last = new Map<string, (typeof rows)[number]>();
-  for (const r of rows) last.set(`${r.fen}|${r.uci}`, r);
-  return [...last.values()]
-    .filter((r) => r.grade === 'again')
+  const played = new Map<string, string[]>();
+  for (const r of rows) {
+    const key = `${r.fen}|${r.uci}`;
+    last.set(key, r);
+    const all = r.grade === 'again' ? (played.get(key) ?? []) : [];
+    for (const u of r.played ?? []) if (!all.includes(u)) all.push(u);
+    played.set(key, all);
+  }
+  return [...last.entries()]
+    .filter(([, r]) => r.grade === 'again')
     .reverse()
-    .map(({ grade: _, ...r }) => ({ ...r, mode: r.mode ?? 'review', played: r.played ?? [], reviewedAt: r.reviewedAt.getTime() }));
+    .map(([key, { grade: _, ...r }]) => ({ ...r, mode: r.mode ?? 'review', played: played.get(key) ?? [], reviewedAt: r.reviewedAt.getTime() }));
 }
 
 /** My answers since a time (ms), any mode: when, and right or not (the activity of the home page). */

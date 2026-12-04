@@ -4,7 +4,6 @@ import { useCallback, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { api, type Grade, type Me, type TrainingMode } from '../api';
 import { explorerParams, useSettings } from '../settings';
-import { useTrainingSummary } from '../useTrainingSummary';
 import { useGaps, useGapReach } from '../useGaps';
 import { Button, PageHeader, plural } from '../ui';
 import { fmt, t } from '../i18n';
@@ -41,7 +40,7 @@ export function Training({ me }: { me: Me }) {
   const all = useQuery({ queryKey: ['repertoires'], queryFn: api.repertoires });
   // All repertoires: the active ones only (paused ones are left out).
   const ids = useMemo(() => (id ? [id] : (all.data ?? []).filter((r) => r.active).map((r) => r.id)), [id, all.data]);
-  const { newPerDay, speed, range, learnOrder, lineDepth } = useSettings();
+  const { speed, range, lineDepth } = useSettings();
   // Reach probabilities at the user's level (gap finder): order of the new positions (when
   // learning by frequency), branch followed to finish a line, and shortened lines.
   const gaps = useGaps(me);
@@ -56,13 +55,11 @@ export function Training({ me }: { me: Me }) {
     [shortening, lineDepth, reach],
   );
   const { sources, loading, review } = useTrainingSources(ids, from, shorten, chapter);
-  // The daily limit of new lines is shared by all repertoires: lines learnt today elsewhere count.
-  const summary = useTrainingSummary(me);
-  const learntElsewhere = (summary.data ?? []).filter((s) => !ids.includes(s.repertoireId)).reduce((n, s) => n + s.learntTodayLines, 0);
+  // The new lines (read in Apprendre): the most likely at my level first.
   const reachOf = useMemo(() => {
-    if (learnOrder !== 'frequency' || !reach) return undefined;
+    if (!reach) return undefined;
     return (source: Source, fen: string) => reach[source.color]?.[fen];
-  }, [learnOrder, reach]);
+  }, [reach]);
   const chanceOf = useMemo(() => {
     if (!reach) return undefined;
     return (source: Source, fen: string) => reach[source.color]?.[fen];
@@ -99,7 +96,7 @@ export function Training({ me }: { me: Me }) {
         title={mode === 'review' ? t('Réviser', 'Review') : t(`Contre ${opponent.name} (${opponent.elo})`, `Against ${opponent.name} (${opponent.elo})`)}
         subtitle={
           mode === 'review'
-            ? `${title} · ${t(`${plural(counts.dueLines, 'ligne', 'lignes')} à revoir`, `${plural(counts.dueLines, 'line', 'lines')} due`)} · ${t(plural(counts.freshLines, 'nouvelle', 'nouvelles'), `${fmt(counts.freshLines)} new`)}${
+            ? `${title} · ${t(`${plural(counts.dueLines, 'ligne', 'lignes')} à revoir`, `${plural(counts.dueLines, 'line', 'lines')} due`)} · ${t(plural(counts.freshLines, 'étudiée', 'étudiées'), `${fmt(counts.freshLines)} studied`)}${
                 counts.reviewed > 0
                   ? ` · ${t(plural(counts.reviewed, 'réponse', 'réponses'), plural(counts.reviewed, 'answer', 'answers'))}${counts.asked > 0 ? firstTryText(counts.firstTry, counts.asked) : ''}`
                   : ''
@@ -131,21 +128,12 @@ export function Training({ me }: { me: Me }) {
       {mode === 'review' ? (
         <ReviewMode
           sources={sources}
-          newPerDay={newPerDay}
-          noNewLimit={!!from}
           onReview={onReview('review')}
           onCounts={onCounts}
           onTest={() => setMode('play')}
           reachOf={reachOf}
           chanceOf={chanceOf}
-          learntElsewhere={learntElsewhere}
           sessionKey={`review|${sessionKey}`}
-          addNew={Number(params.get('more')) || 0}
-          onAddedNew={() => {
-            const q = new URLSearchParams(params);
-            q.delete('more');
-            setParams(q, { replace: true });
-          }}
           idle={<Progress sources={sources} />}
         />
       ) : (

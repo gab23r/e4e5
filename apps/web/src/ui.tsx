@@ -12,6 +12,9 @@ const paths = {
   compass: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM15.5 8.5l-2 5-5 2 2-5z',
   back: 'M15 18l-6-6 6-6',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
+  /** An eye open / closed (Apprendre: my arrows shown or hidden). */
+  eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+  eyeOff: 'M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2',
   /** « : back to the last intersection (Apprendre). */
   chevronsLeft: 'M11 17l-5-5 5-5M18 17l-5-5 5-5',
   /** Three vertical dots (the actions of a move). */

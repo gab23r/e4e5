@@ -4,14 +4,14 @@
  * back to each variation (training/readingScript.ts); the line as a strip of moves, the options
  * of the next move, the repertoire's own comment of each move; a quiz; editing as in the editor.
  */
-import { playUci, Repertoire, START_FEN, type PlayedMove, type RepMove } from '@e4e5/core';
+import { pathTo, playUci, Repertoire, START_FEN, type PlayedMove, type RepMove } from '@e4e5/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { DrawShape } from 'chessground/draw';
 import type { Key } from 'chessground/types';
 import { api, type Gap, type Me, type StoredMove } from '../api';
-import { countedMoves, markRead, markUnread, readingOf, shareRead } from '../readingProgress';
+import { markRead, markReadIds, markUnread, readingOf, shareRead } from '../readingProgress';
 import { chapterForLine, chapterForPosition, chapterRoot, playLine } from '../chapters';
 import { ChapterBar } from '../components/ChapterBar';
 import { Suggestions } from '../components/Suggestions';
@@ -149,7 +149,12 @@ export function Reading({ me }: { me: Me }) {
     if (target && target.chapter.id !== chapter?.id) return setParams({ chapter: target.chapter.id, ...(startFen ? { fen: startFen } : {}), line: startLine }, { replace: true });
     // From the chapter's start (a chapter starting later: the moves after its first position).
     const at0 = root === START_FEN || startFen === root ? 0 : moves.findIndex((m) => m.toFen === root) + 1;
-    setLineAsked(moves.slice(at0));
+    const asked = moves.slice(at0);
+    // Not in the chapter, but its position is, by another move order (a transposition, e.g. from
+    // the Explorer's list of the chapters with this position): the chapter's own way there.
+    const end = asked.at(-1)?.toFen;
+    const own = end && !asked.every((m) => rep.has(m.fromFen, m.uci)) ? pathTo(rep, end, root) : null;
+    setLineAsked(own ?? asked);
     setParams(chapter ? { chapter: chapter.id } : {}, { replace: true });
   }, [startLine, data, chapter?.id]);
   const step: Step = steps[Math.min(at, steps.length - 1)]!;
@@ -318,10 +323,10 @@ export function Reading({ me }: { me: Me }) {
   /** The line going on from the strip's moves (the board's line first). */
   const playedLine = [stripLine, ...lines].find((l) => l && inside(l.path, shownPath));
   /**
-   * The moves of the strip: those played, then (not in a quiz) the rest of their line, greyed
-   * as the moves after the board.
+   * The moves of the strip: only those played (gone back over: the ones after the board, greyed);
+   * the rest of the line is not shown ahead (sliding there would read it): ▶ plays it, move after move.
    */
-  const stripPath = !quiz && playedLine ? playedLine.path : shownPath;
+  const stripPath = shownPath;
   const goToPlayed = (p: number) => {
     const line = playedLine ?? lines.find((l) => inside(l.path, shownPath.slice(0, p)));
     if (line) goToMove(line, p);
@@ -370,11 +375,27 @@ export function Reading({ me }: { me: Me }) {
   const [acting, setActing] = useState<StoredMove | null>(null);
   const deleteMove = useMutation({ mutationFn: (m: StoredMove) => api.deleteMove(m.chapterId, m.id), onSuccess: edits.refresh });
   const [editing, setEditing] = useState<number | null>(null);
+  /** ⋮ › Déplacer ce coup dans un autre chapitre: the move whose chapter is being chosen. */
+  const [moving, setMoving] = useState<StoredMove | null>(null);
+  /**
+   * The eye closed (kept): the arrows of my moves hidden, my move played on the board (or ▶); a
+   * wrong one refused, then the piece to move shown, then the arrow (`blindTries`: the mistakes
+   * at a position).
+   */
+  const [blind, setBlind] = useState(() => localStorage.getItem('readingBlind') === '1');
+  const toggleBlind = () => {
+    localStorage.setItem('readingBlind', blind ? '0' : '1');
+    setBlind(!blind);
+  };
+  const [blindTries, setBlindTries] = useState<{ fen: string; misses: number } | null>(null);
+  /** A move played on the board (not a quiz): the opponent's only reply then comes by itself. */
+  const autoReply = useRef(false);
   /** A move played on the board while the options are open: one of them, its line. */
   const playAlt = (uci: string) => {
     const m = altMoves.find((x) => x.uci === uci);
     if (!m || openAlts === null) return false;
     chain.current = true;
+    autoReply.current = true;
     pickAlternative(openAlts, m);
     return true;
   };
@@ -417,6 +438,22 @@ export function Reading({ me }: { me: Me }) {
     const timer = setTimeout(() => playOn(expected), 500);
     return () => clearTimeout(timer);
   }, [at, quiz, onRetry]);
+  // The reading (not a quiz): after a move played on the board, the opponent's only reply here.
+  useEffect(() => {
+    if (!autoReply.current) return;
+    autoReply.current = false;
+    if (quiz || draft || myTurn) return;
+    // The eye closed, gone back on the line: the opponent's move chosen before, whatever the others.
+    const before = shownPath[boardLine.length];
+    if (blind && before && rep.has(before.fromFen, before.uci)) {
+      const timer = setTimeout(() => playOn(before), 450);
+      return () => clearTimeout(timer);
+    }
+    const replies = hereMoves.filter((m) => !(m as StoredMove).paused);
+    if (replies.length !== 1) return;
+    const timer = setTimeout(() => playOn(replies[0]!), 450);
+    return () => clearTimeout(timer);
+  }, [at]);
   /** Abandon (the flag): counted as a mistake, the rest of the line played by itself to its end. */
   const giveUp = () => {
     if (!retry || retry.abandoned) return;
@@ -594,8 +631,14 @@ export function Reading({ me }: { me: Me }) {
     if (!draft) {
       const own = rep.movesAt(boardFen).find((m) => m.uci === uci);
       if (own) {
+        autoReply.current = true;
         playOn(own);
         return true;
+      }
+      // The eye closed, my move to find: another move is a mistake (not a new variation).
+      if (blind && rep.isMyTurn(boardFen) && rep.movesAt(boardFen).length) {
+        setBlindTries((x) => ({ fen: boardFen, misses: (x?.fen === boardFen ? x.misses : 0) + 1 }));
+        return false;
       }
     }
     const m = playUci(here.at(-1)?.toFen ?? root, uci);
@@ -682,6 +725,22 @@ export function Reading({ me }: { me: Me }) {
     onMutate: (g) => setIgnoredNow((x) => new Set(x).add(`${g.fen} ${g.move!.uci}`)),
     onSettled: () => qc.invalidateQueries({ queryKey: ['gaps'] }),
   });
+  /**
+   * A move (and what follows it) moved to another chapter: its reading progress follows it, and
+   * the reading goes on there, on its position.
+   */
+  const moveToChapter = useMutation({
+    mutationFn: ({ m, to }: { m: StoredMove; to: string }) => api.moveMoveToChapter(m.chapterId, m.id, to),
+    onSuccess: async (r, { m, to }) => {
+      const fresh = await api.repertoire(id);
+      qc.setQueryData(['repertoire', id], fresh);
+      const wasRead = new Set(readingOf(id).read);
+      markReadIds(id, fresh.moves, r.ids.flatMap((x) => (x.to !== null && wasRead.has(x.from) ? [x.to] : [])));
+      for (const key of ['repertoires', 'training-summary', 'gaps', 'games-report', 'explorer-reps', 'explorer-pos-reps']) void qc.invalidateQueries({ queryKey: [key] });
+      setMoving(null);
+      setParams({ chapter: to, fen: m.fromFen }, { replace: true });
+    },
+  });
   // The chapters' dialog (organise, rename, move, create), from the ⋯ menu or ?organize=1.
   const [organizing, setOrganizing] = useState(false);
   useEffect(() => {
@@ -731,22 +790,39 @@ export function Reading({ me }: { me: Me }) {
     // (Only the moves already seen are asked: at least one after this move.)
     if (lines.some((l) => inside(l.path, boardLine) && seenPart(l, boardLine.length)))
       items.push({ label: t('S’exercer depuis ce coup', 'Practise from this move'), onClick: () => exercise(boardLine, boardLine.length) });
+    // The move and every move after it in the chapter: marked as not read, or (the move not read)
+    // as read.
+    const andAfter = () => {
+      const ids = [m.id];
+      const seen = new Set([m.toFen]);
+      const stack = [m.toFen];
+      while (stack.length)
+        for (const x of rep.movesAt(stack.pop()!)) {
+          const stored = storedOf(x);
+          if (stored) ids.push(stored.id);
+          if (!seen.has(x.toFen)) seen.add(x.toFen), stack.push(x.toFen);
+        }
+      return ids;
+    };
+    const isRead = readingOf(id).read.includes(m.id);
     items.push({
-      label: t('Marquer comme non lu', 'Mark as unread'),
+      label: isRead ? t('Marquer comme non lu', 'Mark as unread') : t('Marquer comme lu', 'Mark as read'),
       onClick: () => {
-        const ids = [m.id];
-        const seen = new Set([m.toFen]);
-        const stack = [m.toFen];
-        while (stack.length)
-          for (const x of rep.movesAt(stack.pop()!)) {
-            const stored = storedOf(x);
-            if (stored) ids.push(stored.id);
-            if (!seen.has(x.toFen)) seen.add(x.toFen), stack.push(x.toFen);
-          }
-        markUnread(id, data.moves, ids);
+        if (isRead) markUnread(id, data.moves, andAfter());
+        else markReadIds(id, data.moves, andAfter());
         setProgressed((n) => n + 1);
       },
     });
+    // The position after this move in the Explorer (its line from the initial position: a chapter
+    // starting later goes through the moves leading to its start in the repertoire).
+    const lead = root === START_FEN ? [] : pathTo(new Repertoire(data.color, data.moves), root);
+    if (lead)
+      items.push({
+        label: t('Voir dans l’Explorer', 'See in the Explorer'),
+        to: `/explorer?${new URLSearchParams({ line: [...lead, ...boardLine].map((x) => x.uci).join(','), ...(data.color === 'black' ? { color: 'black' } : {}) })}`,
+      });
+    // To another chapter of the repertoire (with what follows it).
+    if (chapters.length > 1) items.push({ label: t('Déplacer ce coup dans un autre chapitre…', 'Move this move to another chapter…'), onClick: () => setMoving(m) });
     return items;
   };
   const empty = steps.length <= 2;
@@ -762,8 +838,15 @@ export function Reading({ me }: { me: Me }) {
   const ucis = (u: string, brush: string, lineWidth: number): DrawShape => ({ orig: u.slice(0, 2) as Key, dest: u.slice(2, 4) as Key, brush, modifiers: { lineWidth } });
   const engineBest = analysisOn ? engine.lines[0]?.pv[0]?.uci : undefined;
   const analysisShapes: DrawShape[] = quiz || !engineBest ? [] : [ucis(engineBest, 'engine', 4)];
+  // The eye closed, my move to find: no arrow, the piece to move after a mistake, the arrow after two.
+  const blindMove = blind && !quiz && !drafting && rep.isMyTurn(boardFen) && hereMoves.length
+    ? (nextMove && rep.has(boardFen, nextMove.uci) ? nextMove : ordered(rep, boardFen)[0])
+    : undefined;
+  const blindMisses = blindTries?.fen === boardFen ? blindTries.misses : 0;
   const moveShapes: DrawShape[] = drafting
     ? []
+    : blindMove
+      ? blindMisses >= 2 ? [arrow(blindMove)] : blindMisses === 1 ? [{ orig: blindMove.uci.slice(0, 2) as Key, brush: 'repertoire' }] : []
     : openAlts !== null ? altMoves.map((m) => ({ ...arrow(m), modifiers: { lineWidth: Math.max(4, Math.round(4 + 12 * altShare(m.uci))) } })) : answerMove ? (cur!.misses >= 2 ? [arrow(answerMove)] : cur!.hinted ? [{ orig: answerMove.uci.slice(0, 2) as Key, brush: 'repertoire' }] : []) : ahead && !quiz ? [arrow(ahead)] : [];
   /**
    * The missing moves of the position on the board (gap finder, as in the editor): frequent
@@ -794,8 +877,23 @@ export function Reading({ me }: { me: Me }) {
   const atLineEnd = !draft && replay === null && !nextMove && !cur && (done || !!step.end || !hereMoves.length || retried);
   /** …and it is the chapter's last line: only the end of the chapter comes after it. */
   const chapterEnd = atLineEnd && steps.slice(at + 1).every((x) => x.say?.kind === 'done');
-  // « : on the line shown (a new variation: along it).
-  const crossTo = draft ? crossingBefore(draft.line, draft.ply) : crossingBefore(shownPath, boardLine.length);
+  /**
+   * « : back to the last intersection of the line shown with a move not read yet there (paused
+   * ones left out); the button names the move landed on (already seen, e.g. « 7…Be4 •, the dot: a
+   * move not read there); none: the chapter's start (|«). A new variation: its last intersection.
+   */
+  const unreadCross = (() => {
+    if (draft) return undefined;
+    const readNow = new Set(readingOf(id).read);
+    for (let p = boardLine.length - 1; p >= 0; p--) {
+      const fen = p === 0 ? root : shownPath[p - 1]!.toFen;
+      const active = rep.movesAt(fen).filter((m) => !(m as StoredMove).paused);
+      const unread = active.length >= 2 ? active.find((m) => !readNow.has((m as StoredMove).id)) : undefined;
+      if (unread) return { p, move: unread };
+    }
+    return undefined;
+  })();
+  const crossTo = draft ? crossingBefore(draft.line, draft.ply) : (unreadCross?.p ?? (boardLine.length > 0 ? 0 : undefined));
   /** ↻: from the start again (the chapter's first move; the alternatives chosen and a new variation forgotten). */
   const startOver = () => {
     setDraft(null);
@@ -805,48 +903,6 @@ export function Reading({ me }: { me: Me }) {
     setTries(null);
     setRetry(null);
     restart();
-  };
-  /**
-   * The next move not read yet (paused ones left out): after the step on the board in this chapter,
-   * else in the chapters after it, then before it (opened on it as a line, ?line=).
-   */
-  const unreadTarget = (() => {
-    const read = new Set(readingOf(id).read);
-    const unreadIn = (moves: StoredMove[]) => new Set(countedMoves(moves).filter((m) => !read.has(m.id)).map((m) => `${m.fromFen} ${m.uci}`));
-    const lastIs = (x: Step, keys: Set<string>) => x.line.length > 0 && keys.has(`${x.line.at(-1)!.fromFen} ${x.line.at(-1)!.uci}`);
-    if (!data || !chapter) return undefined;
-    const here = unreadIn(data.moves.filter((m) => m.chapterId === chapter.id));
-    /** "6… Qf6": the move of a line, numbered from its chapter's start (`plyAt0`: its first ply). */
-    const named = (line: RepMove[], plyAt0: number) => {
-      const ply = plyAt0 + line.length - 1;
-      const m = line.at(-1)!;
-      return `${ply % 2 === 0 ? `${ply / 2 + 1}.` : `${(ply + 1) / 2}…`} ${m.san}${moveNag(m.nags)?.symbol ?? ''}`;
-    };
-    for (let k = at + 1; k < steps.length; k++) if (lastIs(steps[k]!, here)) return { k, move: named(steps[k]!.line, rootPly) };
-    const i = chapters.indexOf(chapter);
-    for (const c of [...chapters.slice(i + 1), ...chapters.slice(0, i + 1)]) {
-      const moves = data.moves.filter((m) => m.chapterId === c.id);
-      const keys = unreadIn(moves);
-      if (!keys.size) continue;
-      const start = chapterRoot(c);
-      const hit = readingScript(new Repertoire(data.color, moves), start).find((x) => lastIs(x, keys));
-      const f = c.startFen?.split(' ');
-      const plyAt0 = f ? 2 * ((Number(f[5]) || 1) - 1) + (f[1] === 'b' ? 1 : 0) : 0;
-      if (hit)
-        return c.id === chapter.id
-          ? { k: steps.findIndex((x) => x.line.map((m) => m.uci).join(',') === hit.line.map((m) => m.uci).join(',')), move: named(hit.line, rootPly) }
-          : { chapter: c.id, fen: start, line: hit.line.map((m) => m.uci).join(','), move: `${named(hit.line, plyAt0)} (${c.name})` };
-    }
-    return undefined;
-  })();
-  const toUnread = () => {
-    if (!unreadTarget) return;
-    if ('k' in unreadTarget) {
-      setPinned(null);
-      setPlayed([]);
-      return unreadTarget.k! >= 0 && go(unreadTarget.k!);
-    }
-    setParams({ chapter: unreadTarget.chapter!, fen: unreadTarget.fen!, line: unreadTarget.line! }, { replace: true });
   };
   const toCrossing = () => {
     if (crossTo === undefined) return;
@@ -913,11 +969,28 @@ export function Reading({ me }: { me: Me }) {
     setPlayed(z.line.path.slice(0, z.i));
     goToMove(z.line, z.i);
   };
-  const unseen = (m: RepMove) => !quiz && 'id' in m && (m as StoredMove).id > 0 && !readIds.has((m as StoredMove).id);
+  // The dot: a move never read; a move leading to an intersection (several active moves), also
+  // while one of the moves there is not read (paused moves left out).
+  const notRead = (m: RepMove) => 'id' in m && (m as StoredMove).id > 0 && !readIds.has((m as StoredMove).id);
+  const altUnread = (fen: string) => {
+    const active = rep.movesAt(fen).filter((x) => !(x as StoredMove).paused);
+    return active.length >= 2 && active.some(notRead);
+  };
+  const unseen = (m: RepMove) => !quiz && 'id' in m && (m as StoredMove).id > 0 && !(m as StoredMove).paused && (notRead(m) || altUnread(m.toFen));
   const readPct = (moves: StoredMove[]) => Math.floor(100 * shareRead(reading, moves));
 
   return (
     <div className="reading">
+      {moving && (
+        <MoveToChapterDialog
+          move={moving}
+          chapters={chapters.filter((c) => c.id !== moving.chapterId)}
+          busy={moveToChapter.isPending}
+          error={moveToChapter.error?.message}
+          onPick={(to) => moveToChapter.mutate({ m: moving, to })}
+          onClose={() => (moveToChapter.reset(), setMoving(null))}
+        />
+      )}
       {/* The repertoire's header: back, name, the ⋯ menu. */}
       <PageHeader
         back="/repertoires"
@@ -954,6 +1027,14 @@ export function Reading({ me }: { me: Me }) {
                   <span className="reading-bar-actions">
                     <Button size="sm" variant="ghost" icon="replay" title={t('Recommencer depuis le début', 'Start again from the beginning')} onClick={startOver} disabled={!drafting && at <= first && shownPath.length <= 1} />
                     <AnalysisToggle enabled={analysisOn} onToggle={toggleAnalysis} />
+                    {/* The eye: my arrows shown (open) or hidden (closed: my moves to find on the board). */}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      icon={blind ? 'eyeOff' : 'eye'}
+                      title={blind ? t('Flèches de mes coups cachées : les montrer', 'Arrows of my moves hidden: show them') : t('Cacher les flèches de mes coups (je les trouve sur l’échiquier)', 'Hide the arrows of my moves (I find them on the board)')}
+                      onClick={toggleBlind}
+                    />
                   </span>
                 )}
                 {/* In a quiz, how far it has gone (in the bar's bottom margin); else what is read of
@@ -969,7 +1050,7 @@ export function Reading({ me }: { me: Me }) {
                         key={`${k}-${z.state}`}
                         type="button"
                         className={`zone${z.seen ? ' seen' : ''}${z.state === 'paused' ? ' paused' : ''}${k === zoneHere ? ' current' : ''}`}
-                        style={{ flexGrow: z.n, flexBasis: 0 }}
+                        style={{ flexGrow: z.n, flexBasis: 0, minWidth: `min(8px, calc(${100 / zones.length}% - 2px))` }}
                         title={
                           z.state === 'paused'
                             ? t(`${plural(z.n, 'coup', 'coups')} en pause (pas comptés) : aller au premier`, `${plural(z.n, 'move', 'moves')} paused (not counted): go to the first one`)
@@ -1019,6 +1100,8 @@ export function Reading({ me }: { me: Me }) {
               ply={draft ? draft.ply : boardLine.length}
               draftFrom={draft?.from}
               unseen={unseen}
+              // The eye closed, gone back on the line: every move after the board blurred (to find again).
+              veiled={blind && !quiz && !draft ? () => true : undefined}
               label={(m, i) => label(m, i).replace(/^(\d+[.…]) /, '$1')}
               options={altMoves}
               optionsRow={
@@ -1161,12 +1244,6 @@ export function Reading({ me }: { me: Me }) {
               )}
             </div>
           )}
-          {/* At each end of a line: go on with the reading at the next move not read yet. */}
-          {step.end && !cur && !retried && !empty && !drafting && !quiz && unreadTarget && (
-            <Button className="reading-quiz-offer" variant="primary" icon="nextUnread" onClick={toUnread}>
-              {t(`Reprendre la lecture à ${unreadTarget.move}`, `Go on reading at ${unreadTarget.move}`)}
-            </Button>
-          )}
           {/* At each end of a line: do it again as a quiz (without the arrows). */}
           {step.end && !cur && !retried && !empty && !drafting && !quiz && retryLine() && (
             <Button className="reading-quiz-offer" icon="target" onClick={startRetry}>
@@ -1227,25 +1304,24 @@ export function Reading({ me }: { me: Me }) {
           type="button"
           onClick={toCrossing}
           disabled={crossTo === undefined}
-          title={t('Revenir à la dernière intersection (une position avec plusieurs coups), sinon au début', 'Back to the last intersection (a position with several moves), else to the start')}
-          aria-label={t('Dernière intersection', 'Last intersection')}
+          className={unreadCross ? 'reading-cross unread' : 'reading-cross'}
+          title={
+            unreadCross
+              ? t(`Revenir à la dernière intersection avec un coup non lu (${unreadCross.move.san})`, `Back to the last intersection with a move not read (${unreadCross.move.san})`)
+              : draft
+                ? t('Revenir à la dernière intersection', 'Back to the last intersection')
+                : t('Tout est lu par ici : revenir au début', 'All read around here: back to the start')
+          }
+          aria-label={unreadCross ? t(`Dernière intersection non lue : ${unreadCross.move.san}`, `Last intersection not read: ${unreadCross.move.san}`) : t('Dernière intersection', 'Last intersection')}
         >
-          <Icon name="chevronsLeft" size={24} />
+          {unreadCross || draft ? <Icon name="chevronsLeft" size={24} /> : <Icon name="skipBack" size={20} />}
+          {/* The move landed on (already seen), numbered; the dot: a move not read waits there. */}
+          {unreadCross && (
+            <span className="reading-cross-move">
+              {unreadCross.p > 0 ? label(shownPath[unreadCross.p - 1]!, unreadCross.p - 1).replace(/^(\d+[.…]) /, '$1') : ''}
+            </span>
+          )}
         </button>
-        )}
-        {/* The next move not read yet (right of «; not in a quiz, nor in a new variation). */}
-        {!quiz && (
-          <button
-            type="button"
-            onClick={toUnread}
-            // At the end of a line (▶ has nothing left): green, the reading goes on from here.
-            className={atLineEnd && unreadTarget ? 'primary' : undefined}
-            disabled={!unreadTarget || drafting}
-            title={unreadTarget ? t(`Reprendre la lecture à ${unreadTarget.move}`, `Go on reading at ${unreadTarget.move}`) : t('Tout est lu', 'Everything is read')}
-            aria-label={t('Prochain coup non lu', 'Next move not read yet')}
-          >
-            <Icon name="nextUnread" size={24} />
-          </button>
         )}
         {/* In a quiz: give up, the rest of the line played to its end. */}
         {quiz && (
@@ -1287,5 +1363,45 @@ export function Reading({ me }: { me: Me }) {
         )}
       </nav>
     </div>
+  );
+}
+
+/** ⋮ › Déplacer ce coup dans un autre chapitre: the chapters of the repertoire to choose from. */
+function MoveToChapterDialog({
+  move,
+  chapters,
+  busy,
+  error,
+  onPick,
+  onClose,
+}: {
+  move: StoredMove;
+  chapters: { id: string; name: string }[];
+  busy: boolean;
+  error?: string;
+  onPick: (chapterId: string) => void;
+  onClose: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => ref.current?.showModal(), []);
+  return (
+    <dialog ref={ref} className="game-detail" onClose={onClose} onClick={(e) => e.target === ref.current && ref.current?.close()}>
+      <div className="game-detail-content stack">
+        <p className="move-actions-title">
+          <strong>{t(`Déplacer ${move.san} et sa suite vers…`, `Move ${move.san} and what follows it to…`)}</strong>
+        </p>
+        <div className="stack">
+          {chapters.map((c) => (
+            <Button key={c.id} onClick={() => onPick(c.id)} disabled={busy}>
+              {c.name}
+            </Button>
+          ))}
+        </div>
+        {error && <p className="error small-text">{error}</p>}
+        <div className="row move-actions-footer">
+          <Button variant="ghost" onClick={() => ref.current?.close()}>{t('Annuler', 'Cancel')}</Button>
+        </div>
+      </div>
+    </dialog>
   );
 }
