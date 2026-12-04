@@ -4,7 +4,7 @@
 # from the network, each pass was limited by the download (1 to 3 MB/s, over 3 h per pass). The
 # files go to a release stats-YYYY-MM, with the month's whole stats.db (month-YYYY-MM.db.zst).
 #
-# Then the year: the stats.db of the last 12 months released are merged (tools/stats merge: the
+# Then the years: the stats.db of the last YEAR_MONTHS months released (24) are merged (tools/stats merge: the
 # counters added up per position) and split per rating bucket with a threshold of 500 games, into
 # a release stats-year-YYYY-MM (the last month); the Pages workflow publishes the latest one (else
 # the latest month). A month's stats.db keeps the positions played 50 times that month (every
@@ -145,7 +145,8 @@ jobs:
           gh api -X PATCH "repos/$GITHUB_REPOSITORY/check-runs/$PROGRESS_CHECK" -f status=completed -f conclusion="$CONCLUSION" \
             -f "output[title]=Terminé ($CONCLUSION)" -f "output[summary]=$(tail -n 8 "$RUNNER_TEMP/build.log" 2>/dev/null | sed 's/^/    /')" > /dev/null || true
 
-  # The last 12 months released, merged: the statistics the app downloads.
+  # The last YEAR_MONTHS months released, merged: the statistics the app downloads. Split with 500
+  # games per rating bucket, the moves under 1 % of a position's games (in the bucket) left out.
   year:
     needs: build
     # After a whole month built (not the test runs), or asked alone (year_only).
@@ -157,6 +158,8 @@ jobs:
     concurrency:
       group: stats-year
       cancel-in-progress: false
+    env:
+      YEAR_MONTHS: 24
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -167,7 +170,12 @@ jobs:
       - name: Tools (zstd)
         run: command -v zstd || (sudo apt-get update && sudo apt-get install -y zstd)
       - run: pnpm install --frozen-lockfile --filter stats...
-      - name: The months released (the last 12)
+      - name: Free disk space (24 months of stats.db, ~14 GB, are merged side by side)
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift
+          sudo docker image prune --all --force > /dev/null || true
+          df -h /
+      - name: The months released (the last YEAR_MONTHS)
         id: months
         run: |
           # The monthly releases with their whole stats.db, the latest first.
@@ -179,7 +187,7 @@ jobs:
           files=()
           for m in $months; do
             # Within 12 months of the latest month found.
-            if [ -n "$last" ] && [ "$m" \< "$(date -u -d "$last-01 -11 months" +%Y-%m)" ]; then break; fi
+            if [ -n "$last" ] && [ "$m" \< "$(date -u -d "$last-01 -$((YEAR_MONTHS - 1)) months" +%Y-%m)" ]; then break; fi
             if gh release download "stats-$m" -R "$GITHUB_REPOSITORY" -p "month-$m.db.zst" -D "$dir" 2>/dev/null; then
               zstd -d -q --rm "$dir/month-$m.db.zst" -o "$dir/month-$m.db"
               files+=("$dir/month-$m.db")
@@ -202,7 +210,7 @@ jobs:
           rm -f $FILES
       - name: Split per rating bucket (500 games)
         if: steps.months.outputs.last != ''
-        run: pnpm --filter stats --fail-if-no-match split --in "$RUNNER_TEMP/year.db" --out "$RUNNER_TEMP/year-files" --min 500
+        run: pnpm --filter stats --fail-if-no-match split --in "$RUNNER_TEMP/year.db" --out "$RUNNER_TEMP/year-files" --min 500 --min-share 0.01
       - name: Release
         if: steps.months.outputs.last != ''
         env:
@@ -213,5 +221,5 @@ jobs:
           tag="stats-year-$LAST"
           gh release delete "$tag" --yes --cleanup-tag || true
           gh release create "$tag" "$RUNNER_TEMP"/year-files/* --target "$GITHUB_SHA" --latest=false \
-            --title "Statistiques d'ouvertures sur 12 mois ($period)" \
-            --notes "Base de parties Lichess de $period (database.lichess.org, CC0), les mois fusionnés, les positions jouées au moins 500 fois par tranche Elo ; un fichier par tranche pour l'app (tools/stats). Liste : index.json."
+            --title "Statistiques d'ouvertures sur $YEAR_MONTHS mois ($period)" \
+            --notes "Base de parties Lichess de $period (database.lichess.org, CC0), les mois fusionnés, les positions jouées au moins 500 fois par tranche Elo, sans les coups joués dans moins de 1 % de leurs parties ; un fichier par tranche pour l'app (tools/stats). Liste : index.json."

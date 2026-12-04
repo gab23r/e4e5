@@ -15,12 +15,21 @@ import { parseArgs } from 'node:util';
 import { gzipSync } from 'node:zlib';
 import { bucketCells, decodePositionCounts, encodePositionStats, gamesOf, keepCells, RATING_BUCKETS } from '@e4e5/core';
 
-const { values } = parseArgs({ options: { in: { type: 'string' }, out: { type: 'string' }, min: { type: 'string', default: '50' } } });
+const { values } = parseArgs({
+  options: { in: { type: 'string' }, out: { type: 'string' }, min: { type: 'string', default: '50' }, 'min-share': { type: 'string', default: '0' } },
+});
 if (!values.in || !values.out) {
-  console.error('Usage: pnpm --filter stats split --in <stats.db> --out <folder> [--min 50]');
+  console.error('Usage: pnpm --filter stats split --in <stats.db> --out <folder> [--min 50] [--min-share 0.01]');
   process.exit(1);
 }
 const min = Number(values.min);
+/**
+ * Moves played in less than this share of a position's games (in the bucket) are left out: they
+ * draw no arrow, are no missing move, and are at the bottom of the table; they weigh a lot (a
+ * position collects many rare moves over months).
+ */
+const minShare = Number(values['min-share']);
+let movesDropped = 0;
 mkdirSync(values.out, { recursive: true });
 
 const source = new DatabaseSync(values.in, { readOnly: true });
@@ -55,7 +64,13 @@ for (const row of rows.iterate() as Iterable<{ key: bigint; data: Uint8Array }>)
   const counts = decodePositionCounts(row.data);
   for (const out of outputs) {
     const kept = keepCells(counts, out.cells);
-    if (gamesOf(kept.total) < min) continue;
+    const games = gamesOf(kept.total);
+    if (games < min) continue;
+    if (minShare > 0) {
+      const before = kept.moves.length;
+      kept.moves = kept.moves.filter((m) => gamesOf(m.cells) >= minShare * games);
+      movesDropped += before - kept.moves.length;
+    }
     out.insert.run(row.key, encodePositionStats(kept));
     out.positions++;
   }
@@ -64,7 +79,7 @@ for (const row of rows.iterate() as Iterable<{ key: bigint; data: Uint8Array }>)
 
 const files = [];
 for (const out of outputs) {
-  const info = { ...period, bucket: out.bucket, min, games: meta.games, plies: meta.plies, builtAt: meta.builtAt };
+  const info = { ...period, bucket: out.bucket, min, minShare, games: meta.games, plies: meta.plies, builtAt: meta.builtAt };
   const setMeta = out.db.prepare('INSERT INTO meta (name, value) VALUES (?, ?)');
   for (const [k, v] of Object.entries(info)) setMeta.run(k, JSON.stringify(v ?? null));
   out.db.exec('COMMIT; VACUUM;');
@@ -77,5 +92,5 @@ for (const out of outputs) {
   files.push({ bucket: out.bucket, file, bytes, size: raw.length, positions: out.positions });
   console.log(`${file}: ${out.positions} positions, ${(raw.length / 1e6).toFixed(1)} Mo (${(bytes / 1e6).toFixed(1)} Mo compressé)`);
 }
-writeFileSync(join(values.out, 'index.json'), `${JSON.stringify({ version: 1, period, min, builtAt: meta.builtAt ?? null, files }, null, 2)}\n`);
-console.log(`${read} positions read, index.json written in ${values.out}`);
+writeFileSync(join(values.out, 'index.json'), `${JSON.stringify({ version: 1, period, min, minShare, builtAt: meta.builtAt ?? null, files }, null, 2)}\n`);
+console.log(`${read} positions read, ${movesDropped} rare moves left out (under ${100 * minShare} %), index.json written in ${values.out}`);
