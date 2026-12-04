@@ -260,7 +260,8 @@ export function Reading({ me }: { me: Me }) {
   const crossing = (fen: string) => rep.movesAt(fen).filter((m) => !(m as StoredMove).paused).length >= 2;
   const crossingBefore = (path: RepMove[], from: number) => {
     for (let p = from - 1; p >= 0; p--) if (crossing(p === 0 ? root : path[p - 1]!.toFen)) return p;
-    return undefined;
+    // No intersection before: the chapter's starting position (unless the board is there already).
+    return from > 0 ? 0 : undefined;
   };
   // The replay: one move after the other, quickly, up to where the chapter diverges.
   useEffect(() => {
@@ -859,6 +860,40 @@ export function Reading({ me }: { me: Me }) {
   const reading = readingOf(id);
   // Quiz off: the moves never seen in Apprendre (a dot on the strip and among the options).
   const readIds = new Set(reading.read);
+  /**
+   * The bar under the chapter: every move of the chapter once, in the reading's order (line after
+   * line: the moves each one adds), the moves next to each other of the same colour together in a
+   * zone: green seen, grey not yet. A zone tapped: the board before its first move (a grey one: the
+   * first move not read there), the strip on its line. The whole chapter in the width of the screen.
+   */
+  const moveKey = (m: { fromFen: string; uci: string }) => `${m.fromFen} ${m.uci}`;
+  const idByKey = new Map(data.moves.filter((m) => m.chapterId === chapter?.id).map((m) => [moveKey(m), m.id]));
+  // A zone: moves read (green), not read (grey), or paused, a paused move and what follows it on
+  // its line (hatched green: not counted in the share read).
+  type ZoneState = 'seen' | 'unread' | 'paused';
+  const zones: { state: ZoneState; seen: boolean; n: number; line: ChapterLine; i: number; keys: Set<string> }[] = [];
+  {
+    const covered = new Set<string>();
+    for (const l of lines)
+      l.path.forEach((m, i) => {
+        const k = moveKey(m);
+        if (covered.has(k)) return;
+        covered.add(k);
+        const state: ZoneState = l.path.slice(0, i + 1).some((x) => x.paused) ? 'paused' : readIds.has(idByKey.get(k) ?? -1) ? 'seen' : 'unread';
+        const z = zones.at(-1);
+        if (z && z.state === state) z.n++, z.keys.add(k);
+        else zones.push({ state, seen: state === 'seen', n: 1, line: l, i, keys: new Set([k]) });
+      });
+  }
+  // The zone outlined: the one of the next move (where ▶ goes, e.g. the first one not read after a
+  // grey zone tapped), else (the end of a line) the one of the board's move.
+  const zoneMove = nextMove ?? boardLine.at(-1);
+  const zoneHere = zoneMove ? zones.findIndex((z) => z.keys.has(moveKey(zoneMove))) : -1;
+  const jumpToZone = (z: (typeof zones)[number]) => {
+    setReplay(null);
+    setPlayed(z.line.path.slice(0, z.i));
+    goToMove(z.line, z.i);
+  };
   const unseen = (m: RepMove) => !quiz && 'id' in m && (m as StoredMove).id > 0 && !readIds.has((m as StoredMove).id);
   const readPct = (moves: StoredMove[]) => Math.floor(100 * shareRead(reading, moves));
 
@@ -902,10 +937,33 @@ export function Reading({ me }: { me: Me }) {
                     <Button size="sm" variant="ghost" icon="nextUnread" title={unreadTarget ? t('Aller au prochain coup non lu', 'Go to the next move not read yet') : t('Tout est lu', 'Everything is read')} onClick={toUnread} disabled={!unreadTarget} />
                   </span>
                 )}
-                {/* In the bar's bottom margin. */}
-                <div className="reading-progress" title={t(`${Math.round(100 * progress)} % du chapitre`, `${Math.round(100 * progress)}% of the chapter`)}>
-                  <span style={{ width: `${100 * progress}%` }} />
-                </div>
+                {/* In a quiz, how far it has gone (in the bar's bottom margin); else what is read of
+                    the chapter, in zones (a zone tapped: its first move), on its own row. */}
+                {quiz ? (
+                  <div className="reading-progress" title={t(`${Math.round(100 * progress)} % de l’exercice`, `${Math.round(100 * progress)}% of the exercise`)}>
+                    <span style={{ width: `${100 * progress}%` }} />
+                  </div>
+                ) : (
+                  <div className="reading-progress segmented">
+                    {zones.map((z, k) => (
+                      <button
+                        key={`${k}-${z.state}`}
+                        type="button"
+                        className={`zone${z.seen ? ' seen' : ''}${z.state === 'paused' ? ' paused' : ''}${k === zoneHere ? ' current' : ''}`}
+                        style={{ flexGrow: z.n, flexBasis: 0 }}
+                        title={
+                          z.state === 'paused'
+                            ? t(`${plural(z.n, 'coup', 'coups')} en pause (pas comptés) : aller au premier`, `${plural(z.n, 'move', 'moves')} paused (not counted): go to the first one`)
+                            : z.seen
+                            ? t(plural(z.n, 'coup lu', 'coups lus'), plural(z.n, 'move read', 'moves read'))
+                            : t(`${plural(z.n, 'coup', 'coups')} pas encore lus : aller au premier`, `${plural(z.n, 'move', 'moves')} not read yet: go to the first one`)
+                        }
+                        onClick={() => jumpToZone(z)}
+                        disabled={drafting}
+                      />
+                    ))}
+                  </div>
+                )}
               </>
             )
           }
@@ -1129,7 +1187,7 @@ export function Reading({ me }: { me: Me }) {
           type="button"
           onClick={toCrossing}
           disabled={crossTo === undefined}
-          title={t('Revenir à la dernière intersection (une position avec plusieurs coups)', 'Back to the last intersection (a position with several moves)')}
+          title={t('Revenir à la dernière intersection (une position avec plusieurs coups), sinon au début', 'Back to the last intersection (a position with several moves), else to the start')}
           aria-label={t('Dernière intersection', 'Last intersection')}
         >
           <Icon name="chevronsLeft" size={24} />

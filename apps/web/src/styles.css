@@ -1227,7 +1227,7 @@ a.card.home-gap.compact .home-gap-text { font-size: 0.92rem; line-height: 1.4; }
 .reading { flex: 1; display: flex; flex-direction: column; }
 /* Phone: edge to edge like the editor's board (.editor-board), the bar at the same place. */
 .reading-body { flex: 1; display: flex; flex-direction: column; margin: 0 calc(-1 * var(--page-pad)); }
-.reading-bar { position: relative; }
+.reading-bar { position: relative; flex-wrap: wrap; }
 .reading-progress { position: absolute; left: var(--page-pad); right: var(--page-pad); bottom: 2px; height: 3px; border-radius: 2px; background: var(--surface-2); overflow: hidden; }
 .reading-progress span { display: block; height: 100%; background: var(--accent); transition: width 0.25s; }
 .reading-board { position: relative; width: min(100% - 2 * var(--page-pad), 560px, calc(100dvh - 330px)); min-width: min(100% - 2 * var(--page-pad), 300px); margin: 0 auto 14px; }
@@ -1327,3 +1327,17 @@ a.card.continue-reading { display: flex; align-items: center; gap: 14px; color: 
 /* The repertoire's chapter bar: ↻ and the next move not read, right of the chapter. */
 .reading-bar-actions { display: flex; flex: none; gap: 2px; }
 .reading-bar-actions .btn { width: 36px; padding: 0; }
+
+/* Apprendre: the chapter's moves under the chapter bar, in zones of the same colour (green read,
+   grey not yet); a zone tapped goes to its first move. Its own row, the width of the screen. */
+.reading-progress.segmented { position: static; flex-basis: 100%; order: 10; display: flex; gap: 2px; height: auto; margin: 2px 0 -4px; padding: 0; background: none; border-radius: 0; overflow: hidden; }
+/* A zone: 14 px to tap, its colour a 6 px line (not the buttons' own look); its width its share of the moves. */
+.reading-progress.segmented .zone { flex-shrink: 1; min-width: 3px; min-height: 0; height: 14px; padding: 0; margin: 0; border: 0; border-radius: 0; background: none; box-shadow: none; cursor: pointer; position: relative; }
+.reading-progress.segmented .zone::before { content: ''; position: absolute; left: 0; right: 0; top: 4px; height: 6px; border-radius: 3px; background: var(--surface-3); }
+.reading-progress.segmented .zone.seen::before { background: var(--accent); }
+.reading-progress.segmented .zone:hover:not(:disabled)::before { filter: brightness(1.35); }
+.reading-progress.segmented .zone.current::before { box-shadow: 0 0 0 1.5px var(--text); }
+.reading-progress.segmented .zone:disabled { cursor: default; }
+/* A zone of paused moves (and what follows them): hatched green, apart from the read (green) and
+   not read (grey) ones; not counted in the share read. */
+.reading-progress.segmented .zone.paused::before { background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--accent) 75%, transparent) 0 2px, transparent 2px 5px), var(--surface-2); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
