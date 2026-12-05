@@ -68,6 +68,11 @@ export async function suggestMoves(
   color: Color = turnOf(root),
   local?: LocalStats,
   absentIsRare = false,
+  /**
+   * The moves searched (UCI): every one of them at every step, all scored at the same depth
+   * (the moves listed); none given: the most played ones, the best ones kept deeper (KEEP_DEEP).
+   */
+  listed?: string[],
 ): Promise<Suggestions> {
   const steps = REACH_STEPS.slice(0, depth);
   if (local) {
@@ -101,11 +106,11 @@ export async function suggestMoves(
 
   // Each move's own win rate first (nothing explored), then each step in turn, loading the
   // stored positions it reaches (the deeper ones are only reached once their parents are known).
-  let moves = run(2).moves;
+  let moves = run(2, listed).moves;
   let reach: number | null = null;
   let missing: string[] = [];
   for (const [i, step] of steps.entries()) {
-    const only = mine && i >= 2 ? moves.filter((m) => m.minReach === reach).slice(0, KEEP_DEEP).map((m) => m.uci) : undefined;
+    const only = listed ?? (mine && i >= 2 ? moves.filter((m) => m.minReach === reach).slice(0, KEEP_DEEP).map((m) => m.uci) : undefined);
     let next = run(step, only);
     for (let pass = 0; pass < 16 && next.missing.length; pass++) {
       const found = await storedStats(next.missing.map((m) => m.fen));

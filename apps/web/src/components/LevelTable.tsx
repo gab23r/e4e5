@@ -1,9 +1,8 @@
-import { formatScore, playUci, totalGames, type Color, type EngineLine, type ExplorerResponse, type PlayedMove } from '@e4e5/core';
+import { formatScore, totalGames, type Color, type EngineLine, type ExplorerResponse, type PlayedMove } from '@e4e5/core';
 import { San } from './Nag';
 import { WdlBar } from './WdlBar';
 import { Fragment, useEffect, useState } from 'react';
 import type { BestMovesResponse } from '../api';
-import { moveText } from '../chessText';
 import { fmt, t } from '../i18n';
 import { Icon, plural } from '../ui';
 
@@ -11,6 +10,39 @@ const pct = (x: number) => t(`${Math.round(100 * x)} %`, `${Math.round(100 * x)}
 const share = (n: number, total: number) => (total ? (100 * n) / total : 0);
 /** Games, compact: 950, 12,3 k, 125 k / 950, 12.3k, 125k. */
 /** Rows shown before "N autres coups". */
+/** A move played in fewer of the position's games is not listed: the opponent's, mine (see listedMoves). */
+export const MIN_SHARE_THEIRS = 0.03;
+export const MIN_SHARE_MINE = 0.05;
+/** My moves listed whatever their share: the best ones on their own score (played in this many games at least). */
+const TOP_DIRECT = 3;
+const TOP_DIRECT_MIN_GAMES = 30;
+/**
+ * The moves of the table, all scored the same way (the search at my level gets this list). The
+ * opponent's: played in 3% of the games at least; mine: 5%, and the 3 best on their own score
+ * (wins + draws / 2, no line followed; played in 30 games at least). Either way, also a move of
+ * the repertoire and Stockfish's best move (its first, quick pass: the others it evaluates are the
+ * moves of the table themselves).
+ */
+export function listedMoves(data: ExplorerResponse | undefined, fen: string, color: Color, inRep: (uci: string) => boolean, engineBest?: string): string[] {
+  if (!data) return [];
+  const total = totalGames(data);
+  const mine = (fen.split(' ')[1] === 'b' ? 'black' : 'white') === color;
+  const min = mine ? MIN_SHARE_MINE : MIN_SHARE_THEIRS;
+  const direct = (m: ExplorerResponse['moves'][number]) => ((color === 'white' ? m.white : m.black) + m.draws / 2) / Math.max(1, totalGames(m));
+  const topDirect = new Set(
+    mine
+      ? data.moves
+          .filter((m) => totalGames(m) >= TOP_DIRECT_MIN_GAMES)
+          .sort((a, b) => direct(b) - direct(a))
+          .slice(0, TOP_DIRECT)
+          .map((m) => m.uci)
+      : [],
+  );
+  return data.moves
+    .filter((m) => (total > 0 && totalGames(m) / total >= min) || topDirect.has(m.uci) || inRep(m.uci) || m.uci === engineBest)
+    .map((m) => m.uci);
+}
+
 const SHOWN = 3;
 const games = (n: number) => (n >= 1000 ? `${fmt(n / 1000, { maximumFractionDigits: n < 100_000 ? 1 : 0 })}${t(' k', 'k')}` : String(n));
 
@@ -44,7 +76,7 @@ export function useLevelSort() {
  * number of moves follows from it). On the opponent's turn, each of its moves is scored by the
  * search started after it (my best answer, then the likely lines). Sorted by score or by
  * frequency (arrows of the headers); the first rows, "N autres coups" for the others. A row
- * unfolds into the expected line and the opponent's replies.
+ * tapped plays its move.
  */
 export function LevelTable({
   data,
@@ -117,15 +149,15 @@ export function LevelTable({
   // replies I will most likely face). A sort chosen by a click applies everywhere until undone.
   // The sort by evaluation needs Stockfish (else the default one).
   const sort: LevelSort = (choice === 'eval' && !engine ? null : choice) ?? (myTurn ? 'score' : 'freq');
-  const [open, setOpen] = useState<string | null>(null);
   const [all, setAll] = useState(false);
   const total = totalGames(data);
 
   const searching = depth > 0;
   const found = new Map((searching ? level?.moves ?? [] : []).map((m) => [m.uci, m]));
   const reach = searching ? level?.reach ?? null : null;
+  const listed = new Set(listedMoves(data, fen, color, inRep, engineBest));
   const rows = data.moves
-    .filter((m, i) => i < limit || inRep(m.uci))
+    .filter((m) => listed.has(m.uci))
     .map((m) => {
       const n = totalGames(m);
       const mine = color === 'white' ? m.white : m.black;
@@ -160,21 +192,10 @@ export function LevelTable({
   const engineOnly = engine?.best?.pv[0] && !rows.some((r) => r.m.uci === engine.best!.pv[0]!.uci) ? engine.best : undefined;
   if (total === 0) return <div className="level-status muted">{t('Aucune partie dans cette position.', 'No games in this position.')}</div>;
 
-  /** The moves of `ucis` played from the position (stops at an illegal one). */
-  const played = (ucis: string[]) => {
-    const out: PlayedMove[] = [];
-    for (const uci of ucis) {
-      const m = playUci(out.at(-1)?.toFen ?? fen, uci);
-      if (!m) break;
-      out.push(m);
-    }
-    return out;
-  };
   const num = (i: number) => {
     const ply = firstMoveNumber + i;
     return ply % 2 === 0 ? `${ply / 2 + 1}. ` : i === 0 ? `${(ply + 1) / 2}… ` : '';
   };
-  const numbered = (i: number, san: string) => moveText(Array(firstMoveNumber + i).fill(''), san, true);
 
   // The box sets how likely a line must stay to be followed (thresholds of the search steps),
   // not a number of moves: how far the lines go follows from it, and varies with the position.
@@ -230,12 +251,12 @@ export function LevelTable({
     const value = 'mate' in l.score ? l.score.mate : l.score.cp;
     const line = l.pv.slice(0, 8);
     return (
-      <td className="eval-col" onClick={(e) => e.stopPropagation()}>
+      <td className="eval-col">
+        {/* A click plays this move only, as on the rest of the row (the line: in the tooltip). */}
         <button
           type="button"
           className={`eval ${value >= 0 ? 'w' : 'b'}`}
-          onClick={() => onPlay(line)}
-          title={t(`Stockfish (profondeur ${l.depth}) : ${pvText(line)} — cliquer pour jouer la ligne`, `Stockfish (depth ${l.depth}): ${pvText(line)} — click to play the line`)}
+          title={t(`Stockfish (profondeur ${l.depth}) : ${pvText(line)}`, `Stockfish (depth ${l.depth}): ${pvText(line)}`)}
         >
           {formatScore(l.score)}
         </button>
@@ -243,11 +264,10 @@ export function LevelTable({
     );
   };
   const pvText = (line: PlayedMove[]) => line.map((m, i) => `${num(i)}${m.san}`).join(' ');
-  const cols = engine ? 6 : 5;
 
   const header = (key: LevelSort, label: string, title: string, className: string) => (
     <th className={className}>
-      {/* Purple only when chosen by a click; the default sort is shown in the normal colour. */}
+      {/* Highlighted (the text's colour) only when chosen by a click; the default sort is shown greyed like the others. */}
       <button
         type="button"
         className={`sort ${choice === key ? 'on' : ''}`}
@@ -279,7 +299,6 @@ export function LevelTable({
               )}
             {header('freq', t('Parties', 'Games'), t('Trier par nombre de parties', 'Sort by number of games'), 'count')}
             <th className="wdl" />
-            <th className="unfold-col" />
           </tr>
         </thead>
         <tbody>
@@ -289,9 +308,6 @@ export function LevelTable({
             const popular = !prepared && !!missing?.(m.uci);
             // Searched less far than the depth reached (or not at all): less precise score.
             const pruned = searching && !!level && (!best || best.minReach !== reach);
-            const isOpen = open === m.uci && !!best && best.replies.length > 0;
-            // The moves the replies answer: mine, or on the opponent's turn its move and my answer.
-            const before = (best?.line ?? []).slice(0, myTurn ? 1 : 2).map((x) => x.uci);
             const scoreTitle = !searching
               ? t(`${pct(direct)} pour vous dans les parties Lichess`, `${pct(direct)} for you in the Lichess games`)
               : !best
@@ -348,49 +364,7 @@ export function LevelTable({
                   <td className="wdl">
                     <WdlBar white={m.white} draws={m.draws} black={m.black} color={color} expected={searching && best ? best.score : undefined} />
                   </td>
-                  <td className="unfold-col" onClick={(e) => e.stopPropagation()}>
-                    {best && best.replies.length > 0 && (
-                      <button
-                        className={`unfold ${isOpen ? 'open' : ''}`}
-                        onClick={() => setOpen(isOpen ? null : m.uci)}
-                        title={isOpen ? t('Masquer la ligne', 'Hide the line') : t('Voir la ligne attendue et les réponses adverses', 'See the expected line and the opponent’s replies')}
-                        aria-expanded={isOpen}
-                      >
-                        <Icon name="chevron" size={16} />
-                      </button>
-                    )}
-                  </td>
                 </tr>
-                {isOpen && best && (
-                  <tr className="level-detail">
-                    <td colSpan={cols}>
-                      <div className="pv">
-                        {best.line.slice(0, 10).map((s, i, line) => (
-                          <button key={i} className="link" onClick={() => onPlay(played(line.slice(0, i + 1).map((x) => x.uci)))} title={t('Jouer jusqu’à ce coup', 'Play up to this move')}>
-                            {num(i)}
-                            {s.san}
-                          </button>
-                        ))}
-                      </div>
-                      <ul className="suggestion-replies">
-                        {best.replies.map((r) => (
-                          <li key={r.uci}>
-                            <span className="reply">
-                              <button className="link" onClick={() => onPlay(played([...before, r.uci]))}>{numbered(before.length, r.san)}</button>
-                              <span className="muted small-text"> {pct(r.share)} </span>
-                              {r.answer && (
-                                <button className="link answer" onClick={() => onPlay(played([...before, r.uci, r.answer!.uci]))}>
-                                  {numbered(before.length + 1, r.answer.san)}
-                                </button>
-                              )}
-                            </span>
-                            <span className="reply-score">{pct(r.score)}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </td>
-                  </tr>
-                )}
               </Fragment>
             );
           })}
@@ -406,7 +380,6 @@ export function LevelTable({
               {evalCell(engineOnly.pv[0]!.uci)}
               <td className="count muted">{t('non joué', 'not played')}</td>
               <td className="wdl" />
-              <td className="unfold-col" />
             </tr>
           )}
         </tbody>

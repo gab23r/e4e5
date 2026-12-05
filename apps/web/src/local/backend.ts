@@ -225,12 +225,12 @@ export const localApi = {
     const meta = { speeds, ratings, exact: true, fetchedAt: new Date(`${s.period.until}-01T00:00:00Z`).toISOString(), source: 'database' as const, period: s.period };
     return { data, meta };
   },
-  bestMoves: async (fen, speeds, ratings, depth, color) => {
+  bestMoves: async (fen, speeds, ratings, depth, color, listed) => {
     const s = await localStats(speeds, ratings);
     const root = positionKey(fen);
     const first = s && (await s.one(root));
     if (!s || !first) notOnDevice();
-    const { missing: _m, approximate: _a, ...found } = await suggestMoves(s.stored, root, { data: first, exact: true }, depth, color, undefined, true);
+    const { missing: _m, approximate: _a, ...found } = await suggestMoves(s.stored, root, { data: first, exact: true }, depth, color, undefined, true, listed);
     return { ...found, steps: REACH_STEPS, pending: 0 };
   },
   gaps: async (speeds, ratings, cutoff) => {

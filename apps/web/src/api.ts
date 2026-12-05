@@ -443,7 +443,8 @@ export interface Api {
    * `depth`: steps of the search to go through (0: each move's own win rate; default: all).
    * `color`: my side (on the opponent's turn, its moves scored for me; default: the side to move).
    */
-  bestMoves: (fen: string, speeds: string[], ratings: number[], depth?: number, color?: Color) => Promise<BestMovesResponse>;
+  /** `listed`: the moves searched, all at the same depth (the moves of the table). */
+  bestMoves: (fen: string, speeds: string[], ratings: number[], depth?: number, color?: Color, listed?: string[]) => Promise<BestMovesResponse>;
   explorer: (fen: string, speeds: string[], ratings: number[]) => Promise<Stats>;
 }
 

@@ -25,10 +25,11 @@ export function useLevelDepth() {
  * after it. On the server's stored statistics (nothing is fetched: `pending` stays 0, else it
  * would ask again meanwhile). Only asked while `enabled`.
  */
-export function useBestMoves(fen: string, speeds: string[], ratings: number[], enabled: boolean, depth?: number, color?: Color) {
+/** `listed`: the moves of the table (listedMoves), all searched at the same depth. */
+export function useBestMoves(fen: string, speeds: string[], ratings: number[], enabled: boolean, depth?: number, color?: Color, listed?: string[]) {
   return useQuery({
-    queryKey: ['best-moves', fen, speeds, ratings, depth ?? 'max', color ?? 'turn'],
-    queryFn: () => api.bestMoves(fen, speeds, ratings, depth, color),
+    queryKey: ['best-moves', fen, speeds, ratings, depth ?? 'max', color ?? 'turn', listed?.join(',') ?? ''],
+    queryFn: () => api.bestMoves(fen, speeds, ratings, depth, color, listed),
     enabled,
     staleTime: 10 * 60_000,
     retry: false,

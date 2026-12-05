@@ -20,6 +20,7 @@ import { EvalBar } from '../components/EnginePanel';
 import { ExplorerPanel } from '../components/ExplorerPanel';
 import { AnalysisToggle, useAnalysisToggle } from '../components/ToolCards';
 import { LEVEL_STEPS, useBestMoves, useLevelDepth } from '../components/BestMoves';
+import { listedMoves } from '../components/LevelTable';
 import { useTableEngine } from '../engine/useEngine';
 import { moveNag } from '../components/Nag';
 import { t } from '../i18n';
@@ -695,7 +696,6 @@ export function Reading({ me }: { me: Me }) {
   const [levelDepth, onDepth] = useLevelDepth();
   const depth = analysisOn && !quiz ? levelDepth : 0;
   const anaMyTurn = rep.isMyTurn(anaFen);
-  const level = useBestMoves(anaFen, ex.speeds, ex.ratings, depth > 0, depth, rep.color);
   const anaStats = useQuery({
     queryKey: ['explorer', anaFen, ex.speeds, ex.ratings],
     queryFn: () => api.explorer(anaFen, ex.speeds, ex.ratings),
@@ -703,6 +703,10 @@ export function Reading({ me }: { me: Me }) {
     staleTime: Infinity,
     retry: false,
   });
+  // The moves of the table (listedMoves), all searched at the same depth.
+  const anaBest = analysisOn && !quiz ? engine.lines[0]?.pv[0]?.uci : undefined;
+  const listed = listedMoves(anaStats.data?.data, anaFen, rep.color, (uci) => rep.has(anaFen, uci), anaBest);
+  const level = useBestMoves(anaFen, ex.speeds, ex.ratings, depth > 0 && !!anaStats.data, depth, rep.color, listed);
   const last = step.line.at(-1);
   // The repertoire's own comment of the move (PGN), the only words shown (not while replaying the
   // moves shared with the chapter before).

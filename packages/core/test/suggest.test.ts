@@ -38,3 +38,26 @@ describe('suggested moves on stored statistics', () => {
     expect(e4.direct).toBeCloseTo(0.5);
   });
 });
+
+describe('suggested moves on a fixed list (the moves of the table)', () => {
+  // White to move: seven moves, two of them rare (12 games: below minGames, not a candidate otherwise).
+  const moves: [string, string, number, number, number][] = [
+    ['e2e4', 'e4', 300, 100, 200],
+    ['d2d4', 'd4', 300, 100, 200],
+    ['g1f3', 'Nf3', 200, 50, 150],
+    ['c2c4', 'c4', 200, 50, 150],
+    ['b2b3', 'b3', 100, 20, 80],
+    ['g2g3', 'g3', 100, 20, 80],
+    ['f2f4', 'f4', 6, 0, 6],
+  ];
+  const table = new Map<string, ExplorerResponse>([[START_FEN, stats(moves)]]);
+  const stored = async (fens: string[]) => new Map(fens.flatMap((f) => (table.has(f) ? [[f, { data: table.get(f)!, exact: true }] as const] : [])));
+
+  it('scores every listed move, the rare ones too, at the same depth', async () => {
+    const listed = moves.map((m) => m[0]);
+    const r = await suggestMoves(stored, START_FEN, { data: table.get(START_FEN)!, exact: true }, 5, 'white', undefined, true, listed);
+    expect(r.moves.map((m) => m.uci).sort()).toEqual([...listed].sort());
+    expect(new Set(r.moves.map((m) => m.minReach))).toEqual(new Set([r.reach]));
+  });
+});
+

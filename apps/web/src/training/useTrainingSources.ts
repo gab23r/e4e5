@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import { api, type Grade, type ReviewCard, type TrainingMode } from '../api';
 import { cardsQuery, recordReview } from '../offline/reviews';
 import { chapterGraph, chapterRoot } from '../chapters';
-import { readKeys } from '../readingProgress';
+import { markReadIds, readKeys } from '../readingProgress';
 import { useSettings } from '../settings';
 import { graphOf, keptOf, movesOf, positionsFrom, positionsOf } from './graphCache';
 
@@ -43,6 +43,8 @@ export interface Source {
   pausedAt: (fen: string) => RepMove[];
   /** A move read in Apprendre: only those are learnt in the review (no move learnt there before). */
   isRead: (fen: string, uci: string) => boolean;
+  /** Marks a move as read (the review going on with a line not read yet: its moves are read). */
+  markRead: (fen: string, uci: string) => void;
   /** The repertoire's own name (`name` may add the chapter trained). */
   repertoireName: string;
   /**
@@ -131,6 +133,10 @@ export function useTrainingSources(ids: string[], from: string | null, shorten?:
           positions,
           pausedAt: (fen) => paused.get(fen) ?? [],
           isRead: (fen, uci) => read.has(`${fen} ${uci}`),
+          markRead: (fen, uci) => {
+            read.add(`${fen} ${uci}`);
+            markReadIds(id, data.moves, data.moves.filter((m) => m.fromFen === fen && m.uci === uci).map((m) => m.id));
+          },
           cardOf,
           stateOf: (fen, now) => positionReview(rep.movesAt(fen), times(fen), now),
           positionCard: (fen) => {

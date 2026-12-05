@@ -12,6 +12,7 @@ import { lineText, parseMoves } from '../components/lineText';
 import { useTableEngine } from '../engine/useEngine';
 import { useGaps } from '../useGaps';
 import { LEVEL_STEPS, topLevelMove, useBestMoves, useLevelDepth } from '../components/BestMoves';
+import { listedMoves } from '../components/LevelTable';
 import { ExplorerPanel } from '../components/ExplorerPanel';
 import { AnalysisToggle, useAnalysisToggle } from '../components/ToolCards';
 import { MoveTable } from '../components/MoveTable';
@@ -159,8 +160,6 @@ export function Explorer({ me }: { me: Me }) {
   // (as in the repertoire editor): on the opponent's turn each of its moves is scored for me, the
   // search starting after it. The best move is drawn on my turn only.
   const myTurn = (fen.split(' ')[1] === 'b' ? 'black' : 'white') === orientation;
-  const level = useBestMoves(fen, ex.speeds, ex.ratings, depth > 0, depth, orientation);
-  const levelBest = depth > 0 && myTurn ? topLevelMove(level.data) : undefined;
   /** Plays an engine line from the current position (follows the line when it matches). */
   const playMoves = (moves: PlayedMove[]) => {
     const follows = moves.every((m, i) => line[ply + i]?.uci === m.uci);
@@ -175,6 +174,10 @@ export function Explorer({ me }: { me: Me }) {
     () => groupByMove((repMoves.data ?? []).filter((r) => r.color === orientation)),
     [repMoves.data, orientation],
   );
+  // The moves of the table, all searched at the same depth.
+  const listed = listedMoves(lichess.data?.data, fen, orientation, (uci) => prepared.has(uci), best?.uci);
+  const level = useBestMoves(fen, ex.speeds, ex.ratings, depth > 0 && !!lichess.data, depth, orientation, listed);
+  const levelBest = depth > 0 && myTurn ? topLevelMove(level.data) : undefined;
   // The next moves in their order: the main one first, then the others trained, then the paused ones
   // (paused in every repertoire playing them). Main: one of my moves (the moves to remember, in the
   // repertoires of the side to move), main in each of them; an opponent's reply in my repertoires

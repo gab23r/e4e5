@@ -12,6 +12,7 @@ import { DrillActions, LineDone, QuizLine, SwipeBar, useMyMovesHere, type TrailD
 import { outcomeOf, type Outcome } from './Feedback';
 import type { Source } from './useTrainingSources';
 import { fmt, plural, t } from '../i18n';
+import { Button } from '../ui';
 
 interface Item {
   source: Source;
@@ -27,6 +28,11 @@ interface Question extends Item {
   lead?: { mine: RepMove; reply: RepMove };
   /** Replayed from the trail (id of the line's dot): nothing is recorded. */
   replay?: number;
+  /**
+   * The line going on past the moves read (asked at its end: "Continuer la ligne"): shown with its
+   * arrows, its moves marked as read in Apprendre.
+   */
+  discover?: boolean;
 }
 
 /** A line of this session, a dot of the trail left of the swipe bar (tap: come back to it). */
@@ -108,7 +114,8 @@ function restore(s: SavedReview | undefined, sources: Source[]): SavedReview | u
 }
 
 /** Why a line stops after my move: its end, the shortened lines, or a sequel already reviewed. */
-type LineEnd = 'end' | 'cut' | 'done';
+/** `unread`: the moves after it are not read yet in Apprendre (the line can go on, on demand). */
+type LineEnd = 'end' | 'cut' | 'done' | 'unread';
 /** Pause on the end of a line before the next one. */
 const LINE_END_MS = 1100;
 
@@ -238,6 +245,8 @@ export function ReviewMode({
   const jumpTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   /** The line just ended with the last answer (a badge until the next one). */
   const [lineDone, setLineDone] = useState(false);
+  /** The line stopped at its last moves read (more after them): where it can go on. */
+  const [unreadRest, setUnreadRest] = useState<{ done: Question; played: RepMove } | null>(null);
 
   // Learning steps are minutes long: re-check what is due regularly.
   useEffect(() => {
@@ -312,6 +321,7 @@ export function ReviewMode({
 
   const ask = (q: Question | null) => {
     setLineDone(false);
+    setUnreadRest(null);
     setCurrent(q);
     setRound((r) => r + 1);
   };
@@ -336,7 +346,7 @@ export function ReviewMode({
     }
     return item;
   };
-  const question = (item: Item, lead?: Question['lead']): Question => {
+  const question = (item: Item, lead?: Question['lead'], discover = false): Question => {
     const source = latest(item.source);
     const { fen } = item.target;
     // The moves to review (or to learn), else those due soon; none when finishing a line: any of them.
@@ -344,11 +354,13 @@ export function ReviewMode({
     const pending = source.stateOf(fen, now).pending;
     const soon = pending.length ? pending : source.stateOf(fen, now + SOON_MS).pending;
     const all = soon.length ? soon : source.rep.movesAt(fen);
-    // A move never learnt is asked only once read in Apprendre.
-    const known = all.filter((m) => source.cardOf(fen, m.uci) || source.isRead(fen, m.uci));
+    // A move never learnt is asked only once read in Apprendre (the line going on past them: any).
+    const known = discover ? [] : all.filter((m) => source.cardOf(fen, m.uci) || source.isRead(fen, m.uci));
     const pool = known.length ? known : all;
     const expected = pool[Math.floor(Math.random() * pool.length)]!;
-    return { source, target: item.target, expected, isNew: !source.cardOf(fen, expected.uci), lead };
+    // Never "new" (shown with its arrows): a move comes in the review only once read in Apprendre,
+    // so even its first time it is to find, as any review; past the moves read (`discover`): shown.
+    return { source, target: item.target, expected, isNew: discover, lead, ...(discover ? { discover } : {}) };
   };
 
   // First question, and questions becoming due while idle.
@@ -362,7 +374,8 @@ export function ReviewMode({
    * its next positions are not due (nor new ones read in Apprendre). When the
    * opponent has several replies, the branch reaching a position to review soonest.
    */
-  const nextAfter = (done: Item, played: RepMove): { next: Question | null; end?: LineEnd } => {
+  const nextAfter = (done: Item & { discover?: boolean }, played: RepMove): { next: Question | null; end?: LineEnd } => {
+    const discover = !!done.discover;
     const items = queue.items.filter((p) => !same(p, done));
     const { source } = done;
     const pending = new Set(items.filter((p) => p.source.id === source.id).map((p) => p.target.fen));
@@ -378,10 +391,19 @@ export function ReviewMode({
     const onLine = new Set([...done.target.path.map((m) => m.fromFen), done.target.fen, played.toFen]);
     // Opponent replies leading to a position to train, not already answered in this session
     // (unless it is waiting again in the queue).
+    // Seen: the reply read in Apprendre and one of my moves after it read or learnt (a move learnt
+    // before is known too); the line stops at the last moves read, unless going on past them.
+    const known = (fen: string) => source.rep.movesAt(fen).some((m) => source.cardOf(fen, m.uci) || source.isRead(fen, m.uci));
+    const learnt = (fen: string) => source.rep.movesAt(fen).some((m) => source.cardOf(fen, m.uci));
+    let unread = false;
     const options = source.rep.movesAt(played.toFen).flatMap((reply) => {
       const target = byFen.get(reply.toFen);
       if (!target || onLine.has(target.fen)) return [];
       if (!pending.has(target.fen) && answered.current.has(target.fen)) return [];
+      if (!discover && !learnt(target.fen) && !(source.isRead(played.toFen, reply.uci) && known(target.fen))) {
+        unread = true;
+        return [];
+      }
       return [{ reply, target, dist: distanceTo(source.rep, target.fen, pending) }];
     });
     if (options.length) {
@@ -393,7 +415,12 @@ export function ReviewMode({
       // The line as played (the previous moves, my move, the reply), not the path stored for the
       // position: reached by another move order (transposition), the board would jump to it.
       const target = { ...pick.target, path: [...done.target.path, played, pick.reply] };
-      return { next: question({ source, target }, { mine: played, reply: pick.reply }) };
+      return { next: question({ source, target }, { mine: played, reply: pick.reply }, discover) };
+    }
+    // Moves not read yet after it: the line can go on, on demand.
+    if (unread) {
+      const first = firstOf(items);
+      return { next: first ? question(lineStart(first)) : null, end: 'unread' };
     }
     // The line stops here: cut (a position of mine follows in the repertoire but is not trained),
     // or every sequel was already reviewed in this session, or its real end.
@@ -480,11 +507,38 @@ export function ReviewMode({
       return;
     }
     record(q, outcome, wrong);
+    // Past the moves read: the opponent's reply and my move are read now.
+    if (q.discover) {
+      const source = latest(q.source);
+      if (q.lead) source.markRead(q.lead.reply.fromFen, q.lead.reply.uci);
+      source.markRead(played.fromFen, played.uci);
+    }
     const { next, end } = nextAfter(q, played);
     if (next?.lead) return ask(next);
     closeLine();
     if (end) setLineDone(true);
+    // The line could go on past the moves read: offered, nothing comes by itself (Ligne suivante,
+    // or a swipe, for the next line).
+    if (end === 'unread') {
+      setUnreadRest({ done: q, played });
+      pending.current = () => {
+        pending.current = null;
+        pendingNext.current = null;
+        setNow(Date.now());
+        ask(next);
+      };
+      pendingNext.current = () => next;
+      return;
+    }
     later(() => next, end ? LINE_END_MS : JUMP_MS);
+  };
+  /** Continuer la ligne: past the moves read, shown with their arrows, read as they are played. */
+  const continueUnread = () => {
+    if (!unreadRest) return;
+    const { done, played } = unreadRest;
+    stopPending();
+    const { next } = nextAfter({ ...done, discover: true }, played);
+    ask(next);
   };
 
   /**
@@ -642,6 +696,14 @@ export function ReviewMode({
       viewing={cursor === null ? undefined : trail[cursor]}
       onOpen={onOpen}
       onTraining={backToTraining}
+      endActions={
+        unreadRest && lineDone ? (
+          <div className="row review-unread">
+            <Button variant="primary" icon="chevron" onClick={continueUnread}>{t('Continuer la ligne (pas encore lue)', 'Go on with the line (not read yet)')}</Button>
+            <Button onClick={() => pending.current?.()}>{t('Ligne suivante', 'Next line')}</Button>
+          </div>
+        ) : null
+      }
     />
   );
 }
@@ -689,6 +751,7 @@ function Drill({
   viewing,
   onOpen,
   onTraining,
+  endActions,
 }: {
   /** Changes with each question. Not used as a React key: the board must stay mounted. */
   round: number;
@@ -712,6 +775,8 @@ function Drill({
   onOpen: (id: number) => void;
   /** Tap on the training's dot (right of the handle while browsing): back to it. */
   onTraining: () => void;
+  /** Under the board at the end of a line (e.g. going on past the moves read). */
+  endActions?: React.ReactNode;
   /** The line ends with the move just played (shown until the next line). */
   lineDone: boolean;
 }) {
@@ -886,6 +951,7 @@ function Drill({
           onMove={asking && viewPly === null ? play : undefined}
         />
         {lineDone && played && <LineDone text={t('Ligne revue', 'Line reviewed')} />}
+        {endActions}
         {pausedMove && asking && (
           <div key={`p${retries}`} className="alt-bubble" role="status">
             ⏸ <strong><San san={pausedMove.san} nags={pausedMove.nags} /></strong>{' '}

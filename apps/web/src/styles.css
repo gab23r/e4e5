@@ -775,7 +775,8 @@ button.badge:focus-visible { outline: 2px solid currentColor; outline-offset: 1p
 .level-table .explorer thead tr:hover th { background: none; }
 .level-table button.sort { min-height: 0; padding: 0 2px; background: none; border: none; font-size: inherit; font-weight: inherit; color: inherit; gap: 2px; }
 .level-table button.sort:hover { color: var(--text); background: none; }
-.level-table button.sort.on { color: var(--level); }
+/* The column sorted by a click: in the text's colour (the others greyed), not violet. */
+.level-table button.sort.on { color: var(--text); }
 .level-table td.score-col { text-align: right; white-space: nowrap; width: 1%; }
 .level-table .score { display: inline-block; min-width: 46px; text-align: center; border-radius: 4px; padding: 1px 4px; font-variant-numeric: tabular-nums; background: var(--surface-3); color: var(--text-2); font-weight: 600; }
 .level-table .score.searched { background: color-mix(in srgb, var(--level) 22%, transparent); color: #dcc4ff; font-weight: 700; }
@@ -783,11 +784,6 @@ button.badge:focus-visible { outline: 2px solid currentColor; outline-offset: 1p
 .level-table .score.unsearched { background: transparent; color: var(--muted); font-weight: 400; }
 .level-table tr.level-top .score { outline: 1px solid var(--level); }
 .level-table .sf-tag { display: inline-grid; place-items: center; width: 18px; height: 18px; margin-left: 6px; vertical-align: middle; color: #fff; background: var(--engine); border: 1px solid var(--muted); border-radius: 4px; }
-.level-table td.unfold-col { width: 1%; padding: 0 2px; }
-.level-table .unfold { min-height: 0; width: 26px; height: 26px; padding: 0; background: none; border: none; color: var(--muted); }
-.level-table .unfold svg { transition: transform 0.15s; }
-.level-table .unfold.open svg { transform: rotate(90deg); }
-.level-table .unfold:hover { color: var(--text); background: var(--surface-2); }
 .level-table tr.level-detail { cursor: default; }
 .level-table tr.level-detail:hover td { background: none; }
 .level-table tr.level-detail td { border-top: none; padding: 0 6px 8px 12px; }
@@ -807,7 +803,8 @@ button.badge:focus-visible { outline: 2px solid currentColor; outline-offset: 1p
 .level-table td.san { white-space: nowrap; }
 .level-table .explorer .wdl { width: 34%; min-width: 40px; }
 .level-table .explorer .wdl .bar { min-width: 40px; }
-@media (max-width: 480px) { .level-table td.count .share { display: none; } }
+/* Phone: a shorter bar, the share of the games stays in view. */
+@media (max-width: 480px) { .level-table .explorer .wdl { width: 22%; min-width: 32px; } .level-table .explorer .wdl .bar { min-width: 32px; } .level-table > .explorer td { padding: 5px 4px; } }
 .rep-row .meta .known { color: var(--text); font-weight: 600; }
 /* Review: a bar under the board to swipe to the left for the next question, like Android's
    gesture bar (touch screens only). Sideways moves stay with the script, vertical ones scroll. */
