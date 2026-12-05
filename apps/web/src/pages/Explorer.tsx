@@ -116,6 +116,12 @@ export function Explorer({ me }: { me: Me }) {
   // The repertoires containing the position on the board (listed under the line).
   const posRepsAll = useQuery({ queryKey: ['explorer-pos-reps', fen], queryFn: () => api.positionChapters(fen) });
   const posReps = { data: posRepsAll.data?.filter((r) => r.color === orientation) };
+  // Transpositions: the moves not prepared here leading to a position of my repertoires of this
+  // side (reached there by another move order), e.g. 2…g6 after 1.e4 d6 2.d4 (the Pirc: 1.e4 g6 2.d4 d6).
+  const transpoAll = useQuery({ queryKey: ['explorer-transpo', fen], queryFn: () => api.transpositionsAt(fen) });
+  const transpositions = (transpoAll.data ?? [])
+    .map((x) => ({ ...x, chapters: x.chapters.filter((c) => c.color === orientation) }))
+    .filter((x) => x.chapters.length > 0);
   // Annotations of the moves of the line (from my repertoires): the moves of each position of the
   // line, same queries as above (cached), so going back and forth costs nothing.
   const pathPositions = useQueries({
@@ -296,10 +302,12 @@ export function Explorer({ me }: { me: Me }) {
     const out = nextMoves.map((g) => arrow(g.uci, g.paused ? 'paused' : 'repertoire', width(share.get(g.uci) ?? 0, 9)));
     // Orange: the missing moves only (those of "Coups manquants").
     for (const uci of missingHere) out.push(arrow(uci, 'popular', width(share.get(uci) ?? 0)));
+    // Transpositions: a thinner light green arrow (into a position of my repertoires).
+    for (const x of transpositions) out.push(arrow(x.uci, 'learned', 6));
     if (levelBest) out.push(arrow(levelBest.uci, 'level', 6));
     if (best) out.push(arrow(best.uci, 'engine', 4));
     return out;
-  }, [data, nextMoves, missingHere, best?.uci, levelBest?.uci]);
+  }, [data, nextMoves, missingHere, best?.uci, levelBest?.uci, transpoAll.data, orientation]);
 
   /** The line typed instead of the moves path (pencil, or "/"). */
   const [editing, setEditing] = useState(false);
@@ -463,6 +471,21 @@ export function Explorer({ me }: { me: Me }) {
                 </Link>
               ))}
             </div>
+          )}
+          {/* Transpositions: a click plays the move (into a position of my repertoires, another move order). */}
+          {transpositions.length > 0 && (
+            <p className="small-text explorer-transpo">
+              <span className="muted">{t('Transpositions : ', 'Transpositions: ')}</span>
+              {transpositions.map((x, i) => (
+                <span key={x.uci}>
+                  {i > 0 && ', '}
+                  <button type="button" className="link" onClick={() => play(x.uci)} title={x.chapters.map(chapterLabel).join(', ')}>
+                    <San san={x.san} />
+                  </button>{' '}
+                  <span className="muted">({x.chapters.map((c) => c.chapterName).join(', ')})</span>
+                </span>
+              ))}
+            </p>
           )}
           {/* The next moves of my repertoires here, as chips (as in the editor): a click plays the move,
               a drag makes it main or pauses it, a long press (right click) its actions, in every

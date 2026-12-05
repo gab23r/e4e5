@@ -578,7 +578,10 @@ function ErrorDeck({ reps }: { reps: Map<string, RepertoireSummary> }) {
   const training = useQuery({ queryKey: ['training-errors', since], queryFn: () => api.trainingErrors(since), staleTime: 0 });
   const errors = useMemo(() => {
     const ignored = new Set(ignoredSaved());
-    return (training.data ?? []).filter((e) => reps.get(e.repertoireId)?.active !== false && !ignored.has(errorId(e)));
+    // Only a wrong move actually played (not a hint, the solution or time up alone: nothing to put right).
+    return (training.data ?? []).filter(
+      (e) => e.played.some((u) => u !== e.uci) && reps.get(e.repertoireId)?.active !== false && !ignored.has(errorId(e)),
+    );
   }, [training.data, reps]);
   // "Tout afficher": every mistake as a list, instead of one card at a time.
   const [all, setAll] = useState(false);

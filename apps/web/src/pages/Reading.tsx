@@ -737,8 +737,13 @@ export function Reading({ me }: { me: Me }) {
    * the reading goes on there, on its position.
    */
   const moveToChapter = useMutation({
-    mutationFn: ({ m, to }: { m: StoredMove; to: string }) => api.moveMoveToChapter(m.chapterId, m.id, to),
-    onSuccess: async (r, { m, to }) => {
+    // `to`: a chapter, or the name of a new one (created starting on the move's position).
+    mutationFn: async ({ m, to }: { m: StoredMove; to: string | { name: string } }) => {
+      const target =
+        typeof to === 'string' ? to : (await api.createChapters(id, [{ name: to.name, pgn: `[FEN "${m.fromFen}"]\n[SetUp "1"]\n\n*` }]))[0]!.chapter.id;
+      return { r: await api.moveMoveToChapter(m.chapterId, m.id, target), to: target };
+    },
+    onSuccess: async ({ r, to }, { m }) => {
       const fresh = await api.repertoire(id);
       qc.setQueryData(['repertoire', id], fresh);
       const wasRead = new Set(readingOf(id).read);
@@ -828,8 +833,8 @@ export function Reading({ me }: { me: Me }) {
         label: t('Voir dans l’Explorer', 'See in the Explorer'),
         to: `/explorer?${new URLSearchParams({ line: [...lead, ...boardLine].map((x) => x.uci).join(','), ...(data.color === 'black' ? { color: 'black' } : {}) })}`,
       });
-    // To another chapter of the repertoire (with what follows it).
-    if (chapters.length > 1) items.push({ label: t('Déplacer ce coup dans un autre chapitre…', 'Move this move to another chapter…'), onClick: () => setMoving(m) });
+    // To another chapter of the repertoire (with what follows it), or to a new one.
+    items.push({ label: t('Déplacer dans un autre chapitre', 'Move to another chapter'), onClick: () => setMoving(m) });
     return items;
   };
   const empty = steps.length <= 2;
@@ -994,6 +999,7 @@ export function Reading({ me }: { me: Me }) {
           chapters={chapters.filter((c) => c.id !== moving.chapterId)}
           busy={moveToChapter.isPending}
           error={moveToChapter.error?.message}
+          suggested={label(moving, Math.max(0, boardLine.findIndex((x) => x.uci === moving.uci && x.fromFen === moving.fromFen)))}
           onPick={(to) => moveToChapter.mutate({ m: moving, to })}
           onClose={() => (moveToChapter.reset(), setMoving(null))}
         />
@@ -1373,12 +1379,16 @@ export function Reading({ me }: { me: Me }) {
   );
 }
 
-/** ⋮ › Déplacer ce coup dans un autre chapitre: the chapters of the repertoire to choose from. */
+/**
+ * ⋮ › Déplacer dans un autre chapitre: the other chapters of the repertoire, or a new one named here
+ * (it starts on the move's position).
+ */
 function MoveToChapterDialog({
   move,
   chapters,
   busy,
   error,
+  suggested,
   onPick,
   onClose,
 }: {
@@ -1386,11 +1396,15 @@ function MoveToChapterDialog({
   chapters: { id: string; name: string }[];
   busy: boolean;
   error?: string;
-  onPick: (chapterId: string) => void;
+  /** The name offered for a new chapter (the move, e.g. "6… Qf6"). */
+  suggested: string;
+  onPick: (to: string | { name: string }) => void;
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => ref.current?.showModal(), []);
+  const [name, setName] = useState(suggested);
+  const create = () => name.trim() && onPick({ name: name.trim() });
   return (
     <dialog ref={ref} className="game-detail" onClose={onClose} onClick={(e) => e.target === ref.current && ref.current?.close()}>
       <div className="game-detail-content stack">
@@ -1403,6 +1417,19 @@ function MoveToChapterDialog({
               {c.name}
             </Button>
           ))}
+          {/* Or a new chapter, starting on this position. */}
+          <div className="row move-to-new">
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && create()}
+              placeholder={t('Nouveau chapitre', 'New chapter')}
+              aria-label={t('Nom du nouveau chapitre', 'Name of the new chapter')}
+            />
+            <Button variant="primary" icon="plus" onClick={create} disabled={busy || !name.trim()}>
+              {t('Créer et déplacer', 'Create and move')}
+            </Button>
+          </div>
         </div>
         {error && <p className="error small-text">{error}</p>}
         <div className="row move-actions-footer">

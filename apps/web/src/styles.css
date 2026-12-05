@@ -1401,3 +1401,6 @@ a.card.study-line { position: relative; display: flex; align-items: center; gap:
 
 /* Apprendre, the eye closed: the moves after the board, gone back on the line, blurred (to find again). */
 .line-chip.veiled { filter: blur(5px); user-select: none; }
+/* Move a move: a new chapter named on the spot. */
+.move-to-new { gap: 8px; flex-wrap: nowrap; }
+.move-to-new input { flex: 1; min-width: 0; }

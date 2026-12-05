@@ -19,6 +19,7 @@ import {
   listRepertoires,
   moveChapters,
   moveMoveToChapter,
+  transpositionsAt,
   positionChapters,
   chapterMovesAt,
   reorderChapters,
@@ -274,6 +275,22 @@ describe('a move moved to another chapter', () => {
     expect(there.find((m) => m.uci === 'c2c3')).toMatchObject({ comment: 'Alapin', isMain: true });
     expect(result.ids.every((x) => x.to !== null)).toBe(true);
     await expect(moveMoveToChapter(db, 'u1', b.id, there.find((m) => m.uci === 'c2c3')!.id, b.id)).rejects.toThrow(DataError);
+  });
+});
+
+describe('transpositions', () => {
+  it('offers the moves leading to a position of the repertoires reached by another move order', async () => {
+    const rep = await createRepertoire(db, 'u1', { name: 'Noirs', color: 'black' });
+    const pirc = await createChapter(db, 'u1', rep.id, { name: 'Pirc' });
+    // 1.e4 g6 2.d4 d6 in the Pirc; 1.e4 d6 2.d4 Nf6 in another chapter.
+    await saveLine(db, 'u1', pirc.id, ['e2e4', 'g7g6', 'd2d4', 'd7d6']);
+    const other = await createChapter(db, 'u1', rep.id, { name: 'Autre' });
+    await saveLine(db, 'u1', other.id, ['e2e4', 'd7d6', 'd2d4', 'g8f6']);
+    const { moves } = await getChapter(db, 'u1', other.id);
+    const afterD4 = moves.find((m) => m.uci === 'd2d4')!.toFen;
+    const t = await transpositionsAt(db, 'u1', afterD4);
+    expect(t.map((x) => x.uci)).toEqual(['g7g6']); // 2…Nf6 is prepared here: not a transposition
+    expect(t[0]!.chapters.map((c) => c.chapterName)).toEqual(['Pirc']);
   });
 });
 

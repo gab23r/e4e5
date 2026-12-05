@@ -431,6 +431,8 @@ export interface Api {
   opening: (line: string) => Promise<{ eco: string; name: string } | null>;
   positionChapters: (fen: string) => Promise<PositionChapter[]>;
   chapterMovesAt: (fen: string) => Promise<ChapterMoveHere[]>;
+  /** The moves not prepared here leading to a position of the repertoires (reached there by another move order). */
+  transpositionsAt: (fen: string) => Promise<{ uci: string; san: string; toFen: string; chapters: { chapterId: string; chapterName: string; repertoireId: string; repertoireName: string; color: Color }[] }[]>;
   syncState: () => Promise<SyncState>;
   startSync: (source: 'chesscom' | 'lichess') => Promise<SyncJob>;
   gamesReport: (days: number, speeds: string[]) => Promise<GamesReport>;

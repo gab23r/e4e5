@@ -76,3 +76,19 @@ export function playSanOn(pos: Position, san: string): PlayedMove | null {
 export function playUci(fen: string, uci: string): PlayedMove | null {
   return playUciOn(positionFromFen(fen), uci);
 }
+
+/** Every legal move of a position (a pawn reaching the last rank: the queen's promotion only). */
+export function legalMoves(fen: string): PlayedMove[] {
+  const pos = positionFromFen(fen);
+  const out: PlayedMove[] = [];
+  for (const [from, dests] of pos.allDests()) {
+    const piece = pos.board.get(from);
+    for (const to of dests) {
+      const last = squareRank(to) === 0 || squareRank(to) === 7;
+      const uci = makeSquare(from) + makeSquare(to) + (piece?.role === 'pawn' && last ? 'q' : '');
+      const m = playUci(fen, uci);
+      if (m && !out.some((x) => x.uci === m.uci)) out.push(m);
+    }
+  }
+  return out;
+}

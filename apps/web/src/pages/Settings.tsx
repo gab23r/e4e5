@@ -6,7 +6,7 @@ import type { Me, TrainingSummary } from '../api';
 import { RatingRange } from '../components/RatingRange';
 import { depthPct, explorerParams, SPEED_CHOICES, SPEED_NAMES, useSettings, type LearnOrder, type SpeedChoice } from '../settings';
 import { fmt, lang, setLang, t, type Lang } from '../i18n';
-import { PageHeader, plural, Tabs } from '../ui';
+import { Button, PageHeader, plural, Tabs } from '../ui';
 import { useTrainingSummary } from '../useTrainingSummary';
 
 const PERIODS = [
@@ -20,6 +20,8 @@ const GAME_SPEEDS = ['bullet', 'blitz', 'rapid', 'classical', 'daily'];
 /** Paramètres: the app's settings (games analysed, statistics, training, board). Accounts: Account page. */
 export function Settings({ me }: { me: Me }) {
   const settings = useSettings();
+  /** Today's lines to study chosen again (Réinitialiser): said once done. */
+  const [linesReset, setLinesReset] = useState(false);
   const ex = explorerParams(me, settings.speed, settings.range);
   useScrollToHash();
 
@@ -153,6 +155,29 @@ export function Settings({ me }: { me: Me }) {
             <option value="frequency">{t('Les plus jouées à mon niveau', 'Most played at my level')}</option>
             <option value="repertoire">{t('Ordre du répertoire (PGN)', 'Repertoire order (PGN)')}</option>
           </select>
+        </div>
+        {/* Today's lines are kept until the next day, the lines put aside (×) for good: chosen again. */}
+        <div className="setting">
+          <div className="what">
+            <strong>{t('Lignes à étudier aujourd’hui', 'Lines to study today')}</strong>
+            <div className="hint">
+              {t(
+                'Choisies une fois par jour, et celles écartées (×) ne reviennent plus. Les choisir à nouveau, celles écartées comprises.',
+                'Chosen once a day, and the ones put aside (×) never come back. Choose them again, the ones put aside included.',
+              )}
+            </div>
+          </div>
+          <Button
+            size="sm"
+            onClick={() => {
+              localStorage.removeItem('studyLinesToday5');
+              localStorage.removeItem('studyLinesIgnored');
+              setLinesReset(true);
+            }}
+            disabled={linesReset}
+          >
+            {linesReset ? t('Réinitialisées ✓', 'Reset ✓') : t('Réinitialiser', 'Reset')}
+          </Button>
         </div>
         <div className="setting">
           <div className="what">

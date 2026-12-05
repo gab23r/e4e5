@@ -6,6 +6,7 @@
  */
 import {
   fenKey,
+  legalMoves,
   mergeChapterMoves,
   pathTo,
   pgnToMoves,
@@ -645,6 +646,38 @@ export async function chapterMovesAt(db: Db, userId: string, fen: string) {
     .innerJoin(chapters, eq(repMoves.chapterId, chapters.id))
     .innerJoin(repertoires, eq(chapters.repertoireId, repertoires.id))
     .where(and(eq(chapters.userId, userId), eq(repMoves.fromFen, key)));
+}
+
+/**
+ * Transpositions: the legal moves of this position not prepared here but leading to a position of
+ * the user's repertoires (reached there by another move order, e.g. 2…g6 after 1.e4 d6 2.d4, the
+ * Pirc having 1.e4 g6 2.d4 d6), with the chapters having that position.
+ */
+export async function transpositionsAt(db: Db, userId: string, fen: string) {
+  const key = positionKey(fen);
+  const moves = legalMoves(key);
+  if (!moves.length) return [];
+  const byTo = new Map(moves.map((m) => [m.toFen, m]));
+  const tos = [...byTo.keys()];
+  const prepared = new Set(
+    (await db.select({ uci: repMoves.uci }).from(repMoves).innerJoin(chapters, eq(repMoves.chapterId, chapters.id)).where(and(eq(chapters.userId, userId), eq(repMoves.fromFen, key)))).map((r) => r.uci),
+  );
+  const rows = await db
+    .selectDistinct({ fromFen: repMoves.fromFen, toFen: repMoves.toFen, chapterId: chapters.id, chapterName: chapters.name, repertoireId: repertoires.id, repertoireName: repertoires.name, color: repertoires.color })
+    .from(repMoves)
+    .innerJoin(chapters, eq(repMoves.chapterId, chapters.id))
+    .innerJoin(repertoires, eq(chapters.repertoireId, repertoires.id))
+    .where(and(eq(chapters.userId, userId), or(inArray(repMoves.fromFen, tos), inArray(repMoves.toFen, tos))));
+  const found = new Map<string, { uci: string; san: string; toFen: string; chapters: { chapterId: string; chapterName: string; repertoireId: string; repertoireName: string; color: Color }[] }>();
+  for (const r of rows)
+    for (const f of [r.fromFen, r.toFen]) {
+      const m = byTo.get(f);
+      if (!m || prepared.has(m.uci)) continue;
+      const e = found.get(m.uci) ?? { uci: m.uci, san: m.san, toFen: m.toFen, chapters: [] };
+      if (!e.chapters.some((c) => c.chapterId === r.chapterId)) e.chapters.push({ chapterId: r.chapterId, chapterName: r.chapterName, repertoireId: r.repertoireId, repertoireName: r.repertoireName, color: r.color as Color });
+      found.set(m.uci, e);
+    }
+  return [...found.values()];
 }
 
 /**

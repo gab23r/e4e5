@@ -12,6 +12,7 @@
 import { fenKey, positionFromFen, REACH_STEPS, suggestMoves } from '@e4e5/core';
 import {
   chapterMovesAt,
+  transpositionsAt,
   createChapters,
   createRepertoire,
   DataError,
@@ -191,6 +192,7 @@ export const localApi = {
   moveMoveToChapter: (id, moveId, target) => run(async (db) => moveMoveToChapter(db, LOCAL_USER, id, moveId, target)),
   positionChapters: (fen) => run(async (db) => positionChapters(db, LOCAL_USER, fen)),
   chapterMovesAt: (fen) => run(async (db) => chapterMovesAt(db, LOCAL_USER, fen)),
+  transpositionsAt: (fen) => run(async (db) => transpositionsAt(db, LOCAL_USER, fen)),
   cards: () => run(async (db) => listCards(db, LOCAL_USER)),
   review: (id, answer) => run(async (db) => recordAnswer(db, LOCAL_USER, id, answer)),
   reviewNow: (id, fen) => run(async (db) => reviewNow(db, LOCAL_USER, id, fen)),
