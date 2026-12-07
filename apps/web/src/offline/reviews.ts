@@ -174,11 +174,3 @@ export function subscribePending(f: () => void) {
     listeners.delete(f);
   };
 }
-
-/** Forgets the user's queued answers (logging out). */
-export async function dropPendingReviews() {
-  const q = await load();
-  queue = q.filter((r) => r.userId !== userId);
-  await save();
-  notify();
-}

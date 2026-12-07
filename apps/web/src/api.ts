@@ -435,7 +435,7 @@ export interface Api {
   transpositionsAt: (fen: string) => Promise<{ uci: string; san: string; toFen: string; chapters: { chapterId: string; chapterName: string; repertoireId: string; repertoireName: string; color: Color }[] }[]>;
   syncState: () => Promise<SyncState>;
   startSync: (source: 'chesscom' | 'lichess') => Promise<SyncJob>;
-  gamesReport: (days: number, speeds: string[]) => Promise<GamesReport>;
+  gamesReport: (days: number, speeds: string[], names?: boolean) => Promise<GamesReport>;
   dismissInbox: (key: string) => Promise<{ ok: true }>;
   restoreInbox: () => Promise<{ ok: true }>;
   reviewNow: (id: string, fen: string) => Promise<{ ok: true }>;

@@ -13,6 +13,8 @@ export interface ReportQuery {
   /** Games of the last `days` days (0: all). */
   days: number;
   speeds: string[];
+  /** false: no opening names (the table of names is not needed, e.g. only counting the errors). */
+  names?: boolean;
 }
 
 const MAX_ITEMS = 40;
@@ -75,7 +77,7 @@ export async function gamesReport(db: Db, userId: string, q: ReportQuery) {
   const openings = new Map<string, OpeningStats>();
   for (const r of reports) {
     const result = r.game.result;
-    const opening = openingOf(r.game.moves);
+    const opening = q.names === false ? null : openingOf(r.game.moves);
     if (opening) {
       const key = `${r.game.color}|${opening.family}`;
       let o = openings.get(key);

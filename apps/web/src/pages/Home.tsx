@@ -27,7 +27,7 @@ import { useGaps } from '../useGaps';
 import { BOTS, useOpponent } from '../opponent';
 import { useSettings } from '../settings';
 import { Button, Icon, plural } from '../ui';
-import { DAY, dayOf, useAnswers, WEEKS } from '../activity';
+import { DAY, dayOf, streakOf, useAnswers, WEEKS } from '../activity';
 
 
 export function Home({ me }: { me: Me }) {
@@ -248,19 +248,6 @@ export function todo(due: number, fresh: number, form: 'long' | 'short'): string
         : t(plural(fresh, 'étudiée', 'étudiées'), `${fmt(fresh)} studied`)),
   ].filter(Boolean);
   return long ? `${parts.join(t(' et ', ' and '))}${t(' aujourd’hui.', ' today.')}` : parts.join(' · ');
-}
-
-/** Days in a row with at least one answer, up to today (or yesterday, today not played yet). */
-function streakOf(answers: { at: number }[]): number {
-  const days = new Set(answers.map((a) => dayOf(a.at)));
-  let day = dayOf(Date.now());
-  if (!days.has(day)) day = dayOf(day - DAY / 2);
-  let n = 0;
-  while (days.has(day)) {
-    n++;
-    day = dayOf(day - DAY / 2);
-  }
-  return n;
 }
 
 /**

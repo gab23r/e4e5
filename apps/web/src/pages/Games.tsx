@@ -3,8 +3,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, type GamesReport, type RepertoireSummary, type Results } from '../api';
+import { useGamesReport } from '../useGamesReport';
 import { GameErrorCard } from '../components/GameErrorCard';
-import { GameSyncInline, useGameSync } from '../components/GameSync';
+import { GameSyncInline } from '../components/GameSync';
 import { fmt, t } from '../i18n';
 import { SPEED_NAMES, useSettings } from '../settings';
 import { Button, EmptyState, PageHeader, plural } from '../ui';
@@ -20,22 +21,6 @@ const score = (r: Results) => {
   return n ? (r.win + r.draw / 2) / n : 0;
 };
 
-/**
- * The games compared with the repertoires (period and speeds of the settings). Shared by this
- * page (my errors in it) and the badge of its tab (same query, computed once).
- */
-export function useGamesReport() {
-  const { gamesDays, gamesSpeeds } = useSettings();
-  const { state, running } = useGameSync();
-  // The games stored: a sync that brought new ones gives a new report (not the cached one).
-  const stored = Object.values(state?.counts ?? {}).reduce((a, b) => a + b, 0);
-  return useQuery({
-    queryKey: ['games-report', gamesDays, gamesSpeeds, running, stored],
-    queryFn: () => api.gamesReport(gamesDays, gamesSpeeds),
-    enabled: !running,
-    staleTime: 60_000,
-  });
-}
 
 /** Mes parties: my errors to fix (moves played instead of the prepared ones), score per repertoire, and the first moves outside the repertoires. */
 export function Games() {

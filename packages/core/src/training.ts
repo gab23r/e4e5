@@ -152,12 +152,6 @@ export function groupLines<T extends { fen: string; path: RepMove[] }>(ordered: 
   return lines;
 }
 
-/** The first `lines` whole lines of `ordered` (see groupLines), flattened. */
-export function pickNewLines<T extends { fen: string; path: RepMove[] }>(ordered: T[], lines: number): { chosen: T[]; lines: number } {
-  const picked = groupLines(ordered).slice(0, lines);
-  return { chosen: picked.flat(), lines: picked.length };
-}
-
 /** Review state of one of my moves (a move card), as far as the scheduling needs it. */
 export interface MoveCardTimes {
   /** Next review (ms). */

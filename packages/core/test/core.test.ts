@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  groupLines,
   analyzeGame,
   GameLine,
   gameMovesFromPgn,
   lineStarts,
   mergeChapterMoves,
   pathTo,
-  pickNewLines,
   trainingPositions,
   trainingRepertoire,
   bucketsFor,
@@ -271,13 +271,11 @@ describe('new lines to learn', () => {
     // My answers after 1. e4 e5 (2. Nf3), 1... c5 (2. Nf3) and 1... e6 (2. d4): three lines.
     const rep = new Repertoire('white', pgnToMoves('1. e4 e5 (1... c5 2. Nf3 d6 3. d4) (1... e6 2. d4) 2. Nf3 Nc6 3. Bb5 *').moves);
     const positions = trainingPositions(rep);
-    const one = pickNewLines(positions, 1);
-    expect(one.lines).toBe(1);
+    const lines = groupLines(positions);
     // The first line from the start: 1. e4, then the main line (2. Nf3, 3. Bb5).
-    expect(one.chosen.map((p) => rep.movesAt(p.fen)[0]!.san)).toEqual(['e4', 'Nf3', 'Bb5']);
-    const all = pickNewLines(positions, 10);
-    expect(all.lines).toBe(3);
-    expect(all.chosen).toHaveLength(positions.length);
+    expect(lines[0]!.map((p) => rep.movesAt(p.fen)[0]!.san)).toEqual(['e4', 'Nf3', 'Bb5']);
+    expect(lines).toHaveLength(3);
+    expect(lines.flat()).toHaveLength(positions.length);
     expect(lineStarts(positions, (f) => positions.some((p) => p.fen === f))).toHaveLength(3);
   });
 });

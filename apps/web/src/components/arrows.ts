@@ -34,6 +34,3 @@ export const BRUSHES = {
   /** White arrow drawn just under the next move, slightly wider: a thin outline. */
   outline: { key: 'outline', color: '#ffffff', opacity: 1, lineWidth: 10 },
 };
-
-/** Extra width (chessground lineWidth units) of the outline around the next move. */
-export const OUTLINE_EXTRA = 1.3;

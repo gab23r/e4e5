@@ -43,7 +43,7 @@ self.addEventListener('fetch', (event) => {
   else if (under(url.pathname, 'icons/') || under(url.pathname, 'bots/') || url.pathname === `${BASE}manifest.webmanifest`) event.respondWith(staleWhileRevalidate(event, req));
 });
 
-/** Caches index.html and the files it references (entry script, CSS), and drops stale assets. */
+/** Caches index.html and every file of the build (assets.json), and drops stale assets. */
 async function cacheShell(response) {
   const cache = await caches.open(CACHE);
   const res = response ?? (await fetch(SHELL, { cache: 'no-cache' }));
@@ -51,11 +51,17 @@ async function cacheShell(response) {
   const html = await res.clone().text();
   await cache.put(SHELL, res);
   const used = new Set([...html.matchAll(/(?:src|href)="([^"]*\/assets\/[^"]+)"/g)].map((m) => new URL(m[1], self.location.origin + BASE).pathname));
+  // Every file of the build (assets.json, written by vite.config.ts), not only the entry: the
+  // pages and modules loaded later (database, training…) must be there offline too.
+  const list = await fetch(`${BASE}assets.json`, { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null), () => null);
+  for (const file of list ?? []) used.add(BASE + file);
   await Promise.all(
     [...used].map(async (path) => {
       if (!(await cache.match(path))) await cache.add(path).catch(() => {});
     }),
   );
+  // Without the list, the files to keep are not known: nothing is dropped.
+  if (!list) return;
   for (const req of await cache.keys()) {
     const path = new URL(req.url).pathname;
     if (under(path, 'assets/') && !used.has(path) && !path.match(/\.(woff2?|png|svg|jpg)$/)) await cache.delete(req);

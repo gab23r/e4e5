@@ -204,10 +204,10 @@ export const localApi = {
   answersSince: (since) => run(async (db) => answersSince(db, LOCAL_USER, since)),
   syncState: () => run(async (db) => syncStatus(db, await localUser(db))),
   startSync: (source) => run(async (db) => startSync(db, await localUser(db), source, SOURCES, (e) => console.warn(`${source} sync failed`, e))),
-  gamesReport: (days, speeds) =>
+  gamesReport: (days, speeds, names = true) =>
     run(async (db) => {
-      await loadOpenings();
-      return gamesReport(db, LOCAL_USER, { days, speeds });
+      if (names) await loadOpenings();
+      return gamesReport(db, LOCAL_USER, { days, speeds, names });
     }),
   dismissInbox: (key) => run(async (db) => dismissInbox(db, LOCAL_USER, key)),
   restoreInbox: () => run(async (db) => restoreInbox(db, LOCAL_USER)),

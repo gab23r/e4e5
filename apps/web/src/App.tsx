@@ -1,5 +1,5 @@
 import { useIsRestoring, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { api } from './api';
 import { startReviewSync } from './offline/reviews';
@@ -7,16 +7,34 @@ import { InstallPrompt } from './components/InstallPrompt';
 import { useTrainingSummary } from './useTrainingSummary';
 import { streakOf, useAnswers } from './activity';
 import type { Me } from './api';
-import { Explorer } from './pages/Explorer';
 import { Home } from './pages/Home';
-import { Games, useGamesReport } from './pages/Games';
-import { LichessCallback } from './pages/LichessCallback';
 import { Reading } from './pages/Reading';
-import { Repertoires } from './pages/Repertoires';
-import { NewRepertoire } from './pages/NewRepertoire';
-import { Account } from './pages/Account';
-import { Settings } from './pages/Settings';
-import { Training } from './pages/Training';
+import { useGamesReport } from './useGamesReport';
+
+// The other pages load on first visit (Home and Reading are the usual landings), and in the
+// background once the app is idle, so that opening a tab never waits.
+const pages = {
+  Explorer: () => import('./pages/Explorer').then((m) => ({ default: m.Explorer })),
+  Games: () => import('./pages/Games').then((m) => ({ default: m.Games })),
+  LichessCallback: () => import('./pages/LichessCallback').then((m) => ({ default: m.LichessCallback })),
+  Repertoires: () => import('./pages/Repertoires').then((m) => ({ default: m.Repertoires })),
+  NewRepertoire: () => import('./pages/NewRepertoire').then((m) => ({ default: m.NewRepertoire })),
+  Account: () => import('./pages/Account').then((m) => ({ default: m.Account })),
+  Settings: () => import('./pages/Settings').then((m) => ({ default: m.Settings })),
+  Training: () => import('./pages/Training').then((m) => ({ default: m.Training })),
+};
+const Explorer = lazy(pages.Explorer);
+const Games = lazy(pages.Games);
+const LichessCallback = lazy(pages.LichessCallback);
+const Repertoires = lazy(pages.Repertoires);
+const NewRepertoire = lazy(pages.NewRepertoire);
+const Account = lazy(pages.Account);
+const Settings = lazy(pages.Settings);
+const Training = lazy(pages.Training);
+function prefetchPages() {
+  const idle = window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 2000));
+  idle(() => Object.values(pages).forEach((load) => void load().catch(() => {})));
+}
 import { t } from './i18n';
 import { AppbarSlot, Button, Icon, Menu, plural, type IconName } from './ui';
 
@@ -88,7 +106,7 @@ function Badge({ n, label }: { n: number; label: string }) {
 
 /** Mes parties: the errors of my games (moves played instead of the prepared ones), not ignored. */
 function GamesBadge() {
-  const n = useGamesReport().data?.inbox.errorCount ?? 0;
+  const n = useGamesReport({ names: false }).data?.inbox.errorCount ?? 0;
   return <Badge n={n} label={t(`${plural(n, 'erreur', 'erreurs')} dans vos parties`, `${plural(n, 'error', 'errors')} in your games`)} />;
 }
 
@@ -101,6 +119,7 @@ export function App() {
   const userId = me.data?.id;
   // Training answers waiting in the queue are recorded from here.
   useEffect(() => (userId ? startReviewSync(qc, userId) : undefined), [qc, userId]);
+  useEffect(prefetchPages, []);
   // Badge of the Entraîner tab: lines to review today, plus the lines studied in Apprendre not
   // reviewed yet (no daily quota).
   const summary = useTrainingSummary(me.data);
@@ -163,6 +182,7 @@ export function App() {
 
       <AppbarSlot.Provider value={slot}>
       <main className="page">
+        <Suspense fallback={null}>
         <Routes>
           <Route path="/" element={<Home me={me.data} />} />
           <Route path="/games" element={<Games />} />
@@ -187,6 +207,7 @@ export function App() {
           <Route path="/stats" element={<Redirect to="/games" />} />
           <Route path="*" element={<Redirect to="/" />} />
         </Routes>
+        </Suspense>
       </main>
       </AppbarSlot.Provider>
 

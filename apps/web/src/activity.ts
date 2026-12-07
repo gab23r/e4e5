@@ -33,8 +33,13 @@ export function useAnswers(enabled = true) {
  */
 export function streakOf(answers: { at: number }[] | undefined): number {
   const days = new Set((answers ?? []).map((a) => dayOf(a.at)));
-  const today = dayOf(Date.now());
-  let streak = 0;
-  for (let d = days.has(today) ? today : today - DAY; days.has(d); d -= DAY) streak++;
-  return streak;
+  // Back half a day, then to its midnight: a day is not always 24 h (summer time).
+  let day = dayOf(Date.now());
+  if (!days.has(day)) day = dayOf(day - DAY / 2);
+  let n = 0;
+  while (days.has(day)) {
+    n++;
+    day = dayOf(day - DAY / 2);
+  }
+  return n;
 }

@@ -40,9 +40,3 @@ export function bucketsFor(rating: number): number[] {
 export function totalGames(x: { white: number; draws: number; black: number }): number {
   return x.white + x.draws + x.black;
 }
-
-/** Lichess sometimes encodes castling as king-takes-rook; use e1g1 style. */
-export function normaliseExplorerUci(uci: string, san: string): string {
-  if (!san.startsWith('O-O')) return uci;
-  return ({ e1h1: 'e1g1', e1a1: 'e1c1', e8h8: 'e8g8', e8a8: 'e8c8' } as Record<string, string>)[uci] ?? uci;
-}

@@ -9,7 +9,6 @@
 import { createEmptyCard, fsrs, Rating, type CardInput } from 'ts-fsrs';
 
 export type Grade = 'again' | 'hard' | 'good' | 'easy';
-export const GRADES = ['again', 'hard', 'good', 'easy'] as const satisfies readonly Grade[];
 
 /** A ts-fsrs card as JSON (dates as ISO strings), as stored and sent over the network. */
 export type FsrsCard = Record<string, unknown>;

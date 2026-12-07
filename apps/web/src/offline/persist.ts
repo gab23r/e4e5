@@ -49,9 +49,3 @@ export const persistOptions = {
     shouldDehydrateQuery: (q: Query) => q.state.data !== undefined && KEPT.includes(String(q.queryKey[0])),
   },
 };
-
-/** Forgets the data kept on the device (logging out, another account). */
-export async function clearOfflineData(qc: QueryClient) {
-  qc.clear();
-  await persister.removeClient();
-}
