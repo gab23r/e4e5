@@ -19,9 +19,14 @@ interface RepertoireReading {
 
 const KEY = 'readingProgress';
 
+// Parsed once per stored value: the reading page reads it on every render.
+let cache: { raw: string; all: Record<string, RepertoireReading> } | null = null;
+
 function load(): Record<string, RepertoireReading> {
   try {
-    return JSON.parse(localStorage.getItem(KEY) ?? '{}') as Record<string, RepertoireReading>;
+    const raw = localStorage.getItem(KEY) ?? '{}';
+    if (cache?.raw !== raw) cache = { raw, all: JSON.parse(raw) as Record<string, RepertoireReading> };
+    return cache.all;
   } catch {
     return {};
   }
@@ -44,7 +49,11 @@ export function readingOf(repertoireId: string): RepertoireReading {
  * ones, nor those only reached through them (as in the training). Per chapter, from its start (the
  * position no move of it leads to).
  */
+const countedCache = new WeakMap<StoredMove[], StoredMove[]>();
+
 export function countedMoves(moves: StoredMove[]): StoredMove[] {
+  const known = countedCache.get(moves);
+  if (known) return known;
   const out: StoredMove[] = [];
   const byChapter = new Map<string, StoredMove[]>();
   for (const m of moves) (byChapter.get(m.chapterId) ?? byChapter.set(m.chapterId, []).get(m.chapterId)!).push(m);
@@ -61,6 +70,7 @@ export function countedMoves(moves: StoredMove[]): StoredMove[] {
         if (!seen.has(m.toFen)) seen.add(m.toFen), stack.push(m.toFen);
       }
   }
+  countedCache.set(moves, out);
   return out;
 }
 

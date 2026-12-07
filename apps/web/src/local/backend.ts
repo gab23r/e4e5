@@ -41,6 +41,7 @@ import {
   openingOfUcis,
   PUBLIC_SOURCES,
   restoreInbox,
+  prepareOpenings,
   setOpeningsTable,
   startSync,
   syncStatus,
@@ -117,7 +118,10 @@ async function localUser(db: LocalDb) {
 /** The table of opening names, loaded with the code the first time it is needed (~100 Ko). */
 let openings: Promise<void> | null = null;
 const loadOpenings = () =>
-  (openings ??= import('../../../../packages/data/seed/openings.tsv?raw').then((m) => setOpeningsTable(() => m.default)));
+  (openings ??= import('../../../../packages/data/seed/openings.tsv?raw').then((m) => {
+    setOpeningsTable(() => m.default);
+    return prepareOpenings();
+  }));
 
 /** The statistics files of the settings are not on the device (or the position is not in them). */
 function notOnDevice(): never {

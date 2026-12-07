@@ -128,10 +128,12 @@ export function Board({ fen, orientation, lastMove, lastMoveNags, shapes = NO_SH
   // put the pieces back.
   const badge = lastMove ? nagBadge(lastMove.slice(2, 4) as Key, orientation, lastMoveNags) : null;
   const badgeKey = badge && `${lastMove}${badge.customSvg!.html}`;
+  // Callers often rebuild equal arrows on each render: redrawing them mid-drag costs frames.
+  const shapesKey = JSON.stringify(shapes) + (badgeKey ?? '');
   useEffect(() => {
     cg.current?.setAutoShapes(badge ? [...shapes, badge] : shapes);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shapes, badgeKey]);
+  }, [shapesKey]);
 
   useEffect(() => {
     if (!rejected) return;

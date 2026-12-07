@@ -11,7 +11,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { DrawShape } from 'chessground/draw';
 import type { Key } from 'chessground/types';
 import { api, type Gap, type Me, type StoredMove } from '../api';
-import { markRead, markReadIds, markUnread, readingOf, shareRead } from '../readingProgress';
+import { countedMoves, markRead, markReadIds, markUnread, readingOf } from '../readingProgress';
 import { chapterForLine, chapterForPosition, chapterRoot, playLine } from '../chapters';
 import { ChapterBar } from '../components/ChapterBar';
 import { Suggestions } from '../components/Suggestions';
@@ -770,6 +770,12 @@ export function Reading({ me }: { me: Me }) {
     onOrganize: () => setOrganizing(true),
     ignoredCount: data ? (gaps.data?.[data.color]?.ignored?.[id] ?? 0) : 0,
   });
+  // The moves the share read counts, per chapter: a walk of the whole repertoire, so only when it changes.
+  const countedByChapter = useMemo(() => {
+    const byChapter = new Map<string, StoredMove[]>();
+    for (const m of countedMoves(data?.moves ?? [])) (byChapter.get(m.chapterId) ?? byChapter.set(m.chapterId, []).get(m.chapterId)!).push(m);
+    return byChapter;
+  }, [data?.moves]);
   if (isLoading) return <div className="reading"><p className="muted">{t('Chargement…', 'Loading…')}</p></div>;
   if (error || !data) return <div className="reading"><p className="error">{t('Impossible de charger le répertoire.', 'Could not load the repertoire.')}</p></div>;
 
@@ -993,7 +999,10 @@ export function Reading({ me }: { me: Me }) {
     return active.length >= 2 && active.some(notRead);
   };
   const unseen = (m: RepMove) => !quiz && 'id' in m && (m as StoredMove).id > 0 && !(m as StoredMove).paused && (notRead(m) || altUnread(m.toFen));
-  const readPct = (moves: StoredMove[]) => Math.floor(100 * shareRead(reading, moves));
+  const readPct = (counted: StoredMove[]) => (counted.length ? Math.floor((100 * counted.filter((m) => readIds.has(m.id)).length) / counted.length) : 0);
+  const repertoirePct = readPct([...countedByChapter.values()].flat());
+  const pctByChapter = new Map([...countedByChapter].map(([chapterId, counted]) => [chapterId, readPct(counted)]));
+  const chapterPct = (chapterId: string) => pctByChapter.get(chapterId) ?? 0;
 
   return (
     <div className="reading">
@@ -1014,8 +1023,8 @@ export function Reading({ me }: { me: Me }) {
         backInHistory
         title={data.name}
         subtitle={t(
-          `${data.color === 'white' ? 'Blancs' : 'Noirs'} · ${plural(chapters.length, 'chapitre', 'chapitres')} · ${readPct(data.moves)} % vu`,
-          `${data.color === 'white' ? 'White' : 'Black'} · ${plural(chapters.length, 'chapter', 'chapters')} · ${readPct(data.moves)}% seen`,
+          `${data.color === 'white' ? 'Blancs' : 'Noirs'} · ${plural(chapters.length, 'chapitre', 'chapitres')} · ${repertoirePct} % vu`,
+          `${data.color === 'white' ? 'White' : 'Black'} · ${plural(chapters.length, 'chapter', 'chapters')} · ${repertoirePct}% seen`,
         )}
         menu={menu.items}
       />
@@ -1034,7 +1043,7 @@ export function Reading({ me }: { me: Me }) {
           onSelect={(c) => setParams({ chapter: c }, { replace: true })}
           organizing={organizing}
           onOrganize={setOrganizing}
-          label={(c) => t(`(${readPct(data.moves.filter((m) => m.chapterId === c.id))} %)`, `(${readPct(data.moves.filter((m) => m.chapterId === c.id))}%)`)}
+          label={(c) => t(`(${chapterPct(c.id)} %)`, `(${chapterPct(c.id)}%)`)}
           extra={
             chapters.length > 0 && (
               <>

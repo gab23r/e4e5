@@ -5,6 +5,7 @@ import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
+import { ApiError } from './api';
 import { App } from './App';
 import { keepOfflineQueries, persistOptions } from './offline/persist';
 import { isNative } from './native';
@@ -18,7 +19,12 @@ if (isNative()) void import('./local/lichessLogin').then((m) => m.listenForLiche
 
 const queryClient = new QueryClient({
   defaultOptions: {
-    queries: { refetchOnWindowFocus: false },
+    queries: {
+      refetchOnWindowFocus: false,
+      // A 404 is an answer (e.g. statistics not on the device), not a failure: retried, the page
+      // would wait several seconds for the same answer.
+      retry: (failures, error) => !(error instanceof ApiError && error.status === 404) && failures < 3,
+    },
     // Changes run at once, even offline (they are on the device; Lichess calls fail with a message).
     mutations: { networkMode: 'always' },
   },

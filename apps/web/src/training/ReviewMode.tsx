@@ -248,11 +248,12 @@ export function ReviewMode({
   /** The line stopped at its last moves read (more after them): where it can go on. */
   const [unreadRest, setUnreadRest] = useState<{ done: Question; played: RepMove } | null>(null);
 
-  // Learning steps are minutes long: re-check what is due regularly.
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 10_000);
+    // Back to the app (timers sleep in the background): what became due meanwhile.
+    const onVisible = () => document.visibilityState === 'visible' && setNow(Date.now());
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
-      clearInterval(t);
+      document.removeEventListener('visibilitychange', onVisible);
       clearTimeout(jumpTimer.current);
     };
   }, []);
@@ -314,6 +315,15 @@ export function ReviewMode({
     }, 0);
     return { due, fresh, items, unread, nextDue, early: early.length, dueLines, freshLines };
   }, [sources, now, ahead, reachOf]);
+
+  // Re-check what is due when the next position becomes due (learning steps are minutes long),
+  // not on a fixed tick: rebuilding the queue costs a frame or more on a phone.
+  const nextDueAt = queue.nextDue?.getTime();
+  useEffect(() => {
+    if (nextDueAt === undefined || !Number.isFinite(nextDueAt)) return;
+    const t = setTimeout(() => setNow(Date.now()), Math.min(Math.max(nextDueAt - Date.now(), 1000), 3_600_000));
+    return () => clearTimeout(t);
+  }, [nextDueAt]);
 
   useEffect(() => {
     onCounts({ dueLines: queue.dueLines, freshLines: queue.freshLines, ...stats });

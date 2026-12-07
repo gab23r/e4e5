@@ -1,10 +1,12 @@
 import type { EngineLine } from '@e4e5/core';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { getEngine } from './stockfish';
+import { getEngine, stopEngine } from './stockfish';
 
 const DEPTH = 22;
 /** The quick first pass finding the best move, before the moves of the table are evaluated. */
 const FIRST_DEPTH = 14;
+/** Engine lines are shown at most this often: each update re-renders the page around the board. */
+const FLUSH_MS = 200;
 
 /**
  * Live analysis of `fen` while `enabled`: best lines (by multipv) and current depth.
@@ -24,26 +26,36 @@ export function useEngine(fen: string, enabled: boolean, multipv = 3, candidates
   useEffect(() => {
     setLines([]);
     if (!enabled) {
-      void getEngine().stop();
+      stopEngine();
       return;
     }
     let alive = true;
-    const onLine = (line: EngineLine) => {
-      if (!alive) return;
-      const uci = line.pv[0]?.uci;
-      if (uci) {
-        setEvals((old) => {
-          const byMove = new Map(old.fen === fen ? old.byMove : []);
-          const had = byMove.get(uci);
-          if (!had || line.depth >= had.depth) byMove.set(uci, line);
-          return { fen, byMove };
-        });
-      }
+    let buffered: EngineLine[] = [];
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const flush = () => {
+      timer = undefined;
+      const batch = buffered;
+      buffered = [];
+      if (!alive || !batch.length) return;
+      setEvals((old) => {
+        const byMove = new Map(old.fen === fen ? old.byMove : []);
+        for (const line of batch) {
+          const uci = line.pv[0]?.uci;
+          const had = uci && byMove.get(uci);
+          if (uci && (!had || line.depth >= had.depth)) byMove.set(uci, line);
+        }
+        return { fen, byMove };
+      });
       setLines((old) => {
         const next = [...old];
-        next[line.multipv - 1] = line; // one slot per line
+        for (const line of batch) next[line.multipv - 1] = line; // one slot per line
         return next;
       });
+    };
+    const onLine = (line: EngineLine) => {
+      if (!alive) return;
+      buffered.push(line);
+      timer ??= setTimeout(flush, FLUSH_MS);
     };
     if (key === null || key === '') {
       void getEngine().analyse({ fen, multipv, depth: DEPTH, onLine });
@@ -66,8 +78,12 @@ export function useEngine(fen: string, enabled: boolean, multipv = 3, candidates
     }
     return () => {
       alive = false;
+      clearTimeout(timer);
     };
   }, [fen, enabled, multipv, key]);
+
+  // Leaving the page: the search would otherwise run on to its depth, taking a core.
+  useEffect(() => stopEngine, []);
 
   // Lines from a shallower depth than the best one are outdated.
   const best = lines[0]?.depth ?? 0;

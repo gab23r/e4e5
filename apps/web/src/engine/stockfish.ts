@@ -95,3 +95,8 @@ export function getEngine(): Engine {
   engine ??= new Engine();
   return engine;
 }
+
+/** Stops the running search, without starting the engine when it was never used. */
+export function stopEngine() {
+  void engine?.stop();
+}
