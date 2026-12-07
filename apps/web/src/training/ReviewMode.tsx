@@ -949,7 +949,11 @@ function Drill({
    * here (a move answered is read, see onAnswered). The move asked: new when the question comes
    * (learnt past the moves read, or reviewed though never read), for the eye.
    */
-  const unread = (m: Pick<RepMove, 'fromFen' | 'uci'>) => !source.isRead(m.fromFen, m.uci);
+  // New: never read in Apprendre and never trained (no card: my move itself, or, an opponent's
+  // move, any of my answers after it). Only the move itself, not what follows it.
+  const trainedAt = (fen: string) => source.rep.movesAt(fen).some((r) => !!source.cardOf(fen, r.uci));
+  const unread = (m: Pick<RepMove, 'fromFen' | 'toFen' | 'uci'>) =>
+    !source.isRead(m.fromFen, m.uci) && !source.cardOf(m.fromFen, m.uci) && !trainedAt(m.toFen);
   const askedNewAt = useRef<{ round: number; is: boolean }>({ round: -1, is: false });
   if (askedNewAt.current.round !== round) askedNewAt.current = { round, is: isNew || unread(expected) };
   const onBoard = viewPly === null ? moves : moves.slice(0, viewPly);
