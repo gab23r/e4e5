@@ -15,10 +15,11 @@ import { countedMoves, markRead, markReadIds, markUnread, readingOf } from '../r
 import { chapterForLine, chapterForPosition, chapterRoot, playLine } from '../chapters';
 import { ChapterBar } from '../components/ChapterBar';
 import { Suggestions } from '../components/Suggestions';
+import { ContinuesElsewhere } from '../components/ContinuesElsewhere';
 import { Board } from '../components/Board';
 import { EvalBar } from '../components/EnginePanel';
 import { ExplorerPanel } from '../components/ExplorerPanel';
-import { AnalysisToggle, useAnalysisToggle } from '../components/ToolCards';
+import { EngineToggle, StatsToggle, useEngineToggle, useStatsToggle } from '../components/ToolCards';
 import { LEVEL_STEPS, useBestMoves, useLevelDepth } from '../components/BestMoves';
 import { listedMoves } from '../components/LevelTable';
 import { useTableEngine } from '../engine/useEngine';
@@ -51,7 +52,12 @@ export function Reading({ me }: { me: Me }) {
   const nextChapter = chapters[index + 1];
   const root = chapter ? chapterRoot(chapter) : START_FEN;
   const rep = useMemo(() => new Repertoire(data?.color ?? 'white', (data?.moves ?? []).filter((m) => m.chapterId === chapter?.id)), [data, chapter?.id]);
-  const steps = useMemo(() => readingScript(rep, root), [rep, root]);
+  // Paramètres › Ordre des coups adverses: the opponent's most played moves at my level first
+  // (the gap report's reach), else the PGN's order.
+  const { learnOrder } = useSettings();
+  const gaps = useGaps(me, !!data);
+  const probs = learnOrder === 'frequency' ? gaps.data?.[data?.color ?? 'white']?.reach : undefined;
+  const steps = useMemo(() => readingScript(rep, root, probs), [rep, root, probs]);
   /**
    * The reading walks the chapter's tree depth first (the script, readingScript): Suivant goes one
    * step on, Précédent one move up (see back). `trail`: the steps shown, the last one on the board.
@@ -67,6 +73,19 @@ export function Reading({ me }: { me: Me }) {
   /** Shows step `k` next. */
   const go = (k: number) => setTrail((h) => (k === h.at(-1)!.k ? h : [...h, { k }]));
   const restart = () => setAt(first);
+  // The order changed (the statistics arrived, the setting changed): the script is written again,
+  // the board stays on the same line (its step in the new script).
+  const shownLine = useRef('');
+  const lineKey = (l: RepMove[]) => l.map((m) => m.uci).join(',');
+  const lastProbs = useRef(probs);
+  useEffect(() => {
+    if (lastProbs.current === probs) return;
+    lastProbs.current = probs;
+    const k = steps.findIndex((x) => lineKey(x.line) === shownLine.current);
+    if (k >= 0) setAt(k);
+  }, [steps]);
+  // (Kept from the script before: not overwritten by the render of the new one, before the effect.)
+  if (lastProbs.current === probs) shownLine.current = lineKey(steps[at]?.line ?? []);
   /**
    * Suivant at the end of a chapter: the next one, its moves shared with this chapter (its main
    * line while it stays in it) replayed quickly from the start, without the coach nor the quiz, up
@@ -324,6 +343,8 @@ export function Reading({ me }: { me: Me }) {
     if (shownPath !== played) setPlayed(shownPath);
   }, [shownPath]);
   useEffect(() => setPlayed([]), [chapter?.id]);
+  /** × of the strip pressed: the moves after the board fading out, before they are erased. */
+  const [clearing, setClearing] = useState(false);
   /** The board on the move `p` of the strip's moves. */
   /** The line going on from the strip's moves (the board's line first). */
   const playedLine = [stripLine, ...lines].find((l) => l && inside(l.path, shownPath));
@@ -383,24 +404,24 @@ export function Reading({ me }: { me: Me }) {
   /** ⋮ › Déplacer ce coup dans un autre chapitre: the move whose chapter is being chosen. */
   const [moving, setMoving] = useState<StoredMove | null>(null);
   /**
-   * The eye closed (kept): the arrows of my moves hidden, my move played on the board (or ▶); a
-   * wrong one refused, then the piece to move shown, then the arrow (`blindTries`: the mistakes
-   * at a position).
+   * Edit mode (the pencil next to the chapter, kept on this device): the move on the board edited
+   * (annotation, comment, moved to another chapter, deleted) and the moves played added to the
+   * chapter (✓). Off: the moves played off the repertoire are only an exploration (greyed, not
+   * saved).
    */
-  const [blind, setBlind] = useState(() => localStorage.getItem('readingBlind') === '1');
-  const toggleBlind = () => {
-    localStorage.setItem('readingBlind', blind ? '0' : '1');
-    setBlind(!blind);
+  const [editMode, setEditMode] = useState(() => localStorage.getItem('readingEdit') === '1');
+  const toggleEditMode = () => {
+    localStorage.setItem('readingEdit', editMode ? '0' : '1');
+    setEditMode(!editMode);
+    setEditing(null);
   };
-  const [blindTries, setBlindTries] = useState<{ fen: string; misses: number } | null>(null);
-  /** A move played on the board (not a quiz): the opponent's only reply then comes by itself. */
-  const autoReply = useRef(false);
+  /** Delete asked on the move edited: its confirmation (the move's id). */
+  const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
   /** A move played on the board while the options are open: one of them, its line. */
   const playAlt = (uci: string) => {
     const m = altMoves.find((x) => x.uci === uci);
     if (!m || openAlts === null) return false;
     chain.current = true;
-    autoReply.current = true;
     pickAlternative(openAlts, m);
     return true;
   };
@@ -443,22 +464,6 @@ export function Reading({ me }: { me: Me }) {
     const timer = setTimeout(() => playOn(expected), 500);
     return () => clearTimeout(timer);
   }, [at, quiz, onRetry]);
-  // The reading (not a quiz): after a move played on the board, the opponent's only reply here.
-  useEffect(() => {
-    if (!autoReply.current) return;
-    autoReply.current = false;
-    if (quiz || draft || myTurn) return;
-    // The eye closed, gone back on the line: the opponent's move chosen before, whatever the others.
-    const before = shownPath[boardLine.length];
-    if (blind && before && rep.has(before.fromFen, before.uci)) {
-      const timer = setTimeout(() => playOn(before), 450);
-      return () => clearTimeout(timer);
-    }
-    const replies = hereMoves.filter((m) => !(m as StoredMove).paused);
-    if (replies.length !== 1) return;
-    const timer = setTimeout(() => playOn(replies[0]!), 450);
-    return () => clearTimeout(timer);
-  }, [at]);
   /** Abandon (the flag): counted as a mistake, the rest of the line played by itself to its end. */
   const giveUp = () => {
     if (!retry || retry.abandoned) return;
@@ -639,14 +644,8 @@ export function Reading({ me }: { me: Me }) {
     if (!draft) {
       const own = rep.movesAt(boardFen).find((m) => m.uci === uci);
       if (own) {
-        autoReply.current = true;
         playOn(own);
         return true;
-      }
-      // The eye closed, my move to find: another move is a mistake (not a new variation).
-      if (blind && rep.isMyTurn(boardFen) && rep.movesAt(boardFen).length) {
-        setBlindTries((x) => ({ fen: boardFen, misses: (x?.fen === boardFen ? x.misses : 0) + 1 }));
-        return false;
       }
     }
     const m = playUci(here.at(-1)?.toFen ?? root, uci);
@@ -687,25 +686,26 @@ export function Reading({ me }: { me: Me }) {
     pendingNotes.current = [];
   }, [lines]);
 
-  // The analysis (one button, as in the editor): Lichess at my level and Stockfish, in one table,
-  // and the evaluation bar; on the position on the board (the new variation's end too).
-  const [analysisOn, toggleAnalysis] = useAnalysisToggle();
+  // Two tools, each its own button, on the position on the board (the new variation's end too):
+  // the statistics (Lichess at my level, the table) and Stockfish (the evaluation bar and its best
+  // move's arrow). Neither in a quiz (nothing that gives the answer away).
+  const [statsOn, toggleStats] = useStatsToggle();
+  const [engineOn, toggleEngine] = useEngineToggle();
   const anaFen = draft ? (draftShown.at(-1)?.toFen ?? root) : boardFen;
   const anaPly = draft ? draft.ply : boardLine.length;
-  const engine = useTableEngine(anaFen, analysisOn && !quiz);
+  const engine = useTableEngine(anaFen, engineOn && !quiz);
   const [levelDepth, onDepth] = useLevelDepth();
-  const depth = analysisOn && !quiz ? levelDepth : 0;
+  const depth = statsOn && !quiz ? levelDepth : 0;
   const anaMyTurn = rep.isMyTurn(anaFen);
   const anaStats = useQuery({
     queryKey: ['explorer', anaFen, ex.speeds, ex.ratings],
     queryFn: () => api.explorer(anaFen, ex.speeds, ex.ratings),
-    enabled: analysisOn && !quiz,
+    enabled: statsOn && !quiz,
     staleTime: Infinity,
     retry: false,
   });
-  // The moves of the table (listedMoves), all searched at the same depth.
-  const anaBest = analysisOn && !quiz ? engine.lines[0]?.pv[0]?.uci : undefined;
-  const listed = listedMoves(anaStats.data?.data, anaFen, rep.color, (uci) => rep.has(anaFen, uci), anaBest);
+  // The moves of the table (listedMoves), all searched at the same depth (Lichess only: never waiting for Stockfish).
+  const listed = listedMoves(anaStats.data?.data, anaFen, rep.color, (uci) => rep.has(anaFen, uci));
   const level = useBestMoves(anaFen, ex.speeds, ex.ratings, depth > 0 && !!anaStats.data, depth, rep.color, listed);
   const last = step.line.at(-1);
   // The repertoire's own comment of the move (PGN), the only words shown (not while replaying the
@@ -717,7 +717,8 @@ export function Reading({ me }: { me: Me }) {
       // My move to find: the hint first, then the move (as the bulb, then the flag).
       if (e.key === 'ArrowRight' || e.key === ' ') (e.preventDefault(), cur && !cur.hinted && cur.misses < 2 ? hint() : forward());
       if (e.key === 'ArrowLeft') (e.preventDefault(), back());
-      if ((e.key === 'a' || e.key === 'e') && !quiz) toggleAnalysis(!analysisOn);
+      if (e.key === 'e' && !quiz) toggleEngine(!engineOn);
+      if ((e.key === 's' || e.key === 'a') && !quiz) toggleStats(!statsOn);
       if (e.key === 'Escape' && drafting) setDraft(null);
     };
     window.addEventListener('keydown', onKey);
@@ -727,7 +728,6 @@ export function Reading({ me }: { me: Me }) {
 
   // The repertoire's ⋯ menu (components/RepertoireMenu), after the
   // reading's own entry.
-  const gaps = useGaps(me, !!data);
   // Missing moves (gap finder) ignored here: hidden at once, until the report is computed again.
   const qc = useQueryClient();
   const [ignoredNow, setIgnoredNow] = useState<ReadonlySet<string>>(new Set());
@@ -802,11 +802,11 @@ export function Reading({ me }: { me: Me }) {
   const setNote = (k: number, patch: Note) => draft && setDraft({ ...draft, notes: { ...draft.notes, [k]: { ...draft.notes[k], ...patch } } });
   const boardLast = draft ? draftShown.at(-1) : last;
   /**
-   * The menu of the move on the board (⋮): its comment edited; the line practised from it (quiz);
-   * it and the moves after it marked as not read.
+   * The menu of the move on the board (⋮): the line practised from it (quiz); it and the moves
+   * after it marked as not read; the position in the Explorer. (Editing it: edit mode, its pencil.)
    */
   const moveActions = (m: StoredMove): MenuItem[] => {
-    const items: MenuItem[] = [{ label: t('Éditer le commentaire', 'Edit the comment'), onClick: () => setEditing(m.id) }];
+    const items: MenuItem[] = [];
     if (draft || !data) return items;
     // The line on the strip as a quiz from this move (when moves follow it).
     // (Only the moves already seen are asked: at least one after this move.)
@@ -843,9 +843,20 @@ export function Reading({ me }: { me: Me }) {
         label: t('Voir dans l’Explorer', 'See in the Explorer'),
         to: `/explorer?${new URLSearchParams({ line: [...lead, ...boardLine].map((x) => x.uci).join(','), ...(data.color === 'black' ? { color: 'black' } : {}) })}`,
       });
-    // To another chapter of the repertoire (with what follows it), or to a new one.
-    items.push({ label: t('Déplacer dans un autre chapitre', 'Move to another chapter'), onClick: () => setMoving(m) });
     return items;
+  };
+  /**
+   * Edit mode › Supprimer: the move on the board and what only follows it, out of this chapter;
+   * the board goes back to the position before it first.
+   */
+  const deleteHere = (m: StoredMove) => {
+    setConfirmDelete(null);
+    setEditing(null);
+    // The strip forgets the moves played from it on (else they would stay shown after it).
+    setPlayed(boardLine.slice(0, -1));
+    setPinned(null);
+    playLineOf(boardLine.slice(0, -1));
+    deleteMove.mutate(m);
   };
   const empty = steps.length <= 2;
   // The next move of the script, outlined on the board (where the reading goes).
@@ -856,19 +867,12 @@ export function Reading({ me }: { me: Me }) {
   // In a quiz: no arrow, but the answer after two mistakes.
   const answerMove = cur?.move;
   // The options of a move open (line strip): every move of the position, by an arrow.
-  // The analysis: Stockfish's best move (dark arrow), not in a quiz.
+  // Stockfish on: its best move (dark arrow), not in a quiz.
   const ucis = (u: string, brush: string, lineWidth: number): DrawShape => ({ orig: u.slice(0, 2) as Key, dest: u.slice(2, 4) as Key, brush, modifiers: { lineWidth } });
-  const engineBest = analysisOn ? engine.lines[0]?.pv[0]?.uci : undefined;
+  const engineBest = engineOn ? engine.lines[0]?.pv[0]?.uci : undefined;
   const analysisShapes: DrawShape[] = quiz || !engineBest ? [] : [ucis(engineBest, 'engine', 4)];
-  // The eye closed, my move to find: no arrow, the piece to move after a mistake, the arrow after two.
-  const blindMove = blind && !quiz && !drafting && rep.isMyTurn(boardFen) && hereMoves.length
-    ? (nextMove && rep.has(boardFen, nextMove.uci) ? nextMove : ordered(rep, boardFen)[0])
-    : undefined;
-  const blindMisses = blindTries?.fen === boardFen ? blindTries.misses : 0;
   const moveShapes: DrawShape[] = drafting
     ? []
-    : blindMove
-      ? blindMisses >= 2 ? [arrow(blindMove)] : blindMisses === 1 ? [{ orig: blindMove.uci.slice(0, 2) as Key, brush: 'repertoire' }] : []
     : openAlts !== null ? altMoves.map((m) => ({ ...arrow(m), modifiers: { lineWidth: Math.max(4, Math.round(4 + 12 * altShare(m.uci))) } })) : answerMove ? (cur!.misses >= 2 ? [arrow(answerMove)] : cur!.hinted ? [{ orig: answerMove.uci.slice(0, 2) as Key, brush: 'repertoire' }] : []) : ahead && !quiz ? [arrow(ahead)] : [];
   /**
    * The missing moves of the position on the board (gap finder, as in the editor): frequent
@@ -916,15 +920,20 @@ export function Reading({ me }: { me: Me }) {
     return undefined;
   })();
   const crossTo = draft ? crossingBefore(draft.line, draft.ply) : (unreadCross?.p ?? (boardLine.length > 0 ? 0 : undefined));
-  /** ↻: from the start again (the chapter's first move; the alternatives chosen and a new variation forgotten). */
-  const startOver = () => {
-    setDraft(null);
-    setReplay(null);
-    setPlayed([]);
-    setPinned(null);
-    setTries(null);
-    setRetry(null);
-    restart();
+  /**
+   * ×: the moves after the board on the strip (played before, gone back over) erased, after they
+   * fade out; the line goes on with the chapter's default moves from here (▶, the arrow).
+   */
+  const canClear = !quiz && !draft && shownPath.length > boardLine.length;
+  const clearAhead = () => {
+    if (clearing) return;
+    setClearing(true);
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    setTimeout(() => {
+      setPlayed(boardLine);
+      setPinned(lines.find((l) => inside(l.path, boardLine)) ?? null);
+      setClearing(false);
+    }, reduce ? 0 : 160);
   };
   const toCrossing = () => {
     if (crossTo === undefined) return;
@@ -1051,16 +1060,23 @@ export function Reading({ me }: { me: Me }) {
                     and the analysis. Not in a quiz (nothing that gives the answer away). */}
                 {!quiz && (
                   <span className="reading-bar-actions">
-                    <Button size="sm" variant="ghost" icon="replay" title={t('Recommencer depuis le début', 'Start again from the beginning')} onClick={startOver} disabled={!drafting && at <= first && shownPath.length <= 1} />
-                    <AnalysisToggle enabled={analysisOn} onToggle={toggleAnalysis} />
-                    {/* The eye: my arrows shown (open) or hidden (closed: my moves to find on the board). */}
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      icon={blind ? 'eyeOff' : 'eye'}
-                      title={blind ? t('Flèches de mes coups cachées : les montrer', 'Arrows of my moves hidden: show them') : t('Cacher les flèches de mes coups (je les trouve sur l’échiquier)', 'Hide the arrows of my moves (I find them on the board)')}
-                      onClick={toggleBlind}
-                    />
+                    {/* Edit mode: the move on the board edited, the moves played added to the chapter. */}
+                    <button
+                      type="button"
+                      className={`edit-toggle${editMode ? ' on' : ''}`}
+                      onClick={toggleEditMode}
+                      aria-pressed={editMode}
+                      title={
+                        editMode
+                          ? t('Mode édition : quitter (les coups joués ne seront plus ajoutés)', 'Edit mode: leave (the moves played will no longer be added)')
+                          : t('Mode édition : annoter, commenter, déplacer ou supprimer un coup, ajouter des coups', 'Edit mode: annotate, comment, move or delete a move, add moves')
+                      }
+                      aria-label={t('Mode édition', 'Edit mode')}
+                    >
+                      <Icon name="pencil" size={18} />
+                    </button>
+                    <EngineToggle enabled={engineOn} onToggle={toggleEngine} />
+                    <StatsToggle enabled={statsOn} onToggle={toggleStats} />
                   </span>
                 )}
                 {/* In a quiz, how far it has gone (in the bar's bottom margin); else what is read of
@@ -1095,7 +1111,7 @@ export function Reading({ me }: { me: Me }) {
           }
         />
         <div className="reading-board">
-          {analysisOn && !quiz && <EvalBar line={engine.lines[0]} orientation={data.color} />}
+          {engineOn && !quiz && <EvalBar line={engine.lines[0]} orientation={data.color} />}
           <Board
             fen={fen}
             orientation={data.color}
@@ -1120,14 +1136,12 @@ export function Reading({ me }: { me: Me }) {
         >
           {/* The line as a strip of moves: slide it to move along the line, ▾ for the alternatives. */}
           {(stripPath.length > 0 || openAlts !== null || drafting) && (
-            <div className="line-row">
+            <div className={`line-row${drafting && !editMode ? ' exploring' : ''}${clearing ? ' clearing' : ''}`}>
             <LineStrip
               line={draft ? draft.line.map((m, k) => (k >= draft.from ? unsavedMove(k) : m)) : stripPath}
               ply={draft ? draft.ply : boardLine.length}
               draftFrom={draft?.from}
               unseen={unseen}
-              // The eye closed, gone back on the line: every move after the board blurred (to find again).
-              veiled={blind && !quiz && !draft ? () => true : undefined}
               label={(m, i) => label(m, i).replace(/^(\d+[.…]) /, '$1')}
               options={altMoves}
               optionsRow={
@@ -1155,17 +1169,18 @@ export function Reading({ me }: { me: Me }) {
                 return ply % 2 === 0 ? `${ply / 2 + 1}.` : `${(ply + 1) / 2}…`;
               }}
               onGoTo={(p) => (draft ? setDraft({ ...draft, ply: p }) : goToPlayed(p))}
-              // A new move (not saved yet): its annotation and comment on demand, by this button.
+              // Edit mode: the move on the board edited (annotation, comment; a saved one also moved
+              // or deleted), by this button.
               afterCurrent={
-                editMove && editMove.id < 0 && !quiz ? (
+                editMode && editMove && !quiz ? (
                   // On / off: the zone opened, the button stays (filled) to close it.
                   <button
                     type="button"
                     className={`line-note-btn${editing === editMove.id ? ' on' : ''}`}
                     aria-pressed={editing === editMove.id}
                     onClick={() => setEditing(editing === editMove.id ? null : editMove.id)}
-                    title={t(`Annoter ou commenter ${editMove.san}`, `Annotate or comment ${editMove.san}`)}
-                    aria-label={t(`Annoter ou commenter ${editMove.san}`, `Annotate or comment ${editMove.san}`)}
+                    title={t(`Modifier ${editMove.san}`, `Edit ${editMove.san}`)}
+                    aria-label={t(`Modifier ${editMove.san}`, `Edit ${editMove.san}`)}
                   >
                     <Icon name="pencil" size={14} />
                   </button>
@@ -1176,36 +1191,91 @@ export function Reading({ me }: { me: Me }) {
             />
             {/* Right of the line: annotate and comment the move on the board; a new variation:
                 drop it (✕), save it (✓). */}
-            {editMove && editMove.id > 0 && !quiz && editing !== editMove.id && (
+            {/* Gone back on the line: the moves after the board erased (the default ones proposed again). */}
+            {canClear && (
+              <Button
+                size="sm"
+                variant="ghost"
+                icon="close"
+                className="line-edit line-clear"
+                title={t('Effacer la suite (les coups après l’échiquier)', 'Erase what follows (the moves after the board)')}
+                onClick={clearAhead}
+              />
+            )}
+            {editMove && editMove.id > 0 && !quiz && editing !== editMove.id && moveActions(editMove).length > 0 && (
               <Menu icon="moreVertical" className="btn-sm line-edit" title={t(`Actions sur ${editMove.san}`, `Actions on ${editMove.san}`)} items={moveActions(editMove)} />
             )}
             {drafting && (
               <>
-                <Button size="sm" variant="ghost" icon="close" className="line-edit" title={t('Annuler la variante (Échap)', 'Drop the variation (Esc)')} onClick={() => setDraft(null)} />
-                <Button size="sm" variant="primary" icon="check" className="line-edit" title={t('Enregistrer la variante', 'Save the variation')} onClick={saveDraft} disabled={saveLine.isPending} />
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon="close"
+                  className="line-edit"
+                  title={editMode ? t('Annuler la variante (Échap)', 'Drop the variation (Esc)') : t('Revenir au répertoire (Échap)', 'Back to the repertoire (Esc)')}
+                  onClick={() => setDraft(null)}
+                />
+                {/* Saved in edit mode only: off, the moves played are an exploration. */}
+                {editMode && <Button size="sm" variant="primary" icon="check" className="line-edit" title={t('Enregistrer la variante', 'Save the variation')} onClick={saveDraft} disabled={saveLine.isPending} />}
               </>
             )}
             </div>
           )}
           {/* The move's own comment (the move is highlighted on the strip above); none: no zone. */}
           {saveLine.error && <p className="error small-text">{saveLine.error.message}</p>}
-          {editMove && !quiz && editing === editMove.id ? (
+          {editMode && editMove && !quiz && editing === editMove.id ? (
             // The move on the board edited: its annotation and comment (as in the editor); an
-            // unsaved one: kept with the variation.
-            <CommentNote
-              key={editMove.id}
-              move={editMove}
-              editing
-              live={editMove.id < 0}
-              onEdit={(on) => setEditing(on ? editMove.id : null)}
-              onSave={(text) => (editMove.id < 0 ? setNote(-1 - editMove.id, { comment: text }) : edits.setComment.mutate({ m: editMove, comment: text }))}
-              onNag={(nag) => (editMove.id < 0 ? setNote(-1 - editMove.id, { nag }) : edits.setNag.mutate({ m: editMove, nag }))}
-            />
+            // unsaved one: kept with the variation. A saved one (not in a new variation): also
+            // moved to another chapter or deleted.
+            <div className="move-edit">
+              <CommentNote
+                key={editMove.id}
+                move={editMove}
+                editing
+                live={editMove.id < 0}
+                onEdit={(on) => setEditing(on ? editMove.id : null)}
+                onSave={(text) => (editMove.id < 0 ? setNote(-1 - editMove.id, { comment: text }) : edits.setComment.mutate({ m: editMove, comment: text }))}
+                onNag={(nag) => (editMove.id < 0 ? setNote(-1 - editMove.id, { nag }) : edits.setNag.mutate({ m: editMove, nag }))}
+                // The move itself (not its comment), a saved one: to another chapter, deleted; icons
+                // at the right end of the Enregistrer row (their action in the tooltip).
+                aside={
+                  editMove.id > 0 && !drafting ? (
+                    <>
+                      <Button size="sm" variant="ghost" icon="moveOut" onClick={() => setMoving(editMove)} title={t(`Déplacer ${editMove.san} et sa suite dans un autre chapitre`, `Move ${editMove.san} and what follows it to another chapter`)} />
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        icon="trash"
+                        className={`move-delete${confirmDelete === editMove.id ? ' on' : ''}`}
+                        onClick={() => setConfirmDelete(confirmDelete === editMove.id ? null : editMove.id)}
+                        title={t(`Supprimer ${editMove.san} et sa suite de ce chapitre`, `Delete ${editMove.san} and what follows it from this chapter`)}
+                      />
+                    </>
+                  ) : undefined
+                }
+              />
+              {editMove.id > 0 && !drafting && confirmDelete === editMove.id && (
+                <div className="move-edit-confirm">
+                  <p>
+                    {t(
+                      <>Supprimer <strong>{editMove.san}</strong> et sa suite de ce chapitre ?</>,
+                      <>Delete <strong>{editMove.san}</strong> and what follows it from this chapter?</>,
+                    )}
+                  </p>
+                  <div className="row">
+                    <Button size="sm" icon="trash" className="move-delete-confirm" onClick={() => deleteHere(editMove)} disabled={deleteMove.isPending}>{t('Supprimer', 'Delete')}</Button>
+                    <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(null)}>{t('Annuler', 'Cancel')}</Button>
+                  </div>
+                </div>
+              )}
+            </div>
           ) : empty && !drafting ? (
             <p className="muted">
               {chapters.length
-                ? t('Ce chapitre n’a pas encore de coups : jouez-les sur l’échiquier.', 'This chapter has no moves yet: play them on the board.')
-                : t('Créez un premier chapitre (bouton ci-dessus), puis jouez ses coups sur l’échiquier.', 'Create a first chapter (button above), then play its moves on the board.')}
+                ? editMode
+                  ? t('Ce chapitre n’a pas encore de coups : jouez-les sur l’échiquier.', 'This chapter has no moves yet: play them on the board.')
+                  : t('Ce chapitre n’a pas encore de coups : passez en mode édition (crayon ci-dessus) et jouez-les sur l’échiquier.', 'This chapter has no moves yet: turn on edit mode (pencil above) and play them on the board.')
+                : t('Créez un premier chapitre (bouton ci-dessus), puis jouez ses coups sur l’échiquier en mode édition.', 'Create a first chapter (button above), then play its moves on the board in edit mode.')}
             </p>
           ) : (
             shownComment && (
@@ -1276,6 +1346,20 @@ export function Reading({ me }: { me: Me }) {
               {t('Refaire cette ligne en quiz', 'Do this line again as a quiz')}
             </Button>
           )}
+          {/* At the end of a line: the other chapters where this position goes on, to jump to one. */}
+          {atLineEnd && !quiz && boardLine.length > 0 && (
+            <ContinuesElsewhere
+              fen={fen}
+              color={data.color}
+              chapterId={chapter?.id}
+              ply={rootPly + boardLine.length}
+              line={(() => {
+                // From the initial position (a chapter starting later: the moves leading to its start), else from its start.
+                const lead = root === START_FEN ? [] : pathTo(new Repertoire(data.color, data.moves), root);
+                return lead ? { ucis: [...lead, ...boardLine].map((m) => m.uci) } : { ucis: boardLine.map((m) => m.uci), from: root };
+              })()}
+            />
+          )}
           {done && (
             <div className="reading-done">
               <Button variant="primary" icon="target" to={`/r/${id}/train?chapter=${chapter?.id ?? ''}`}>{t('Réviser ce chapitre', 'Review this chapter')}</Button>
@@ -1290,8 +1374,8 @@ export function Reading({ me }: { me: Me }) {
         </div>
         {/* "Coups manquants" of the position (the orange arrows): a tap plays it, × ignores it. */}
         <Suggestions gaps={holesHere} onOpen={(u) => void freePlay(u.at(-1)!)} onIgnore={(g) => ignoreGap.mutate(g)} />
-        {/* The analysis: the Lichess moves at my level with Stockfish's evaluation (as in the editor). */}
-        {analysisOn && !quiz && (
+        {/* The statistics: the Lichess moves at my level (Stockfish on: its best move's row marked). */}
+        {statsOn && !quiz && (
           <div className="reading-analysis">
           <ExplorerPanel
             fen={anaFen}
@@ -1316,7 +1400,7 @@ export function Reading({ me }: { me: Me }) {
               range: rangeLabel(ex.ratings),
               engineBest,
             }}
-            engine={{ byMove: engine.byMove, best: engine.lines[0], lines: engine.lines, depth: engine.depth, maxDepth: engine.maxDepth, onShown: engine.onShown }}
+            engine={engineOn ? { byMove: engine.byMove, onShown: engine.onShown } : undefined}
           />
           </div>
         )}

@@ -30,19 +30,26 @@ export interface Step {
   end?: 'main' | 'line';
 }
 
-/** The moves of a position in their order: the main one (else the first), the others, the paused ones last. */
-export function ordered(rep: Repertoire, fen: string): RepMove[] {
+/**
+ * The moves of a position in their order: the main one (else the first), the others, the paused
+ * ones last. `probs` (Paramètres › Ordre des coups adverses: the most played at my level): the
+ * opponent's moves by how often they are reached at my level, most played first (equal ones in
+ * the PGN's order); my moves keep the PGN's order.
+ */
+export function ordered(rep: Repertoire, fen: string, probs?: Record<string, number>): RepMove[] {
   const moves = rep.movesAt(fen);
   const active = moves.filter((m) => !m.paused);
   const main = active.find((m) => m.isMain) ?? active[0];
-  return [...(main ? [main] : []), ...active.filter((m) => m !== main), ...moves.filter((m) => m.paused)];
+  const pgn = [...(main ? [main] : []), ...active.filter((m) => m !== main)];
+  const byFreq = probs && pgn.length > 1 && !rep.isMyTurn(fen) ? [...pgn].sort((a, b) => (probs[b.toFen] ?? 0) - (probs[a.toFen] ?? 0)) : pgn;
+  return [...byFreq, ...moves.filter((m) => m.paused)];
 }
 
 /** A variation is "big" from this share of the chapter's moves (and at least BIG_MIN moves). */
 const BIG_SHARE = 0.25;
 const BIG_MIN = 6;
 
-export function readingScript(rep: Repertoire, root: string): Step[] {
+export function readingScript(rep: Repertoire, root: string, probs?: Record<string, number>): Step[] {
   // Moves reachable from each position (each counted once): how big a variation is.
   const sizes = new Map<string, number>();
   const sizeOf = (fen: string): number => {
@@ -72,7 +79,7 @@ export function readingScript(rep: Repertoire, root: string): Step[] {
     const branches: { at: number; main: RepMove; alts: RepMove[] }[] = [];
     for (;;) {
       const fen = line.at(-1)?.toFen ?? root;
-      const [next, ...alts] = ordered(rep, fen);
+      const [next, ...alts] = ordered(rep, fen, probs);
       if (!next) break;
       if (alts.length) branches.push({ at: line.length, main: next, alts });
       line = [...line, next];

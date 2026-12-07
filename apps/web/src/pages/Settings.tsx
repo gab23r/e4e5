@@ -138,21 +138,21 @@ export function Settings({ me }: { me: Me }) {
         <h3>{t('Entraînement et préparation', 'Training and preparation')}</h3>
         <div className="setting">
           <div className="what">
-            <strong>{t('Ordre des lignes à étudier', 'Order of the lines to study')}</strong>
+            <strong>{t('Ordre des coups adverses', 'Order of the opponent’s moves')}</strong>
             <div className="hint">
               {settings.learnOrder === 'frequency'
                 ? t(
-                    'Accueil › Lignes à étudier : d’abord ce que vos adversaires jouent le plus à votre niveau (statistiques Lichess).',
-                    'Home › Lines to study: first what your opponents play most at your level (Lichess statistics).',
+                    'Les coups de l’adversaire les plus joués à votre niveau d’abord (statistiques Lichess), vos coups dans l’ordre du PGN. Pour la lecture des chapitres (Répertoires) et les lignes à étudier (Accueil).',
+                    'The opponent’s moves most played at your level first (Lichess statistics), your moves in the PGN’s order. For reading the chapters (Repertoires) and the lines to study (Home).',
                   )
                 : t(
-                    'Accueil › Lignes à étudier : dans l’ordre du répertoire (du PGN), ligne principale d’abord puis les variantes, chapitre après chapitre.',
-                    'Home › Lines to study: in the repertoire’s order (the PGN’s), main line first then the variations, chapter after chapter.',
+                    'L’ordre du répertoire (PGN) partout : la ligne principale d’abord, puis les variantes. Pour la lecture des chapitres (Répertoires) et les lignes à étudier (Accueil).',
+                    'The repertoire’s order (PGN) everywhere: the main line first, then the variations. For reading the chapters (Repertoires) and the lines to study (Home).',
                   )}
             </div>
           </div>
-          <select value={settings.learnOrder} onChange={(e) => settings.setLearnOrder(e.target.value as LearnOrder)}>
-            <option value="frequency">{t('Les plus jouées à mon niveau', 'Most played at my level')}</option>
+          <select value={settings.learnOrder} onChange={(e) => settings.setLearnOrder(e.target.value as LearnOrder)} aria-label={t('Ordre des coups adverses', 'Order of the opponent’s moves')}>
+            <option value="frequency">{t('Les plus joués à mon niveau', 'Most played at my level')}</option>
             <option value="repertoire">{t('Ordre du répertoire (PGN)', 'Repertoire order (PGN)')}</option>
           </select>
         </div>

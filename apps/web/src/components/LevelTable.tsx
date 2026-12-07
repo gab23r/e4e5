@@ -20,10 +20,10 @@ const TOP_DIRECT_MIN_GAMES = 30;
  * The moves of the table, all scored the same way (the search at my level gets this list). The
  * opponent's: played in 3% of the games at least; mine: 5%, and the 3 best on their own score
  * (wins + draws / 2, no line followed; played in 30 games at least). Either way, also a move of
- * the repertoire and Stockfish's best move (its first, quick pass: the others it evaluates are the
- * moves of the table themselves).
+ * the repertoire. Lichess only: Stockfish never changes the list (the search at my level would
+ * wait for it, and start again when its best move changes).
  */
-export function listedMoves(data: ExplorerResponse | undefined, fen: string, color: Color, inRep: (uci: string) => boolean, engineBest?: string): string[] {
+export function listedMoves(data: ExplorerResponse | undefined, fen: string, color: Color, inRep: (uci: string) => boolean): string[] {
   if (!data) return [];
   const total = totalGames(data);
   const mine = (fen.split(' ')[1] === 'b' ? 'black' : 'white') === color;
@@ -39,7 +39,7 @@ export function listedMoves(data: ExplorerResponse | undefined, fen: string, col
       : [],
   );
   return data.moves
-    .filter((m) => (total > 0 && totalGames(m) / total >= min) || topDirect.has(m.uci) || inRep(m.uci) || m.uci === engineBest)
+    .filter((m) => (total > 0 && totalGames(m) / total >= min) || topDirect.has(m.uci) || inRep(m.uci))
     .map((m) => m.uci);
 }
 
@@ -127,20 +127,13 @@ export function LevelTable({
   levelError: Error | null;
   /** "1600–1999", for the footer. */
   range: string;
-  /** Stockfish's best move, to mark when both agree. */
+  /** Stockfish's best move (Stockfish on): its row marked with the engine's icon. */
   engineBest?: string;
   /**
-   * Stockfish merged into the table (analysis on): the evaluation of each move searched (the
-   * moves shown, told by `onShown`, and the best one), its best line (a row of its own when its
-   * move is not in the table), and its depth.
+   * Stockfish on: the evaluation of each move shown (Éval column). The table tells Stockfish its
+   * moves (`onShown`); Stockfish never changes which moves the table lists.
    */
-  engine?: {
-    byMove: Map<string, EngineLine>;
-    best: EngineLine | undefined;
-    depth: number;
-    maxDepth: number;
-    onShown: (ucis: string[]) => void;
-  };
+  engine?: { byMove: Map<string, EngineLine>; onShown: (ucis: string[]) => void };
   /** Only the most played moves, plus the repertoire moves played less often. */
   limit?: number;
 }) {
@@ -155,7 +148,7 @@ export function LevelTable({
   const searching = depth > 0;
   const found = new Map((searching ? level?.moves ?? [] : []).map((m) => [m.uci, m]));
   const reach = searching ? level?.reach ?? null : null;
-  const listed = new Set(listedMoves(data, fen, color, inRep, engineBest));
+  const listed = new Set(listedMoves(data, fen, color, inRep));
   const rows = data.moves
     .filter((m) => listed.has(m.uci))
     .map((m) => {
@@ -169,6 +162,9 @@ export function LevelTable({
   // others on their own win rate (too rarely played to be candidates: a noisy score, not the best).
   const scored = (r: (typeof rows)[number]) => (searching && level && !r.best ? 0 : 1);
   if (sort === 'score') rows.sort((a, b) => scored(b) - scored(a) || b.score - a.score || b.n - a.n);
+  // Searched up to the depth reached: the best of these is the move the search recommends (my
+  // turn only: on the opponent's, the best for me is not its likely move).
+  const top = searching && myTurn ? rows.find((r) => r.best && r.best.minReach === reach) : undefined;
   if (sort === 'eval' && engine) {
     // The best for the side to move first (Stockfish's order: on the opponent's turn, its best
     // moves, not its mistakes); the moves not evaluated after, by number of games.
@@ -181,21 +177,12 @@ export function LevelTable({
     };
     rows.sort((a, b) => value(b.m.uci) - value(a.m.uci) || b.n - a.n);
   }
-  // Searched up to the depth reached: the best of these is the move the search recommends (my
-  // turn only: on the opponent's, the best for me is not its likely move).
-  const top = searching && myTurn ? rows.find((r) => r.best && r.best.minReach === reach) : undefined;
   const shown = all ? rows : rows.slice(0, SHOWN);
   // The moves shown: the ones Stockfish evaluates (with its best move).
   const shownKey = shown.map((r) => r.m.uci).join(' ');
-  useEffect(() => engine?.onShown(shownKey ? shownKey.split(' ') : []), [shownKey, fen]);
-  // Stockfish's best move when it is not in the table (not played at my level, or among the rarest).
-  const engineOnly = engine?.best?.pv[0] && !rows.some((r) => r.m.uci === engine.best!.pv[0]!.uci) ? engine.best : undefined;
+  const engineOn = !!engine;
+  useEffect(() => engine?.onShown(shownKey ? shownKey.split(' ') : []), [shownKey, fen, engineOn]);
   if (total === 0) return <div className="level-status muted">{t('Aucune partie dans cette position.', 'No games in this position.')}</div>;
-
-  const num = (i: number) => {
-    const ply = firstMoveNumber + i;
-    return ply % 2 === 0 ? `${ply / 2 + 1}. ` : i === 0 ? `${(ply + 1) / 2}… ` : '';
-  };
 
   // The box sets how likely a line must stay to be followed (thresholds of the search steps),
   // not a number of moves: how far the lines go follows from it, and varies with the position.
@@ -203,6 +190,8 @@ export function LevelTable({
   const threshold = (d: number) => (d > 0 ? t(`lignes ≥ ${pct(steps[d - 1]!)}`, `lines ≥ ${pct(steps[d - 1]!)}`) : t('coup seul', 'move alone'));
   const reached = reach === null ? 0 : steps.indexOf(reach) + 1;
   const computing = searching && !!level && level.pending > 0;
+  /** The search at work (loading or fetching positions): "profondeur" shimmers. */
+  const busy = searching && (levelLoading || computing);
   // How far ahead the expected lines go at the threshold reached (half-moves).
   const plies = searching && reached > 0 ? Math.max(0, ...(level?.moves ?? []).filter((m) => m.minReach === reach).map((m) => m.line.length)) : 0;
   /** Short state for the footer; `why`: the full explanation (tooltip). */
@@ -243,27 +232,27 @@ export function LevelTable({
     `${myTurn ? '' : "Opponent's turn: each opponent move is computed as if the analysis started after it (your best answer, then the likely lines). "}Lines are followed as long as they occur in at least ${pct(steps[(reached || depth) - 1]!)} of the games at your level (your best moves, the opponent's replies weighted by their frequency)${plies > 1 ? `: here up to ${plies} plies further` : ''}. The lower the threshold, the further the lines go; the number of moves depends on the position.`,
   );
 
-  /** Stockfish's evaluation of a move (White's side, as on Lichess); a click plays its line. */
+  /** Move number before the i-th move of Stockfish's line. */
+  const num = (i: number) => {
+    const ply = firstMoveNumber + i;
+    return ply % 2 === 0 ? `${ply / 2 + 1}. ` : i === 0 ? `${(ply + 1) / 2}… ` : '';
+  };
+  /** Stockfish's evaluation of a move (White's side, as on Lichess); its line in the tooltip. */
   const evalCell = (uci: string) => {
     if (!engine) return null;
     const l = engine.byMove.get(uci);
     if (!l) return <td className="eval-col muted">…</td>;
     const value = 'mate' in l.score ? l.score.mate : l.score.cp;
-    const line = l.pv.slice(0, 8);
+    const pv = l.pv.slice(0, 8).map((m, i) => `${num(i)}${m.san}`).join(' ');
     return (
       <td className="eval-col">
         {/* A click plays this move only, as on the rest of the row (the line: in the tooltip). */}
-        <button
-          type="button"
-          className={`eval ${value >= 0 ? 'w' : 'b'}`}
-          title={t(`Stockfish (profondeur ${l.depth}) : ${pvText(line)}`, `Stockfish (depth ${l.depth}): ${pvText(line)}`)}
-        >
+        <button type="button" className={`eval ${value >= 0 ? 'w' : 'b'}`} title={t(`Stockfish (profondeur ${l.depth}) : ${pv}`, `Stockfish (depth ${l.depth}): ${pv}`)}>
           {formatScore(l.score)}
         </button>
       </td>
     );
   };
-  const pvText = (line: PlayedMove[]) => line.map((m, i) => `${num(i)}${m.san}`).join(' ');
 
   const header = (key: LevelSort, label: string, title: string, className: string) => (
     <th className={className}>
@@ -368,20 +357,6 @@ export function LevelTable({
               </Fragment>
             );
           })}
-          {engineOnly && (
-            <tr className="engine-only" onClick={() => onPick(engineOnly.pv[0]!.uci)} title={t('Meilleur coup de Stockfish, pas joué à votre niveau : jouer ce coup', 'Stockfish’s best move, not played at your level: play this move')}>
-              <td className="san">
-                <San san={engineOnly.pv[0]!.san} nags={nagsOf?.(engineOnly.pv[0]!.uci)} />
-                <span className="sf-tag" aria-label="Stockfish">
-                  <Icon name="engine" size={12} />
-                </span>
-              </td>
-              <td className="score-col muted">–</td>
-              {evalCell(engineOnly.pv[0]!.uci)}
-              <td className="count muted">{t('non joué', 'not played')}</td>
-              <td className="wdl" />
-            </tr>
-          )}
         </tbody>
       </table>
       <div className="level-footer muted">
@@ -389,8 +364,14 @@ export function LevelTable({
           <button className="link" onClick={() => setAll(!all)}>{all ? t('Moins', 'Less') : t(plural(rows.length - SHOWN, 'autre coup', 'autres coups'), plural(rows.length - SHOWN, 'other move', 'other moves'))}</button>
         )}
         <span className="spacer" />
+        {/* The search's state left of the box, growing into the free space: the box and its word
+            stay where they are when it is ticked. Computing: the word itself shimmers instead. */}
+        {depth > 0 && !busy && short && (
+          <span className="level-state" title={why}>
+            {short}
+          </span>
+        )}
         <label className="level-depth" title={why}>
-          {computing && <span className="pulse" aria-hidden="true" />}
           <input
             type="checkbox"
             checked={depth > 0}
@@ -400,16 +381,9 @@ export function LevelTable({
               'Depth: follow the likely lines at your level (else: score of each move alone)',
             )}
           />
-          <span className="level-info">
-            {`${t('profondeur', 'depth')}${depth > 0 && plies > 1 ? ` · ${plies} ${t('½-coups', 'plies')}` : ''}${depth > 0 && short ? ` · ${short}` : ''}`}
-          </span>
+          <span className={`level-info${busy ? ' busy' : ''}`}>{t('profondeur', 'depth')}</span>
         </label>
         <span className="level-range">Lichess {range}</span>
-        {engine && (
-          <span className="level-range" title={t('Profondeur de Stockfish', 'Stockfish depth')}>
-            SF {engine.depth}/{engine.maxDepth}
-          </span>
-        )}
       </div>
     </>
   );

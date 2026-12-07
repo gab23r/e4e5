@@ -1,67 +1,6 @@
-import { formatScore, type Color, type EngineLine, type PlayedMove } from '@e4e5/core';
-import type { ReactNode } from 'react';
+import { formatScore, type Color, type EngineLine } from '@e4e5/core';
+import { useRef } from 'react';
 import { t } from '../i18n';
-
-/** On/off button of the engine, next to the board navigation. */
-/**
- * Engine lines under the board: evaluation and principal variation; tap a move to play the line
- * up to it. Nothing when the engine is off.
- */
-export function EngineLines({
-  enabled,
-  lines,
-  depth,
-  maxDepth,
-  firstMoveNumber,
-  onPlay,
-  note,
-}: {
-  enabled: boolean;
-  lines: EngineLine[];
-  depth: number;
-  maxDepth: number;
-  /** Ply count of the analysed position (for move numbers). */
-  firstMoveNumber: number;
-  onPlay: (moves: PlayedMove[]) => void;
-  /** A short note on the depth line, before it (e.g. no Lichess statistics here). */
-  note?: ReactNode;
-}) {
-  if (!enabled) return null;
-  // Always 3 rows of one line each, so the block keeps the same height while the engine thinks.
-  const placeholders = Math.max(0, 3 - lines.length);
-  return (
-    <div className="engine-lines">
-      {lines.slice(0, 3).map((l) => (
-        <div key={l.multipv} className={`engine-line ${l.multipv === 1 ? 'best' : ''}`} title={l.multipv === 1 ? t('Meilleure ligne (flèche bleue)', 'Best line (blue arrow)') : undefined}>
-          <span className={`eval ${('mate' in l.score ? l.score.mate : l.score.cp) >= 0 ? 'w' : 'b'}`}>{formatScore(l.score)}</span>
-          <span className="pv">
-            {l.pv.slice(0, 10).map((m, i) => {
-              const ply = firstMoveNumber + i;
-              const num = ply % 2 === 0 ? `${ply / 2 + 1}. ` : i === 0 ? `${(ply + 1) / 2}… ` : '';
-              return (
-                <button key={i} className="link" onClick={() => onPlay(l.pv.slice(0, i + 1))} title={t('Jouer jusqu’à ce coup', 'Play up to this move')}>
-                  {num}
-                  {m.san}
-                </button>
-              );
-            })}
-          </span>
-        </div>
-      ))}
-      {Array.from({ length: placeholders }, (_, i) => (
-        <div key={`p${i}`} className="engine-line placeholder">
-          <span className="eval">…</span>
-          <span className="pv muted">{i === 0 && lines.length === 0 ? t('Stockfish réfléchit…', 'Stockfish is thinking…') : ''}</span>
-        </div>
-      ))}
-      <div className="engine-depth muted">
-        {note}
-        {note && ' · '}
-        Stockfish 19 · {t('profondeur', 'depth')} {depth}/{maxDepth}
-      </div>
-    </div>
-  );
-}
 
 /**
  * Share of the bar for White (0-1) for an evaluation from White's side: Lichess's curve
@@ -87,7 +26,13 @@ function barLabel(score: EngineLine['score']): string {
   return v >= 9.95 ? String(Math.round(v)) : v.toFixed(1);
 }
 
-export function EvalBar({ line, orientation, off = false }: { line: EngineLine | undefined; orientation: Color; off?: boolean }) {
+export function EvalBar({ line: fresh, orientation, off = false }: { line: EngineLine | undefined; orientation: Color; off?: boolean }) {
+  // A new position, Stockfish not answered yet: the bar stays where it was (no drop to the middle
+  // and back); neutral only before the first evaluation (or after the engine was off).
+  const kept = useRef<EngineLine | undefined>(undefined);
+  if (off) kept.current = undefined;
+  else if (fresh) kept.current = fresh;
+  const line = kept.current;
   // Engine off: an empty slot of the same width, so that the board keeps its size.
   if (off) return <div className="eval-bar off" aria-hidden="true" />;
   const share = line ? whiteShare(line.score) : 0.5;

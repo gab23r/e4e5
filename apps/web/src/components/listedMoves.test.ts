@@ -26,8 +26,7 @@ describe('the moves of the analysis table', () => {
   it('the opponent’s move: 3% of the games', () => {
     expect(listedMoves(data, WHITE_TO_MOVE, 'black', () => false)).toEqual(['a', 'b', 'c', 'd']);
   });
-  it('a move of the repertoire, or Stockfish’s best, whatever its share', () => {
+  it('a move of the repertoire, whatever its share', () => {
     expect(listedMoves(data, WHITE_TO_MOVE, 'black', (u) => u === 'e')).toContain('e');
-    expect(listedMoves(data, WHITE_TO_MOVE, 'white', () => false, 'e')).toContain('e');
   });
 });

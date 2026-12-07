@@ -14,7 +14,7 @@ import { useGaps } from '../useGaps';
 import { LEVEL_STEPS, topLevelMove, useBestMoves, useLevelDepth } from '../components/BestMoves';
 import { listedMoves } from '../components/LevelTable';
 import { ExplorerPanel } from '../components/ExplorerPanel';
-import { AnalysisToggle, useAnalysisToggle } from '../components/ToolCards';
+import { EngineToggle, StatsToggle, useEngineToggle, useStatsToggle } from '../components/ToolCards';
 import { MoveTable } from '../components/MoveTable';
 import { San } from '../components/Nag';
 import { OpeningName } from '../components/OpeningName';
@@ -131,10 +131,10 @@ export function Explorer({ me }: { me: Me }) {
   const pathNags = line.map(
     (m, i) => pathPositions[i]?.data?.find((r) => r.color === orientation && r.uci === m.uci && r.nags?.length)?.nags ?? null,
   );
-  // One button for the analysis: Lichess at my level and Stockfish both run, in one table.
-  const [analysisOn, toggleAnalysis] = useAnalysisToggle();
-  const levelOn = analysisOn;
-  const engineOn = analysisOn;
+  // Two buttons, independent: the statistics (Lichess at my level, the table) and Stockfish (the
+  // evaluation bar and its best move's arrow).
+  const [levelOn, toggleStats] = useStatsToggle();
+  const [engineOn, toggleEngine] = useEngineToggle();
   const lichess = useQuery({
     queryKey: ['explorer', fen, ex.speeds, ex.ratings],
     queryFn: () => api.explorer(fen, ex.speeds, ex.ratings),
@@ -174,8 +174,8 @@ export function Explorer({ me }: { me: Me }) {
     () => groupByMove((repMoves.data ?? []).filter((r) => r.color === orientation)),
     [repMoves.data, orientation],
   );
-  // The moves of the table, all searched at the same depth.
-  const listed = listedMoves(lichess.data?.data, fen, orientation, (uci) => prepared.has(uci), best?.uci);
+  // The moves of the table, all searched at the same depth (Lichess only: never waiting for Stockfish).
+  const listed = listedMoves(lichess.data?.data, fen, orientation, (uci) => prepared.has(uci));
   const level = useBestMoves(fen, ex.speeds, ex.ratings, depth > 0 && !!lichess.data, depth, orientation, listed);
   const levelBest = depth > 0 && myTurn ? topLevelMove(level.data) : undefined;
   // The next moves in their order: the main one first, then the others trained, then the paused ones
@@ -324,7 +324,8 @@ export function Explorer({ me }: { me: Me }) {
       if (e.key === 'Home') goTo(0);
       if (e.key === 'End') goTo(line.length);
       if (e.key === 'f') flip();
-      if (e.key === 'a' || e.key === 'e' || e.key === 'n') toggleAnalysis(!analysisOn);
+      if (e.key === 'e' || e.key === 'n') toggleEngine(!engineOn);
+      if (e.key === 's' || e.key === 'a') toggleStats(!levelOn);
       if (e.key === '/') {
         e.preventDefault();
         setEditing(true);
@@ -378,15 +379,16 @@ export function Explorer({ me }: { me: Me }) {
           <EvalBar line={engineOn ? engine.lines[0] : undefined} orientation={orientation} off={!engineOn} />
           <Board fen={fen} orientation={orientation} lastMove={last?.uci} shapes={shapes} onMove={play} />
         </div>
-        {/* The analysis and the flip on the left, then back and forward. Start: the cross of the line (Home key). */}
+        {/* Stockfish, the statistics and the flip on the left, then back and forward. Start: the cross of the line (Home key). */}
         <div className="nav explorer-nav">
-          <AnalysisToggle enabled={analysisOn} onToggle={toggleAnalysis} />
+          <EngineToggle enabled={engineOn} onToggle={toggleEngine} />
+          <StatsToggle enabled={levelOn} onToggle={toggleStats} />
           <button onClick={flip} title={t('Retourner l’échiquier (f)', 'Flip the board (f)')}>⇅</button>
           <button onClick={() => goTo(ply - 1)} disabled={ply === 0} title={t('Reculer (←)', 'Back (←)')}>◀</button>
           <button onClick={forward} title={t('Avancer (→)', 'Forward (→)')}>▶</button>
         </div>
-        {/* The analysis: the Lichess moves at my level with Stockfish's evaluation (Éval column). */}
-        {analysisOn && (
+        {/* The statistics: the Lichess moves at my level (Stockfish on: its best move's row marked). */}
+        {levelOn && (
         <ExplorerPanel
           fen={fen}
           color={orientation}
@@ -410,7 +412,7 @@ export function Explorer({ me }: { me: Me }) {
             range: rangeLabel(ex.ratings),
             engineBest: best?.uci,
           }}
-          engine={{ byMove: engine.byMove, best: engine.lines[0], lines: engine.lines, depth: engine.depth, maxDepth: engine.maxDepth, onShown: engine.onShown }}
+          engine={engineOn ? { byMove: engine.byMove, onShown: engine.onShown } : undefined}
         />
         )}
       </div>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { playUci, Repertoire, START_FEN, type RepMove } from '@e4e5/core';
-import { chapterLines, readingScript } from './readingScript';
+import { chapterLines, ordered, readingScript } from './readingScript';
 
 /** The moves of lines (UCI from the start), as a repertoire of `color`; `main` marks main moves. */
 function repOf(color: 'white' | 'black', lines: string[][], main: string[] = []): Repertoire {
@@ -82,5 +82,26 @@ describe('chapter lines', () => {
     expect(lines.map((l) => l.full)).toEqual(['4…Be7', '4…Nbd7 … 5…exd5', '4…c5 5.cxd5']);
     const short = chapterLines(rep, readingScript(rep, START_FEN), label, 8);
     expect(short[1]!.name).toBe('… 5…exd5');
+  });
+});
+
+describe('order of the opponent moves (most played at my level)', () => {
+  // White: 1. e4 e5 (main, the PGN's first) / 1... c5; 1. d4 as my other move.
+  const rep = repOf('white', [['e2e4', 'e7e5'], ['e2e4', 'c7c5'], ['d2d4']]);
+  const afterE4 = playUci(START_FEN, 'e2e4')!.toFen;
+  const reach = (uci: string, p: number) => [playUci(afterE4, uci)!.toFen, p] as const;
+  const probs = Object.fromEntries([reach('c7c5', 0.6), reach('e7e5', 0.3)]);
+
+  it('puts the opponent’s most played move first, mine stay in the PGN’s order', () => {
+    expect(ordered(rep, afterE4).map((m) => m.san)).toEqual(['e5', 'c5']);
+    expect(ordered(rep, afterE4, probs).map((m) => m.san)).toEqual(['c5', 'e5']);
+    // My moves: not sorted, whatever the probabilities.
+    const mine = Object.fromEntries([[playUci(START_FEN, 'd2d4')!.toFen, 0.9]]);
+    expect(ordered(rep, START_FEN, mine).map((m) => m.san)).toEqual(['e4', 'd4']);
+  });
+
+  it('reads the most played reply first', () => {
+    const steps = readingScript(rep, START_FEN, probs);
+    expect(sans(steps[2]!.line)).toBe('e4 c5');
   });
 });

@@ -32,6 +32,10 @@ const paths = {
   games: 'M4 4h16v16H4zM4 12h16M12 4v16',
   star: 'M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z',
   close: 'M18 6 6 18M6 6l12 12',
+  /** A bin (delete). */
+  trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
+  /** An arrow out of a box (move elsewhere: another chapter). */
+  moveOut: 'M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5M9 12h11M16 8l4 4-4 4',
   pencil: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z',
   level: 'M5 20v-6M12 20V4M19 20v-10M3 20h18',
   search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-4.35-4.35',

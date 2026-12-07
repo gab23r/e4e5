@@ -4,7 +4,7 @@
  * move (`CommentNote`). Each change is saved, then the repertoire and what depends on it reloaded.
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { api, type RepertoireDetail, type StoredMove } from '../api';
 import { t } from '../i18n';
 import { Button } from '../ui';
@@ -101,6 +101,7 @@ export function CommentNote({
   onEdit,
   onSave,
   onNag,
+  aside,
 }: {
   move: StoredMove;
   editing: boolean;
@@ -109,6 +110,8 @@ export function CommentNote({
   onEdit: (on: boolean) => void;
   onSave: (comment: string) => void;
   onNag: (nag: number | null) => void;
+  /** At the right end of the Enregistrer / Annuler row (e.g. actions on the move itself). */
+  aside?: ReactNode;
 }) {
   const [text, setText] = useState(move.comment ?? '');
   const current = moveNag(move.nags);
@@ -153,6 +156,7 @@ export function CommentNote({
       <div className="row">
         <Button size="sm" variant="primary" onClick={save}>{t('Enregistrer', 'Save')}</Button>
         <Button size="sm" variant="ghost" onClick={() => (setText(move.comment ?? ''), onEdit(false))}>{t('Annuler', 'Cancel')}</Button>
+        {aside && <span className="comment-box-aside">{aside}</span>}
       </div>
       )}
     </div>

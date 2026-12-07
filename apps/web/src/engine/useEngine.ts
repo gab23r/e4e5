@@ -111,7 +111,8 @@ export function useEngine(fen: string, enabled: boolean, multipv = 3, candidates
 /**
  * Stockfish for the statistics table (Éval column): the moves the table shows (told by `onShown`,
  * kept with their position so a previous position's moves are never searched) and its best move
- * are evaluated; before the table tells them, a usual search (3 lines).
+ * are evaluated; before the table tells them (statistics off), a usual search (3 lines). The table's
+ * moves never depend on Stockfish (listedMoves): only Stockfish follows the table.
  */
 export function useTableEngine(fen: string, enabled: boolean) {
   const [shown, setShown] = useState<{ fen: string; ucis: string[] } | null>(null);

@@ -26,6 +26,8 @@ export interface PositionCard {
 export interface Source {
   /** The repertoire (answers are recorded for it). */
   id: string;
+  /** The chapter trained (only it), else undefined: the whole repertoire. */
+  chapterId?: string;
   name: string;
   /** Where its lines start (a chapter can start at a position). */
   root: string;
@@ -65,7 +67,9 @@ export interface Shorten {
 /**
  * Loads the repertoires `ids` and the user's move cards; `review` records an answer. With
  * `shorten`, only the positions kept by core keptPositions are trained. `chapter`: only this
- * chapter of the (single) repertoire.
+ * chapter of the (single) repertoire. `elsewhere`: other repertoires (whole) where a line can go on
+ * by transposition (returned as `elsewhere`, nothing of theirs queued); a chapter trained adds its
+ * whole repertoire.
  */
 // Parsed once per card: the queue reads every card's dates after each answer, and only the card
 // answered is a new object.
@@ -76,15 +80,26 @@ function timesOf(c: ReviewCard) {
   return t;
 }
 
-export function useTrainingSources(ids: string[], from: string | null, shorten?: Shorten | null, chapter?: string | null) {
+export function useTrainingSources(ids: string[], from: string | null, shorten?: Shorten | null, chapter?: string | null, elsewhere: string[] = []) {
   const qc = useQueryClient();
   // Only my main move where I have several (Paramètres).
   const { mainMoveOnly } = useSettings();
+  // The repertoires trained, then those where a line can go on (whole, from any position).
+  const specs = useMemo(
+    () => [
+      ...ids.map((id) => ({ id, chapter: chapter ?? null, more: false })),
+      ...(chapter && ids.length === 1 ? [{ id: ids[0]!, chapter: null, more: true }] : []),
+      ...elsewhere.filter((id) => !ids.includes(id)).map((id) => ({ id, chapter: null, more: true })),
+    ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [ids.join(), chapter, elsewhere.join()],
+  );
   const repQueries = useQueries({
-    queries: ids.map((id) => ({ queryKey: ['repertoire', id], queryFn: () => api.repertoire(id) })),
+    queries: specs.map(({ id }) => ({ queryKey: ['repertoire', id], queryFn: () => api.repertoire(id) })),
   });
   const cardQuery = useQuery(cardsQuery);
-  const loading = repQueries.some((q) => q.isLoading) || cardQuery.isLoading;
+  // (The repertoires to go on in do not hold the training back.)
+  const loading = repQueries.some((q, i) => q.isLoading && !specs[i]!.more) || cardQuery.isLoading;
   const version = repQueries.map((q) => q.dataUpdatedAt).join();
 
   const cards = useMemo(() => new Map((cardQuery.data ?? []).map((c) => [cardKey(c.fen, c.uci), c])), [cardQuery.data]);
@@ -92,7 +107,7 @@ export function useTrainingSources(ids: string[], from: string | null, shorten?:
   // The graphs and positions: only when a repertoire changes, not after an answer (graphCache).
   const trained = useMemo(
     () =>
-      ids.flatMap((id, i) => {
+      specs.flatMap(({ id, chapter, more }, i) => {
         const data = repQueries[i]?.data;
         if (!data) return [];
         const info = chapter ? data.chapters.find((c) => c.id === chapter) : undefined;
@@ -100,7 +115,8 @@ export function useTrainingSources(ids: string[], from: string | null, shorten?:
         const root = info ? chapterRoot(info) : START_FEN;
         const probs = shorten && shorten.minReach > 0 ? shorten.probs(data.color) : undefined;
         const kept = probs ? keptOf(positionsOf(rep), probs, shorten!.minReach) : null;
-        const positions = positionsFrom(rep, from ?? root);
+        // To go on in: every position (a line may come in anywhere, by another move order).
+        const positions = more ? positionsOf(rep) : positionsFrom(rep, from ?? root);
         // Paused moves by position: played in training, they are not a mistake (try again).
         const paused = new Map<string, RepMove[]>();
         for (const m of movesOf(data, info?.id)) if (m.paused) paused.set(m.fromFen, [...(paused.get(m.fromFen) ?? []), m]);
@@ -116,23 +132,24 @@ export function useTrainingSources(ids: string[], from: string | null, shorten?:
           return (graphs.find((g) => g.graph.has(fen, uci)) ?? graphs.find((g) => g.graph.movesAt(fen).length > 0))?.chapter;
         };
         const read = new Set(readKeys(id, data.moves)); // its own: markRead adds to it
-        return [{ id, data, name, root, rep, paused, read, chapterOf, positions: kept ? positions.filter((p) => kept.has(p.fen)) : positions }];
+        return [{ id, chapterId: info?.id, more, data, name, root, rep, paused, read, chapterOf, positions: kept ? positions.filter((p) => kept.has(p.fen)) : positions }];
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [ids.join(), version, from, shorten, chapter, mainMoveOnly],
+    [specs, version, from, shorten, mainMoveOnly],
   );
 
   // The review state, after every answer: only small functions reading the cards.
-  const sources = useMemo<Source[]>(
+  const built = useMemo(
     () =>
-      trained.map(({ id, data, name, root, rep, paused, read, chapterOf, positions }) => {
+      trained.map(({ id, chapterId, more, data, name, root, rep, paused, read, chapterOf, positions }) => {
         const cardOf = (fen: string, uci: string) => cards.get(cardKey(fen, uci));
         const times = (fen: string) => (uci: string) => {
           const c = cardOf(fen, uci);
           return c && timesOf(c);
         };
-        return {
+        const source: Source = {
           id,
+          chapterId,
           name,
           repertoireName: data.name,
           chapterOf,
@@ -160,10 +177,13 @@ export function useTrainingSources(ids: string[], from: string | null, shorten?:
               complete: known.length === moves.length,
             };
           },
-        } satisfies Source;
+        };
+        return { source, more };
       }),
     [trained, cards],
   );
+  const sources = useMemo(() => built.filter((b) => !b.more).map((b) => b.source), [built]);
+  const goOn = useMemo(() => built.filter((b) => b.more).map((b) => b.source), [built]);
 
   /** Records an answer: scheduled on the device at once, then recorded in the database. */
   const review = {
@@ -171,5 +191,5 @@ export function useTrainingSources(ids: string[], from: string | null, shorten?:
       recordReview(qc, source.cardOf(fen, uci), { repertoireId: source.id, fen, uci, grade, mode, ...(played?.length ? { played } : {}) }),
   };
 
-  return { sources, loading, review };
+  return { sources, elsewhere: goOn, loading, review };
 }

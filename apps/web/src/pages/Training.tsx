@@ -54,7 +54,12 @@ export function Training({ me }: { me: Me }) {
     () => (shortening && reach ? { minReach: lineDepth, probs: (color: Color) => reach[color] } : null),
     [shortening, lineDepth, reach],
   );
-  const { sources, loading, review } = useTrainingSources(ids, from, shorten, chapter);
+  // One repertoire trained: its line can go on in the other active ones of its colour (a transposition).
+  const elsewhereIds = useMemo(() => {
+    const color = id && all.data?.find((r) => r.id === id)?.color;
+    return color ? (all.data ?? []).filter((r) => r.active && r.color === color && r.id !== id).map((r) => r.id) : [];
+  }, [id, all.data]);
+  const { sources, elsewhere, loading, review } = useTrainingSources(ids, from, shorten, chapter, elsewhereIds);
   // The new lines (read in Apprendre): the most likely at my level first.
   const reachOf = useMemo(() => {
     if (!reach) return undefined;
@@ -128,6 +133,7 @@ export function Training({ me }: { me: Me }) {
       {mode === 'review' ? (
         <ReviewMode
           sources={sources}
+          elsewhere={elsewhere}
           onReview={onReview('review')}
           onCounts={onCounts}
           onTest={() => setMode('play')}

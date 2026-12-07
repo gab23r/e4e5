@@ -14,7 +14,6 @@ export function LineStrip({
   ply,
   draftFrom,
   unseen,
-  veiled,
   label,
   options,
   optionsRow,
@@ -32,8 +31,6 @@ export function LineStrip({
   draftFrom?: number;
   /** A move never seen: a small dot on it. */
   unseen?: (m: RepMove) => boolean;
-  /** A move after the board to keep hidden (blurred): the line to find again (Apprendre, the eye closed). */
-  veiled?: (i: number) => boolean;
   label: (m: RepMove, i: number) => string;
   /** The moves of the position before the move `open` (its options), in the repertoire's order. */
   options: RepMove[];
@@ -110,7 +107,7 @@ export function LineStrip({
             <span key={`${i}-${m.uci}`} className="line-chip-wrap" ref={(el) => void (chips.current[i + 1] = el)}>
               <button
                 type="button"
-                className={`line-chip${i + 1 === ply ? ' current' : ''}${i + 1 > ply ? ' ahead' : ''}${draftFrom !== undefined && i >= draftFrom ? ' line-draft' : ''}${unseen?.(m) ? ' unseen' : ''}${i + 1 > ply && veiled?.(i) ? ' veiled' : ''}`}
+                className={`line-chip${i + 1 === ply ? ' current' : ''}${i + 1 > ply ? ' ahead' : ''}${draftFrom !== undefined && i >= draftFrom ? ' line-draft' : ''}${unseen?.(m) ? ' unseen' : ''}`}
                 onClick={() => onGoTo(i + 1)}
               >
                 {label(m, i)}

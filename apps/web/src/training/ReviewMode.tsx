@@ -33,6 +33,8 @@ interface Question extends Item {
    * arrows, its moves marked as read in Apprendre.
    */
   discover?: boolean;
+  /** The line came here from another repertoire (or chapter) by a transposition, and goes on in this one. */
+  transposed?: boolean;
 }
 
 /** A line of this session, a dot of the trail left of the swipe bar (tap: come back to it). */
@@ -89,7 +91,7 @@ const KEPT_LINES = 5;
  */
 function restore(s: SavedReview | undefined, sources: Source[]): SavedReview | undefined {
   if (!s) return undefined;
-  const fix = (q: Question): Question => ({ ...q, source: sources.find((x) => x.id === q.source.id) ?? q.source });
+  const fix = (q: Question): Question => ({ ...q, source: sources.find((x) => x.id === q.source.id && x.chapterId === q.source.chapterId) ?? q.source });
   const fixAll = (qs: Question[]) => qs.map(fix);
   const trained = (q: Question) => q.replay !== undefined || q.source.positions.some((p) => p.fen === q.target.fen);
   const current = s.current && fix(s.current);
@@ -175,6 +177,7 @@ function weightedPick<T>(items: T[], chance: (t: T) => number | undefined, isMai
  */
 export function ReviewMode({
   sources,
+  elsewhere = [],
   onReview,
   onCounts,
   idle,
@@ -184,6 +187,11 @@ export function ReviewMode({
   sessionKey,
 }: {
   sources: Source[];
+  /**
+   * Repertoires not trained here where a line can go on: one ending in a position another
+   * repertoire goes on from (a transposition) is followed there (nothing of theirs queued).
+   */
+  elsewhere?: Source[];
   /** `played`: the wrong moves played before (UCI, in order). */
   onReview: (source: Source, fen: string, uci: string, grade: Grade, played?: string[]) => void;
   onCounts: (c: { dueLines: number; freshLines: number; reviewed: number; asked: number; firstTry: number }) => void;
@@ -206,7 +214,7 @@ export function ReviewMode({
   sessionKey?: string;
 }) {
   /** The session put aside when the page was left (e.g. for the explorer): back where it was. */
-  const [saved] = useState(() => (sessionKey ? restore(savedSession<SavedReview>(sessionKey), sources) : undefined));
+  const [saved] = useState(() => (sessionKey ? restore(savedSession<SavedReview>(sessionKey), [...sources, ...elsewhere]) : undefined));
   const [ahead, setAhead] = useState(saved?.ahead ?? false);
   /** Positions (fen) answered in this session, and when last (not asked again when reviewing ahead). */
   const answered = useRef(saved?.answered ?? new Map<string, number>());
@@ -336,7 +344,8 @@ export function ReviewMode({
     setRound((r) => r + 1);
   };
   /** The latest version of a source (its cards change with each answer). */
-  const latest = (source: Source) => sources.find((s) => s.id === source.id) ?? source;
+  const latest = (source: Source) =>
+    [...sources, ...elsewhere].find((s) => s.id === source.id && s.chapterId === source.chapterId) ?? source;
   /**
    * Where to start the line of `item`: the highest position of the path leading to it that is to
    * review too (due now or within SOON_MS), so that both are reviewed in one go, the moves between
@@ -384,10 +393,10 @@ export function ReviewMode({
    * its next positions are not due (nor new ones read in Apprendre). When the
    * opponent has several replies, the branch reaching a position to review soonest.
    */
-  const nextAfter = (done: Item & { discover?: boolean }, played: RepMove): { next: Question | null; end?: LineEnd } => {
+  const nextAfter = (done: Item & { discover?: boolean; transposed?: boolean }, played: RepMove, handover = true): { next: Question | null; end?: LineEnd } => {
     const discover = !!done.discover;
     const items = queue.items.filter((p) => !same(p, done));
-    const { source } = done;
+    const source = latest(done.source);
     const pending = new Set(items.filter((p) => p.source.id === source.id).map((p) => p.target.fen));
     // Due soon (learning steps): reviewed with this line rather than alone a moment later.
     const horizon = Date.now() + SOON_MS;
@@ -425,7 +434,8 @@ export function ReviewMode({
       // The line as played (the previous moves, my move, the reply), not the path stored for the
       // position: reached by another move order (transposition), the board would jump to it.
       const target = { ...pick.target, path: [...done.target.path, played, pick.reply] };
-      return { next: question({ source, target }, { mine: played, reply: pick.reply }, discover) };
+      const next = question({ source, target }, { mine: played, reply: pick.reply }, discover);
+      return { next: done.transposed ? { ...next, transposed: true } : next };
     }
     // Moves not read yet after it: the line can go on, on demand.
     if (unread) {
@@ -440,6 +450,16 @@ export function ReviewMode({
       : replies.some((r) => byFen.has(r.toFen))
         ? 'done'
         : 'end';
+    // Its real end here, but another repertoire (or the rest of this one, a chapter trained) goes
+    // on from this position, reached there by another move order: the line goes on in it.
+    if (end === 'end' && handover) {
+      for (const other of [...sources, ...elsewhere]) {
+        if (other === source || other.color !== source.color || !other.rep.movesAt(played.toFen).length) continue;
+        const there = nextAfter({ ...done, source: other }, played, false);
+        if (there.next?.lead) return { next: { ...there.next, transposed: true } };
+        if (there.end === 'unread') return there;
+      }
+    }
     const first = firstOf(items);
     return { next: first ? question(lineStart(first)) : null, end };
   };
@@ -950,6 +970,8 @@ function Drill({
         >
           {source.repertoireName}
           {chapter && chapter.name !== source.repertoireName && <span className="board-rep-chapter"> › {chapter.name}</span>}
+          {/* Come here from another repertoire by another move order. */}
+          {question.transposed && <span className="board-rep-transpo">{t('par transposition', 'by transposition')}</span>}
         </Link>
         <OpeningName ucis={onBoard.map((m) => m.uci)} />
         <Board

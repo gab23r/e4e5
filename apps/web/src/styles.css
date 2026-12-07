@@ -479,6 +479,7 @@ button.badge:focus-visible { outline: 2px solid currentColor; outline-offset: 1p
 .board-rep { display: block; padding: 0 var(--page-pad) 2px; font-weight: 700; font-size: 0.92rem; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .board-rep:hover { color: var(--accent-text); text-decoration: none; }
 .board-rep-chapter { color: var(--text-2); font-weight: 600; }
+.board-rep-transpo { margin-left: 8px; padding: 1px 7px; border: 1px solid var(--border-strong); border-radius: 999px; font-size: 0.75rem; font-weight: 600; color: var(--text-2); vertical-align: 1px; }
 /* Jouer: Indice, Abandon, Répertoire, an icon over its label (no box). */
 .play-actions { display: flex; justify-content: space-around; gap: 4px; margin-top: 6px; padding: 0 var(--page-pad); }
 .play-actions button { flex: 1; max-width: 120px; display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 0; padding: 8px 4px; border-radius: var(--radius); background: none; border: 0; color: var(--text-2); font-size: 0.82rem; font-weight: 700; }
@@ -1124,14 +1125,6 @@ a.card.home-gap { display: flex; flex-direction: column; gap: 22px; align-items:
 .rep-row .rep-actions .btn { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* --- Stockfish in the statistics table (components/LevelTable.tsx, Éval column) ---------------- */
-.level-table .explorer th.eval-col { text-align: center; }
-.level-table td.eval-col { text-align: center; white-space: nowrap; width: 1%; padding-left: 4px; padding-right: 4px; }
-.level-table td.eval-col .eval { min-height: 0; min-width: 50px; padding: 1px 5px; border-radius: 4px; font-size: 0.82rem; font-weight: 700; font-variant-numeric: tabular-nums; }
-.level-table td.eval-col .eval.w { background: #ece9e4; color: #131210; border: 1px solid transparent; }
-.level-table td.eval-col .eval.b { background: #0b0b0b; color: #ece9e4; border: 1px solid #5a5650; }
-.level-table td.eval-col .eval:hover { filter: brightness(1.15); }
-.level-table tr.engine-only td { color: var(--text-2); }
-.level-table tr.engine-only td.count { text-align: right; font-size: 0.8rem; }
 .level-missing { margin: 4px 0 0; text-align: right; font-size: 0.75rem; }
 /* "Agrandissez votre répertoire !": the hint to swipe on touch screens, the buttons with a mouse. */
 .gap-deck-foot { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: -4px; }
@@ -1141,6 +1134,12 @@ a.card.home-gap { display: flex; flex-direction: column; gap: 22px; align-items:
   .gap-deck-buttons { display: inline-flex; }
 }
 /* Explorer: the analysis and the flip on the left, then back and forward. */
+.level-table .explorer th.eval-col { text-align: center; }
+.level-table td.eval-col { text-align: center; white-space: nowrap; width: 1%; padding-left: 4px; padding-right: 4px; }
+.level-table td.eval-col .eval { min-height: 0; min-width: 50px; padding: 1px 5px; border-radius: 4px; font-size: 0.82rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.level-table td.eval-col .eval.w { background: #ece9e4; color: #131210; border: 1px solid transparent; }
+.level-table td.eval-col .eval.b { background: #0b0b0b; color: #ece9e4; border: 1px solid #5a5650; }
+.level-table td.eval-col .eval:hover { filter: brightness(1.15); }
 .explorer-nav button:disabled { opacity: 0.4; }
 
 /* The cards: a dark edge under them (--card-shadow). */
@@ -1252,9 +1251,13 @@ a.card.home-gap.compact .home-gap-text { font-size: 0.92rem; line-height: 1.4; }
 /* A move never seen in Apprendre: a small dot in its corner (the strip, the options). */
 .line-chip.unseen, .move-chip.unseen { position: relative; }
 .line-chip.unseen::after, .move-chip.unseen:not(.drop-after)::after { content: ''; position: absolute; top: 3px; right: 3px; width: 7px; height: 7px; border-radius: 50%; background: #58a6ff; box-shadow: 0 0 0 2px var(--surface); pointer-events: none; }
-.line-chip.line-draft { color: var(--hole); }
-.line-chip.line-draft.current { background: var(--hole); color: #fff; }
-.line-chip.line-draft.ahead { color: var(--hole); opacity: 0.55; }
+/* Moves being added (edit mode, not saved yet): the repertoire's green, outlined in dashes (pending), not filled. */
+.line-chip.line-draft { color: var(--accent-text); }
+.line-chip.line-draft.current { background: var(--accent-soft); color: var(--accent-text); outline: 1.5px dashed var(--accent-text); outline-offset: -1.5px; }
+.line-chip.line-draft.ahead { color: var(--accent-text); opacity: 0.55; }
+/* Edit mode off: the moves played off the repertoire are an exploration, greyed (not part of it). */
+.line-row.exploring .line-chip.line-draft { color: var(--muted); font-style: italic; font-weight: 500; }
+.line-row.exploring .line-chip.line-draft.current { background: var(--surface-3); color: var(--text-2); outline: 1px dashed var(--border-strong); outline-offset: -1px; }
 /* As wide as the moves' card (.reading-text.panel). */
 .reading-analysis { margin: 12px var(--page-pad) 0; }
 .reading-analysis .level-lines { margin: 0; }
@@ -1356,9 +1359,8 @@ a.card.study-line { position: relative; display: flex; align-items: center; gap:
 /* Room for the outline of the first and last zones (the bar clips what goes past its edges). */
 .reading-progress.segmented { padding: 0 2px; }
 /* A new move on the strip: the button opening its annotation and comment (orange, as the new moves). */
-.line-note-btn { flex: none; display: inline-grid; place-items: center; width: 28px; min-height: 28px; height: 28px; margin-left: 4px; padding: 0; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--hole) 60%, transparent); background: color-mix(in srgb, var(--hole) 18%, transparent); color: var(--hole); }
-.line-note-btn:hover { background: var(--hole); color: #fff; border-color: var(--hole); }
-.line-note-btn.on { background: var(--hole); color: #fff; border-color: var(--hole); }
+.line-note-btn { flex: none; display: inline-grid; place-items: center; width: 28px; min-height: 28px; height: 28px; margin-left: 4px; padding: 0; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--accent-text) 55%, transparent); background: var(--accent-soft); color: var(--accent-text); }
+.line-note-btn:hover, .line-note-btn.on { background: var(--accent); color: #fff; border-color: var(--accent); }
 /* The analysis button in the chapter bar: the size of the ↻ next to it. */
 .reading-bar-actions .analysis-toggle { width: 36px; min-height: 32px; height: 32px; padding: 0; background: none; border: 0; box-shadow: none; color: var(--muted); }
 /* A plain icon in the chapter bar: green while the analysis is on. */
@@ -1381,18 +1383,42 @@ a.card.study-line { position: relative; display: flex; align-items: center; gap:
 .reading-cross-move::after { content: ''; position: absolute; top: 0; right: 0; width: 7px; height: 7px; border-radius: 50%; background: #58a6ff; }
 
 /* Apprendre, the eye closed: the moves after the board, gone back on the line, blurred (to find again). */
-.line-chip.veiled { filter: blur(5px); user-select: none; }
 /* Move a move: a new chapter named on the spot. */
 .move-to-new { gap: 8px; flex-wrap: nowrap; }
 .move-to-new input { flex: 1; min-width: 0; }
-/* No Lichess statistics (EngineTable): the reason on the left of the footer, shortened when narrow. */
-.level-table .level-footer .level-note { min-width: 0; overflow: hidden; text-overflow: ellipsis; cursor: help; }
-.level-table tr.engine-only.placeholder { cursor: default; }
-.level-table tr.engine-only.placeholder:hover td { background: none; }
 /* Score cell with no data: the dash where the score pill would be. */
 .level-table .score.empty { background: transparent; color: var(--muted); font-weight: 400; }
 /* Reading, end of a line: the other chapters where the position goes on. */
 .reading-elsewhere { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .reading-elsewhere > p { margin: 0; }
 .reading-elsewhere .rep-tag { min-height: 32px; padding: 4px 10px; }
-.rep-tag-count { font-size: 0.75rem; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text-2); }
+.rep-tag-move { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text-2); }
+.rep-tag-more { margin-left: 4px; font-size: 0.75rem; font-weight: 600; }
+/* Apprendre › edit mode: its pencil next to the chapter (green when on, as the analysis button). */
+.reading-bar-actions .edit-toggle { width: 36px; min-height: 32px; height: 32px; padding: 0; display: inline-grid; place-items: center; background: none; border: 0; box-shadow: none; color: var(--muted); }
+.reading-bar-actions .edit-toggle:hover { background: none; color: var(--text); }
+.reading-bar-actions .edit-toggle.on, .reading-bar-actions .edit-toggle.on:hover { color: var(--accent-text); }
+/* The move edited: annotation and comment, then move to another chapter / delete (confirmed in place). */
+.move-edit { display: flex; flex-direction: column; gap: 6px; }
+/* Actions on the move itself, icons at the right end of the comment's Enregistrer / Annuler row. */
+.comment-box-aside { margin-left: auto; display: inline-flex; gap: 2px; }
+.comment-box-aside .move-delete { color: var(--danger); }
+.comment-box-aside .move-delete:hover, .comment-box-aside .move-delete.on { background: var(--danger-soft); }
+.move-edit-confirm .move-delete-confirm { background: var(--danger); border-color: var(--danger); color: #fff; gap: 6px; }
+.move-edit-confirm .move-delete-confirm:hover { filter: brightness(1.08); }
+.move-edit-confirm { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent); background: var(--danger-soft); border-radius: var(--radius-sm); }
+.move-edit-confirm p { margin: 0; font-size: 0.9rem; }
+/* × of the strip: the moves after the board erased; they fade out first. */
+.line-row .line-clear { color: var(--muted); }
+.line-row .line-clear svg { width: 14px; height: 14px; }
+.line-row.clearing .line-chip.ahead { opacity: 0; transform: translateX(8px); transition: opacity 160ms cubic-bezier(0.22, 1, 0.36, 1), transform 160ms cubic-bezier(0.22, 1, 0.36, 1); }
+/* Footer of the level table: the search's state (left of the depth box) shortened when narrow. */
+.level-table .level-footer .level-state { display: inline-flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; text-overflow: ellipsis; cursor: help; }
+/* The search at my level computing: a slow wave of greys across "profondeur" (still grey at rest). */
+.level-table .level-footer .level-info.busy {
+  background: linear-gradient(90deg, var(--muted) 0%, var(--muted) 35%, var(--text) 50%, var(--muted) 65%, var(--muted) 100%) 0 0 / 250% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: level-wave 1.6s linear infinite;
+}
+@keyframes level-wave { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .level-table .level-footer .level-info.busy { animation: none; background: none; color: var(--text-2); } }

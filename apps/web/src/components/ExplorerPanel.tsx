@@ -1,9 +1,7 @@
 import type { Color, EngineLine, PlayedMove } from '@e4e5/core';
-import type { ComponentProps } from 'react';
 import { ApiError, type BestMovesResponse, type Stats, type StatsMeta } from '../api';
 import { locale, t } from '../i18n';
 import { rangeLabel, speedsLabel } from '../settings';
-import { EngineLines } from './EnginePanel';
 import { LevelTable } from './LevelTable';
 
 interface Props {
@@ -34,13 +32,11 @@ interface Props {
     /** My turn (else the opponent's moves are scored for me, the search starting after each). */
     myTurn: boolean;
     range: string;
+    /** Stockfish's best move (Stockfish on): its row marked. */
     engineBest?: string;
   };
-  /**
-   * Stockfish merged into the table (Éval column); its lines alone when the position has no
-   * statistics. Absent: analysis off.
-   */
-  engine?: NonNullable<ComponentProps<typeof LevelTable>['engine']> & { lines: EngineLine[] };
+  /** Stockfish on: the evaluation of the moves shown (Éval column). */
+  engine?: { byMove: Map<string, EngineLine>; onShown: (ucis: string[]) => void };
 }
 
 export const REASONS: Record<NonNullable<StatsMeta['reason']>, string> = t(
@@ -74,7 +70,7 @@ function provenance(meta: StatsMeta): string | null {
 
 /**
  * Moves played at the user's level in this position, merged with the search at my level (see
- * LevelTable), marked when in the repertoire. Under the board, like the engine lines.
+ * LevelTable), marked when in the repertoire. Lichess only (Stockfish: the bar and the arrow).
  */
 export function ExplorerPanel({ fen, color, inRep, nagsOf, stats, error, loading, onPick, isMissing, firstMoveNumber, onPlay, level, engine }: Props) {
   const data = stats?.data;
@@ -90,19 +86,7 @@ export function ExplorerPanel({ fen, color, inRep, nagsOf, stats, error, loading
     <div className="level-lines level-table">
       {loading && <div className="level-status muted">{t('Chargement…', 'Loading…')}</div>}
       {Boolean(error) && !missing && <div className="level-status error">{String(error)}</div>}
-      {/* No statistics here: Stockfish's lines alone, the note on their depth line (why in its tooltip). */}
-      {engine && !loading && (!data || data.moves.length === 0) && (
-        <EngineLines
-          enabled
-          lines={engine.lines}
-          depth={engine.depth}
-          maxDepth={engine.maxDepth}
-          firstMoveNumber={firstMoveNumber}
-          onPlay={onPlay}
-          note={missing ? <span title={missingTitle}>{t('Pas de statistiques Lichess', 'No Lichess statistics')}</span> : undefined}
-        />
-      )}
-      {missing && !engine && (
+      {missing && (
         <p className="level-missing muted" title={missingTitle}>
           {t('Pas de statistiques Lichess', 'No Lichess statistics')}
         </p>
