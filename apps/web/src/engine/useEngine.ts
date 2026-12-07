@@ -1,5 +1,5 @@
 import type { EngineLine } from '@e4e5/core';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getEngine, stopEngine } from './stockfish';
 
 const DEPTH = 22;
@@ -22,10 +22,22 @@ export function useEngine(fen: string, enabled: boolean, multipv = 3, candidates
   const [evals, setEvals] = useState<{ fen: string; byMove: Map<string, EngineLine> }>({ fen, byMove: new Map() });
   // The search restarts when the set of candidates changes, not their order.
   const key = candidates ? [...new Set(candidates)].sort().join(' ') : null;
+  // App in the background: no search (it would take a core, the phone heating, for nothing).
+  const [visible, setVisible] = useState(() => typeof document === 'undefined' || document.visibilityState !== 'hidden');
+  useEffect(() => {
+    const onChange = () => setVisible(document.visibilityState !== 'hidden');
+    document.addEventListener('visibilitychange', onChange);
+    return () => document.removeEventListener('visibilitychange', onChange);
+  }, []);
+  /** The search last started: back from the background, the same one goes on without clearing its lines. */
+  const lastSearch = useRef<string | null>(null);
 
   useEffect(() => {
-    setLines([]);
-    if (!enabled) {
+    const search = `${fen}|${enabled}|${multipv}|${key}`;
+    const resumed = lastSearch.current === search;
+    lastSearch.current = search;
+    if (!resumed) setLines([]);
+    if (!enabled || !visible) {
       stopEngine();
       return;
     }
@@ -48,7 +60,11 @@ export function useEngine(fen: string, enabled: boolean, multipv = 3, candidates
       });
       setLines((old) => {
         const next = [...old];
-        for (const line of batch) next[line.multipv - 1] = line; // one slot per line
+        for (const line of batch) {
+          // Resumed: the lines found before the pause stay until the new search gets as deep.
+          const had = next[line.multipv - 1];
+          if (!(resumed && had && had.depth > line.depth)) next[line.multipv - 1] = line; // one slot per line
+        }
         return next;
       });
     };
@@ -80,7 +96,7 @@ export function useEngine(fen: string, enabled: boolean, multipv = 3, candidates
       alive = false;
       clearTimeout(timer);
     };
-  }, [fen, enabled, multipv, key]);
+  }, [fen, enabled, multipv, key, visible]);
 
   // Leaving the page: the search would otherwise run on to its depth, taking a core.
   useEffect(() => stopEngine, []);
