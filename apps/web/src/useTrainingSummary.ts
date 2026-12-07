@@ -1,7 +1,7 @@
 import { countSummary, recallOf, type PreparedSummary, type RepertoireSummaryCounts } from '@e4e5/core';
 import { useQueries, useQuery } from '@tanstack/react-query';
-import { useEffect, useMemo, useState } from 'react';
-import { api, type Me } from './api';
+import { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { api, type Me, type ReviewCard } from './api';
 import { cardsQuery } from './offline/reviews';
 import { preparedOf } from './training/graphCache';
 import { dayStart, useSettings } from './settings';
@@ -23,6 +23,9 @@ function useMinute(): number {
   return now;
 }
 
+/** Each card's dates and recall, for the minute they were computed in (only the card answered is new). */
+const entries = new WeakMap<ReviewCard, { now: number; entry: { due: number; createdAt: number; recall: number } }>();
+
 /** The last summary counted, shared by the hooks (badge, pages) asking with the same inputs. */
 let last: { prepared: PreparedSummary[]; cards: unknown; key: string; value: RepertoireSummaryCounts[] } | null = null;
 
@@ -40,6 +43,8 @@ export function useTrainingSummary(me: Me | undefined): { data: RepertoireSummar
     queries: (list.data ?? []).map((r) => ({ queryKey: ['repertoire', r.id], queryFn: () => api.repertoire(r.id), enabled: !!me })),
   });
   const cards = useQuery({ ...cardsQuery, enabled: !!me });
+  // The counts follow an answer in a later render: the answer's feedback is drawn first.
+  const cardList = useDeferredValue(cards.data);
   const gaps = useGapReach(me);
   const now = useMinute();
   const repsVersion = reps.map((q) => q.dataUpdatedAt).join();
@@ -55,17 +60,21 @@ export function useTrainingSummary(me: Me | undefined): { data: RepertoireSummar
 
   // The counts, after every answer: cheap, and computed once for all the hooks.
   const data = useMemo(() => {
-    if (!prepared || !cards.data) return undefined;
+    if (!prepared || !cardList) return undefined;
     const key = `${dayStart(new Date(now))}|${now}`;
-    if (last && last.cards === cards.data && last.key === key && last.prepared.length === prepared.length && last.prepared.every((p, i) => p === prepared[i])) {
+    if (last && last.cards === cardList && last.key === key && last.prepared.length === prepared.length && last.prepared.every((p, i) => p === prepared[i])) {
       return last.value;
     }
     const at = new Date(now);
     const cardMap = new Map(
-      cards.data.map((c) => [
-        `${c.fen} ${c.uci}`,
-        { due: Date.parse(c.due), createdAt: Date.parse(c.createdAt), recall: c.fsrs ? recallOf(c.fsrs, c.reps, at) : c.recall },
-      ]),
+      cardList.map((c) => {
+        let e = entries.get(c);
+        if (e?.now !== now) {
+          e = { now, entry: { due: Date.parse(c.due), createdAt: Date.parse(c.createdAt), recall: c.fsrs ? recallOf(c.fsrs, c.reps, at) : c.recall } };
+          entries.set(c, e);
+        }
+        return [`${c.fen} ${c.uci}`, e.entry];
+      }),
     );
     // New lines: no daily quota, the ones read in Apprendre (a move read: it can be reviewed).
     const read = new Map(reps.map((q) => [q.data!.id, readKeys(q.data!.id, q.data!.moves)]));
@@ -75,8 +84,8 @@ export function useTrainingSummary(me: Me | undefined): { data: RepertoireSummar
       now,
       eligible: (id, fen, moves) => moves.some((m) => read.get(id)?.has(`${fen} ${m.uci}`)),
     });
-    last = { prepared, cards: cards.data, key, value };
+    last = { prepared, cards: cardList, key, value };
     return value;
-  }, [prepared, cards.data, now]);
+  }, [prepared, cardList, now]);
   return { data };
 }

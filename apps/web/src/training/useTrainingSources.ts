@@ -67,6 +67,15 @@ export interface Shorten {
  * `shorten`, only the positions kept by core keptPositions are trained. `chapter`: only this
  * chapter of the (single) repertoire.
  */
+// Parsed once per card: the queue reads every card's dates after each answer, and only the card
+// answered is a new object.
+const parsedTimes = new WeakMap<ReviewCard, { due: number; createdAt: number }>();
+function timesOf(c: ReviewCard) {
+  let t = parsedTimes.get(c);
+  if (!t) parsedTimes.set(c, (t = { due: Date.parse(c.due), createdAt: Date.parse(c.createdAt) }));
+  return t;
+}
+
 export function useTrainingSources(ids: string[], from: string | null, shorten?: Shorten | null, chapter?: string | null) {
   const qc = useQueryClient();
   // Only my main move where I have several (Paramètres).
@@ -106,7 +115,7 @@ export function useTrainingSources(ids: string[], from: string | null, shorten?:
             .map((chapter) => ({ chapter, graph: chapterGraph(data.color, data.moves, chapter.id) }));
           return (graphs.find((g) => g.graph.has(fen, uci)) ?? graphs.find((g) => g.graph.movesAt(fen).length > 0))?.chapter;
         };
-        const read = readKeys(id, data.moves);
+        const read = new Set(readKeys(id, data.moves)); // its own: markRead adds to it
         return [{ id, data, name, root, rep, paused, read, chapterOf, positions: kept ? positions.filter((p) => kept.has(p.fen)) : positions }];
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -120,7 +129,7 @@ export function useTrainingSources(ids: string[], from: string | null, shorten?:
         const cardOf = (fen: string, uci: string) => cards.get(cardKey(fen, uci));
         const times = (fen: string) => (uci: string) => {
           const c = cardOf(fen, uci);
-          return c && { due: Date.parse(c.due), createdAt: Date.parse(c.createdAt) };
+          return c && timesOf(c);
         };
         return {
           id,

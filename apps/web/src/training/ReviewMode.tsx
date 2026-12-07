@@ -724,7 +724,7 @@ export function ReviewMode({
  */
 function restOfLine(source: Source, move: RepMove): RepMove[] {
   const trained = new Set(source.positions.map((p) => p.fen));
-  const main = (moves: RepMove[]) => moves.find((m) => m.isMain) ?? moves[0];
+  const main = (moves: readonly RepMove[]) => moves.find((m) => m.isMain) ?? moves[0];
   const out = [move];
   const seen = new Set([move.toFen]);
   for (let fen = move.toFen; out.length < 80; ) {

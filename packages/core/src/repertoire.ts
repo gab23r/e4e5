@@ -60,6 +60,8 @@ export function mergeChapterMoves<M extends RepMove>(moves: Iterable<M>): M[] {
 export class Repertoire {
   readonly color: Color;
   private byFen = new Map<string, RepMove[]>();
+  /** movesAt's sorted lists, kept until a move is added there: training asks them many times per answer. */
+  private sorted = new Map<string, readonly RepMove[]>();
 
   constructor(color: Color, moves: Iterable<RepMove> = []) {
     this.color = color;
@@ -75,6 +77,7 @@ export class Repertoire {
     }
     if (list.some((m) => m.uci === move.uci)) return false;
     list.push(move);
+    this.sorted.delete(move.fromFen);
     return true;
   }
 
@@ -83,9 +86,13 @@ export class Repertoire {
   }
 
   /** Moves from a position, main line first. */
-  movesAt(fen: string): RepMove[] {
-    const list = this.byFen.get(fen) ?? [];
-    return [...list].sort((a, b) => Number(!!b.isMain) - Number(!!a.isMain));
+  movesAt(fen: string): readonly RepMove[] {
+    let sorted = this.sorted.get(fen);
+    if (!sorted) {
+      sorted = [...(this.byFen.get(fen) ?? [])].sort((a, b) => Number(!!b.isMain) - Number(!!a.isMain));
+      this.sorted.set(fen, sorted);
+    }
+    return sorted;
   }
 
   isMyTurn(fen: string): boolean {

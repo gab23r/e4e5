@@ -101,7 +101,7 @@ export function countSummary(
     eligible,
   }: Omit<SummaryOptions, 'depth'> & {
     /** A new position (no move learnt) can be learnt now (e.g. its moves read first); default: all. */
-    eligible?: (repertoireId: string, fen: string, moves: RepMove[]) => boolean;
+    eligible?: (repertoireId: string, fen: string, moves: readonly RepMove[]) => boolean;
   },
 ): RepertoireSummaryCounts[] {
   // A line learnt today that is in several repertoires (shared moves) counts once, in the first one.

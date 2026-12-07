@@ -67,7 +67,7 @@ export interface ReplyWeighting {
  * them (`DIFFICULTY_BONUS`). Replies missing from the statistics count 2% of the known games
  * (before smoothing), so they are played sometimes. Without statistics: main line 2, others 1.
  */
-export function replyWeights(replies: RepMove[], stats: ExplorerResponse | null | undefined, { difficulty, power = FREQUENCY_POWER }: ReplyWeighting = {}): number[] {
+export function replyWeights(replies: readonly RepMove[], stats: ExplorerResponse | null | undefined, { difficulty, power = FREQUENCY_POWER }: ReplyWeighting = {}): number[] {
   const games = new Map((stats?.moves ?? []).map((m) => [m.uci, totalGames(m)]));
   const known = replies.map((m) => games.get(m.uci) ?? 0);
   const sum = known.reduce((a, b) => a + b, 0);
@@ -78,7 +78,7 @@ export function replyWeights(replies: RepMove[], stats: ExplorerResponse | null 
 
 /** Picks an opponent reply at random, weighted by `replyWeights`. */
 export function chooseReply(
-  replies: RepMove[],
+  replies: readonly RepMove[],
   stats: ExplorerResponse | null | undefined,
   random: () => number = Math.random,
   weighting: ReplyWeighting = {},
@@ -175,18 +175,27 @@ export interface MoveCardTimes {
  * or the new ones). `learntAt`: when a move of the position was last learnt (null: none yet).
  */
 export function positionReview(
-  moves: RepMove[],
+  moves: readonly RepMove[],
   cardOf: (uci: string) => MoveCardTimes | undefined,
   now: number,
 ): { status: 'due' | 'new' | 'learnt'; at: number; pending: RepMove[]; learntAt: number | null } {
-  const cards = moves.map((m) => ({ m, c: cardOf(m.uci) }));
-  const known = cards.filter((x): x is { m: RepMove; c: MoveCardTimes } => !!x.c);
-  const at = Math.min(...known.map((x) => x.c.due));
-  const learntAt = known.length ? Math.max(...known.map((x) => x.c.createdAt)) : null;
-  const due = known.filter((x) => x.c.due <= now).map((x) => x.m);
-  if (due.length) return { status: 'due', at, pending: due, learntAt };
-  const fresh = cards.filter((x) => !x.c).map((x) => x.m);
-  if (fresh.length) return { status: 'new', at: Infinity, pending: fresh, learntAt };
+  // One pass, no intermediate arrays: called for every position of the repertoires after each answer.
+  let at = Infinity;
+  let learntAt: number | null = null;
+  let due: RepMove[] | null = null;
+  let fresh: RepMove[] | null = null;
+  for (const m of moves) {
+    const c = cardOf(m.uci);
+    if (!c) {
+      (fresh ??= []).push(m);
+      continue;
+    }
+    if (c.due < at) at = c.due;
+    if (learntAt === null || c.createdAt > learntAt) learntAt = c.createdAt;
+    if (c.due <= now) (due ??= []).push(m);
+  }
+  if (due) return { status: 'due', at, pending: due, learntAt };
+  if (fresh) return { status: 'new', at: Infinity, pending: fresh, learntAt };
   return { status: 'learnt', at, pending: [], learntAt };
 }
 

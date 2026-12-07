@@ -29,7 +29,7 @@ export function inTime(date: Date): string {
 }
 
 /** Green arrows showing the expected moves. */
-export function answerArrows(moves: RepMove[]): DrawShape[] {
+export function answerArrows(moves: readonly RepMove[]): DrawShape[] {
   return moves.map((m) => ({ orig: m.uci.slice(0, 2) as Key, dest: m.uci.slice(2, 4) as Key, brush: 'repertoire' }));
 }
 

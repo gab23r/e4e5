@@ -347,7 +347,7 @@ export function gapCandidate<K>(key: K, rep: Repertoire): GapCandidate<K> {
  * the longest prepared part of the line; reaching the gap's position (by any move order) beats
  * stopping earlier, and having moves already prepared there wins.
  */
-function matchGap<K>(gap: Pick<Gap, 'fen' | 'path'>, c: GapCandidate<K>): { owns: boolean; score: number } {
+function matchGap<K>(gap: { fen: string; path: readonly RepMove[] }, c: GapCandidate<K>): { owns: boolean; score: number } {
   if (c.reach.has(gap.fen) && !c.trunk.positions.has(gap.fen)) {
     return { owns: true, score: 2 * (gap.path.length + 1) + (c.rep.movesAt(gap.fen).length ? 1 : 0) };
   }
@@ -363,7 +363,7 @@ function matchGap<K>(gap: Pick<Gap, 'fen' | 'path'>, c: GapCandidate<K>): { owns
  * first (see `matchGap`), then the others by the longest prepared part of its line. Ties keep the
  * given order.
  */
-export function rankRepertoires<K>(gap: Pick<Gap, 'fen' | 'path'>, candidates: GapCandidate<K>[]): { key: K; owns: boolean }[] {
+export function rankRepertoires<K>(gap: { fen: string; path: readonly RepMove[] }, candidates: GapCandidate<K>[]): { key: K; owns: boolean }[] {
   return candidates
     .map((c, i) => ({ key: c.key, i, ...matchGap(gap, c) }))
     .sort((a, b) => Number(b.owns) - Number(a.owns) || b.score - a.score || a.i - b.i)
@@ -375,7 +375,7 @@ export function rankRepertoires<K>(gap: Pick<Gap, 'fen' | 'path'>, candidates: G
  * together: the best ranked one that can own it (`rankRepertoires`), or undefined when the gap
  * is inside every repertoire's trunk.
  */
-export function gapOwner<K>(gap: Pick<Gap, 'fen' | 'path'>, candidates: GapCandidate<K>[]): K | undefined {
+export function gapOwner<K>(gap: { fen: string; path: readonly RepMove[] }, candidates: GapCandidate<K>[]): K | undefined {
   const best = rankRepertoires(gap, candidates)[0];
   return best?.owns ? best.key : undefined;
 }

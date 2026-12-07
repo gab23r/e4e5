@@ -51,7 +51,7 @@ export function analyzeGame(rep: Repertoire, game: string[] | GameLine): GameAna
     const prepared = rep.movesAt(fen);
     if (prepared.length === 0) return { kind: 'end-of-prep', ply, fen, next: played };
     if (prepared.some((m) => m.uci === played.uci)) continue;
-    if (rep.isMyTurn(fen)) return { kind: 'my-deviation', ply, fen, played, expected: prepared };
+    if (rep.isMyTurn(fen)) return { kind: 'my-deviation', ply, fen, played, expected: [...prepared] };
     return { kind: 'opponent-novelty', ply, fen, played };
   }
 }

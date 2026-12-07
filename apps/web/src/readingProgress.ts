@@ -131,9 +131,16 @@ export function lastReading(): { repertoireId: string; chapterId: string; line: 
 
 /** The moves read of a repertoire, as "fen uci" (a move in several chapters: read in any of them). */
 export function readKeys(repertoireId: string, moves: StoredMove[]): Set<string> {
-  const read = new Set(readingOf(repertoireId).read);
-  return new Set(moves.filter((m) => read.has(m.id)).map((m) => `${m.fromFen} ${m.uci}`));
+  const ids = readingOf(repertoireId).read;
+  // Same moves and same progress (load() keeps its objects while the storage is unchanged): reused.
+  const known = readKeysCache.get(moves);
+  if (known?.ids === ids) return known.keys;
+  const read = new Set(ids);
+  const keys = new Set(moves.filter((m) => read.has(m.id)).map((m) => `${m.fromFen} ${m.uci}`));
+  readKeysCache.set(moves, { ids, keys });
+  return keys;
 }
+const readKeysCache = new WeakMap<StoredMove[], { ids: number[]; keys: Set<string> }>();
 
 /** Moves marked as read (a move and the ones after it, from Apprendre's menu of a move). */
 export function markReadIds(repertoireId: string, moves: StoredMove[], ids: number[]) {
