@@ -2,10 +2,11 @@ import { positionFromFen, START_FEN, type Color } from '@e4e5/core';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { api, type Grade, type Me, type TrainingMode } from '../api';
+import { api, ApiError, type Grade, type Me, type TrainingMode } from '../api';
 import { explorerParams, useSettings } from '../settings';
 import { useGaps, useGapReach } from '../useGaps';
-import { Button, PageHeader, plural } from '../ui';
+import { mo, useLocalStats } from '../useLocalStats';
+import { Button, EmptyState, PageHeader, plural } from '../ui';
 import { fmt, t } from '../i18n';
 import { lineText } from '../training/common';
 import { PlayMode, type PlayScore } from '../training/PlayMode';
@@ -87,6 +88,24 @@ export function Training({ me }: { me: Me }) {
 
   if (all.isLoading || loading || (shortening && gaps.isLoading)) return <p className="muted">{t('Chargement…', 'Loading…')}</p>;
   if (id && !sources.length) return <p className="error">{t('Impossible de charger le répertoire.', 'Could not load the repertoire.')}</p>;
+  if (!id && all.data?.length === 0) {
+    return (
+      <div className="training">
+        <PageHeader title={t('Entraînement', 'Training')} />
+        <EmptyState
+          title={t('Pas encore de répertoire', 'No repertoire yet')}
+          action={<Button variant="primary" icon="plus" to="/repertoires/new">{t('Créer un répertoire', 'Create a repertoire')}</Button>}
+        >
+          <p className="muted">
+            {t(
+              'Les révisions partent de vos répertoires : créez-en un ou importez une étude Lichess, lisez ses premières lignes, puis revenez ici les retenir.',
+              'Reviews start from your repertoires: create one or import a Lichess study, read its first lines, then come back here to make them stick.',
+            )}
+          </p>
+        </EmptyState>
+      </div>
+    );
+  }
 
   const fromPath = from && sources[0] ? sources[0].positions.find((p) => p.fen === from)?.path : undefined;
   const title = id ? (all.data?.find((r) => r.id === id)?.name ?? sources[0]?.name ?? '') : t('Tous les répertoires actifs', 'All active repertoires');
@@ -122,7 +141,6 @@ export function Training({ me }: { me: Me }) {
           <Button size="sm" variant="ghost" onClick={() => setParams(chapter ? { chapter } : {})}>{t('Tout entraîner', 'Train everything')}</Button>
         </p>
       )}
-      {shortening && <ShortenNotice gaps={gaps} colors={[...new Set(sources.map((s) => s.color))]} />}
 
       {mode === 'review' && (
         <p className="muted small-text mode-hint">
@@ -161,6 +179,8 @@ export function Training({ me }: { me: Me }) {
           }}
         />
       )}
+      {/* Under the board: during a first session it must not push the board's buttons off the screen. */}
+      {shortening && sources.length > 0 && <ShortenNotice me={me} gaps={gaps} colors={[...new Set(sources.map((s) => s.color))]} />}
     </div>
   );
 }
@@ -171,10 +191,14 @@ const firstTryText = (n: number, asked: number) => {
   return t(` (${pct} % du premier coup)`, ` (${pct}% first try)`);
 };
 
-/** Without statistics (error), nothing is cut: says so. */
-function ShortenNotice({ gaps, colors }: { gaps: ReturnType<typeof useGaps>; colors: Color[] }) {
+/**
+ * Lines shortened without statistics: nothing is cut. Statistics not on the device (every new
+ * user): the download is offered here, not as an error; another failure says so.
+ */
+function ShortenNotice({ me, gaps, colors }: { me: Me; gaps: ReturnType<typeof useGaps>; colors: Color[] }) {
   const reports = colors.map((c) => gaps.data?.[c]).filter((r) => !!r);
   const settings = <Link to="/settings#training">{t('Paramètres', 'Settings')}</Link>;
+  if (gaps.error instanceof ApiError && gaps.error.status === 404) return <StatsOffer me={me} />;
   if (gaps.isError || (gaps.data && !reports.length)) {
     return (
       <p className="notice error small-text">
@@ -187,3 +211,41 @@ function ShortenNotice({ gaps, colors }: { gaps: ReturnType<typeof useGaps>; col
   }
   return null;
 }
+
+/** The statistics of my rating ranges, downloaded in one tap (else every position is trained); "Not now" hides it. */
+function StatsOffer({ me }: { me: Me }) {
+  const { speed, range } = useSettings();
+  const { ratings } = explorerParams(me, speed, range);
+  const stats = useLocalStats(ratings);
+  const [dismissed, setDismissed] = useState(() => localStorage.getItem(STATS_OFFER_KEY) === '1');
+  const progress = Object.values(stats.busy)[0];
+  if (dismissed || !stats.index || (!stats.missing.length && !progress)) return null;
+  // "1400–1799": from the lowest range of the settings to the end of the highest.
+  const lo = Math.min(...ratings);
+  const after = stats.offered.find((f) => f.bucket > Math.max(...ratings))?.bucket;
+  const players = after ? `${lo}–${after - 1}` : t(`${lo} et plus`, `${lo} and up`);
+  const bytes = stats.missing.reduce((n, f) => n + f.bytes, 0);
+  return (
+    <div className="notice stats-offer small-text">
+      <p>
+        {t(
+          `Entraînez seulement ce que jouent vraiment les joueurs Lichess classés ${players} : leurs statistiques raccourcissent vos lignes.`,
+          `Train only what Lichess players rated ${players} actually play: their statistics shorten your lines.`,
+        )}
+        {stats.error && <span className="error"> {stats.error}</span>}
+      </p>
+      <div className="row">
+        <Button size="sm" variant="primary" onClick={() => void stats.downloadMissing()} disabled={!!progress}>
+          {progress ? t(`Téléchargement… ${progress}`, `Downloading… ${progress}`) : t(`Télécharger (${mo(bytes)})`, `Download (${mo(bytes)})`)}
+        </Button>
+        {!progress && (
+          <Button size="sm" variant="ghost" onClick={() => (localStorage.setItem(STATS_OFFER_KEY, '1'), setDismissed(true))}>
+            {t('Plus tard', 'Not now')}
+          </Button>
+        )}
+        {bytes > 20e6 && <span className="muted">{t('Wi-Fi conseillé · aussi dans Paramètres', 'Wi-Fi recommended · also in Settings')}</span>}
+      </div>
+    </div>
+  );
+}
+const STATS_OFFER_KEY = 'statsOfferDismissed';

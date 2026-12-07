@@ -7,6 +7,7 @@ import { lineText } from '../chessText';
 import { MiniBoard } from '../components/MiniBoard';
 import { locale, t } from '../i18n';
 import { canSearchLichess, searchLichessStudies, studyHint } from '../lichessSearch';
+import { STARTER_STUDIES } from '../starterStudies';
 import { Button, Icon, PageHeader, Tabs, plural } from '../ui';
 
 /** The value after `ms` without change (the search waits for the typing to stop). */
@@ -161,6 +162,8 @@ function Catalogue({ me, onOpen, onCreated }: { me: Me; onOpen: (ref: { studyId:
       )}
       {create.error && <p className="error">{create.error.message}</p>}
 
+      {!name && <StarterStudies color={color} onOpen={onOpen} />}
+
       <div className="catalogue-head">
         <h3>{name ? t('Ou partir d’une étude Lichess', 'Or start from a Lichess study') : t('Partir d’une étude Lichess', 'Start from a Lichess study')}</h3>
         {sources.length > 1 && (
@@ -182,6 +185,35 @@ function Catalogue({ me, onOpen, onCreated }: { me: Me; onOpen: (ref: { studyId:
         </p>
       )}
     </section>
+  );
+}
+
+/** Chosen studies of the side to start from (starterStudies.ts): one tap opens the import. */
+function StarterStudies({ color, onOpen }: { color: Color; onOpen: (ref: { studyId: string }) => void }) {
+  const starters = STARTER_STUDIES.filter((s) => s.color === color);
+  if (!starters.length) return null;
+  return (
+    <>
+      <div className="catalogue-head">
+        <h3>{t('Pour commencer', 'Good places to start')}</h3>
+      </div>
+      <ul className="study-rows">
+        {starters.map((s) => (
+          <li key={s.id}>
+            <button type="button" className="study-row" onClick={() => onOpen({ studyId: s.id })}>
+              <span className="study-text">
+                <span className="study-name">{t(s.name.fr, s.name.en)}</span>
+                <span className="study-meta">
+                  {t(`Étude Lichess de ${s.author}`, `Lichess study by ${s.author}`)}
+                  {s.note && ` · ${t(s.note.fr, s.note.en)}`}
+                </span>
+              </span>
+              <Icon name="chevron" size={16} />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 

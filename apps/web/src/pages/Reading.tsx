@@ -12,6 +12,7 @@ import type { DrawShape } from 'chessground/draw';
 import type { Key } from 'chessground/types';
 import { api, type Gap, type Me, type StoredMove } from '../api';
 import { countedMoves, markRead, markReadIds, markUnread, readingOf } from '../readingProgress';
+import { cardsQuery } from '../offline/reviews';
 import { chapterForLine, chapterForPosition, chapterRoot, playLine } from '../chapters';
 import { ChapterBar } from '../components/ChapterBar';
 import { Suggestions } from '../components/Suggestions';
@@ -770,6 +771,8 @@ export function Reading({ me }: { me: Me }) {
     onOrganize: () => setOrganizing(true),
     ignoredCount: data ? (gaps.data?.[data.color]?.ignored?.[id] ?? 0) : 0,
   });
+  // No answer recorded yet (first visit): a line read can be reviewed at once, not only at the chapter's end.
+  const firstReview = useQuery(cardsQuery).data?.length === 0;
   // The moves the share read counts, per chapter: a walk of the whole repertoire, so only when it changes.
   const countedByChapter = useMemo(() => {
     const byChapter = new Map<string, StoredMove[]>();
@@ -1359,6 +1362,11 @@ export function Reading({ me }: { me: Me }) {
                 return lead ? { ucis: [...lead, ...boardLine].map((m) => m.uci) } : { ucis: boardLine.map((m) => m.uci), from: root };
               })()}
             />
+          )}
+          {atLineEnd && !done && !quiz && !draft && firstReview && (
+            <div className="reading-done">
+              <Button variant="primary" icon="target" to={`/r/${id}/train?chapter=${chapter?.id ?? ''}`}>{t('Réviser ce que vous avez lu', 'Review what you’ve read')}</Button>
+            </div>
           )}
           {done && (
             <div className="reading-done">

@@ -229,6 +229,9 @@ kbd { display: inline-block; min-width: 18px; padding: 0 4px; margin: 0 1px; bor
 .notice { padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--border); font-size: 0.9rem; }
 .notice.success { background: var(--accent-soft); border-color: transparent; color: #a8d9bb; font-size: 0.9rem; font-weight: 500; }
 .notice.error { background: var(--danger-soft); border-color: transparent; color: #f3a29d; }
+.stats-offer { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
+.stats-offer p { margin: 0; color: var(--text-2); }
+.stats-offer .row { align-items: center; gap: 8px; }
 .offline-banner { margin: 8px 16px 0; }
 
 .big-number { font-size: 2rem; font-weight: 800; line-height: 1; }
