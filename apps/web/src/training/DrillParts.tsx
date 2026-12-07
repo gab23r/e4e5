@@ -1,19 +1,14 @@
 /**
  * What sits under the board in both training modes ("Réviser" and "Se tester"), so that they
- * look and work the same: the line of the quiz, the swipe bar, the end-of-line badge and the
- * Indice / Solution and Explorer buttons.
+ * look and work the same: the line of the quiz, the end-of-line badge; the review's buttons.
  */
 import type { Color, RepMove } from '@e4e5/core';
 import { useQuery } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { useLayoutEffect, useRef } from 'react';
 import { San } from '../components/Nag';
 import { t } from '../i18n';
 import { Icon } from '../ui';
-
-/** Dots of the trail shown left of the swipe bar, the latest ones (older ones: "+N"). */
-const MAX_DOTS = 10;
 
 /** How a line of the session ended: right, wrong (a move missed or shown), new (learnt), passed. */
 export type TrailResult = 'right' | 'wrong' | 'new' | 'passed';
@@ -21,161 +16,62 @@ export interface TrailDot {
   id: number;
   result: TrailResult;
 }
-const TRAIL_LABELS: Record<TrailResult, string> = t(
-  { right: 'réussie', wrong: 'ratée', new: 'apprise', passed: 'passée' },
-  { right: 'right', wrong: 'missed', new: 'learnt', passed: 'skipped' },
-);
-
 /**
  * The quiz's line (`moves`, the first one at ply `firstPly`), annotations in colour, on one line:
- * kept scrolled to its end, its beginning fading out when too long.
+ * kept scrolled to its end, its beginning fading out when too long. `onPick` (the review): a move
+ * tapped shows the position after it (`viewed`: its index, outlined; the last one: back to the
+ * live position).
  */
-export function QuizLine({ moves, firstPly }: { moves: RepMove[]; firstPly: number }) {
+export function QuizLine({
+  moves,
+  firstPly,
+  onPick,
+  viewed,
+  isNew,
+}: {
+  moves: RepMove[];
+  firstPly: number;
+  onPick?: (k: number) => void;
+  viewed?: number | null;
+  /** A move never read in Apprendre (the line past the moves known): a dot in its corner. */
+  isNew?: (m: RepMove) => boolean;
+}) {
   const el = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const e = el.current;
     if (!e) return;
-    e.scrollLeft = e.scrollWidth;
+    if (viewed === null || viewed === undefined) e.scrollLeft = e.scrollWidth;
     e.classList.toggle('cut', e.scrollWidth > e.clientWidth);
   });
   return (
-    <div ref={el} className="quiz-line" aria-label={t('Ligne du quiz', 'Quiz line')}>
+    <div ref={el} className={`quiz-line${onPick ? ' pickable' : ''}`} aria-label={t('Ligne du quiz', 'Quiz line')}>
       <span>
         {moves.map((m, k) => {
           const ply = firstPly + k;
           const num = ply % 2 === 0 ? `${ply / 2 + 1}. ` : k === 0 ? `${(ply + 1) / 2}… ` : '';
-          return (
-            <span key={ply} className="quiz-move">
+          const content = (
+            <>
               {num && <span className="muted">{num}</span>}
               <San san={m.san} nags={m.nags} />
+            </>
+          );
+          return onPick ? (
+            <button
+              key={ply}
+              type="button"
+              className={`quiz-move${viewed === k ? ' viewed' : ''}${isNew?.(m) ? ' new' : ''}`}
+              onClick={() => onPick(k)}
+              title={isNew?.(m) ? t('Coup nouveau (jamais lu) — voir la position après lui', 'New move (never read): see the position after it') : t('Voir la position après ce coup', 'See the position after this move')}
+            >
+              {content}
+            </button>
+          ) : (
+            <span key={ply} className={`quiz-move${isNew?.(m) ? ' new' : ''}`}>
+              {content}
             </span>
           );
         })}
       </span>
-    </div>
-  );
-}
-
-/**
- * The bar under the board to swipe on (like Android's gesture bar): its handle follows the finger;
- * to the left past a threshold: `onSkip`; to the right: `onBack` when `canBack`.
- *
- * With a trail (the review): the lines of the session are dots (green right, red a move missed,
- * grey passed, hollow learnt), browsed like back / forward. In the training, they are all left
- * of the handle. Browsing (`browsing`, the line `viewing` on the board, its colour on the handle):
- * the lines before it on the left, the ones after it on the right, then the training's dot. A tap
- * on a dot opens that line (`onOpen`), on the training's dot goes back to it (`onTraining`). With
- * a trail, the bar shows on every screen (the handle and its hint: touch screens only).
- */
-export function SwipeBar({
-  onSkip,
-  onBack,
-  canBack = false,
-  label = t('passer', 'skip'),
-  browsing = false,
-  before = [],
-  after = [],
-  viewing,
-  onOpen,
-  onTraining,
-  hint: hintText,
-}: {
-  onSkip: () => void;
-  onBack?: () => void;
-  canBack?: boolean;
-  label?: string;
-  browsing?: boolean;
-  before?: TrailDot[];
-  after?: TrailDot[];
-  viewing?: TrailDot;
-  onOpen?: (id: number) => void;
-  onTraining?: () => void;
-  /** Text under the handle instead of the usual one. */
-  hint?: string;
-}) {
-  const handle = useRef<HTMLSpanElement>(null);
-  const swipe = useRef<{ x: number; y: number; axis: 'x' | 'y' | null } | null>(null);
-  const back = canBack && !!onBack;
-  const slide = (dx: number) => {
-    const el = handle.current;
-    if (!el) return;
-    el.style.transition = dx ? 'none' : 'transform 0.15s';
-    el.style.transform = dx ? `translateX(${dx}px)` : '';
-  };
-  const end = (e: React.TouchEvent<HTMLDivElement>) => {
-    const s = swipe.current;
-    swipe.current = null;
-    slide(0);
-    const t = e.changedTouches[0];
-    if (!s || !t || s.axis !== 'x' || e.type === 'touchcancel') return;
-    const dx = t.clientX - s.x;
-    const threshold = Math.max(50, e.currentTarget.getBoundingClientRect().width * 0.25);
-    if (-dx > threshold) onSkip();
-    else if (dx > threshold && back) onBack!();
-  };
-  const dot = (d: TrailDot) => (
-    <button
-      key={d.id}
-      type="button"
-      className={`trail-dot ${d.result}`}
-      title={t(
-        `Ligne ${TRAIL_LABELS[d.result]} — la revoir depuis le début (pas compté)`,
-        `Line ${TRAIL_LABELS[d.result]}: replay it from the start (not counted)`,
-      )}
-      aria-label={t(`Revoir la ligne ${TRAIL_LABELS[d.result]}`, `Replay the ${TRAIL_LABELS[d.result]} line`)}
-      onClick={() => onOpen?.(d.id)}
-    >
-      <span />
-    </button>
-  );
-  const hint = hintText ?? (browsing
-    ? back
-      ? t('← suivante · précédente →', '← next · previous →')
-      : t('← suivante', '← next')
-    : back
-      ? t(`← ${label} · revenir →`, `← ${label} · back →`)
-      : t(`← balayez pour ${label}`, `← swipe to ${label}`));
-  return (
-    <div
-      className={`swipe-bar${before.length || browsing ? ' has-trail' : ''}`}
-      onTouchStart={(e) => {
-        const t = e.touches[0];
-        swipe.current = t && e.touches.length === 1 ? { x: t.clientX, y: t.clientY, axis: null } : null;
-      }}
-      onTouchMove={(e) => {
-        const s = swipe.current;
-        const t = e.touches[0];
-        if (!s || !t) return;
-        const dx = t.clientX - s.x;
-        const dy = t.clientY - s.y;
-        if (!s.axis) {
-          if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
-          s.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
-        }
-        // To the left: next; to the right: back (if any, else it gives a little).
-        if (s.axis === 'x') slide(dx < 0 || back ? dx : dx / 6);
-      }}
-      onTouchEnd={end}
-      onTouchCancel={end}
-      title={hint}
-    >
-      {before.length > 0 && (
-        <span className="swipe-trail before" aria-label={t('Lignes précédentes', 'Previous lines')}>
-          {before.length > MAX_DOTS && <span className="more">+{before.length - MAX_DOTS}</span>}
-          {before.slice(-MAX_DOTS).map(dot)}
-        </span>
-      )}
-      <span ref={handle} className={`swipe-handle${viewing ? ` ${viewing.result}` : ''}`} aria-hidden="true" />
-      {browsing && (
-        <span className="swipe-trail after" aria-label={t('Lignes suivantes', 'Next lines')}>
-          {after.slice(0, MAX_DOTS).map(dot)}
-          {after.length > MAX_DOTS && <span className="more">+{after.length - MAX_DOTS}</span>}
-          <button type="button" className="trail-dot training" title={t('Revenir à l’entraînement en cours', 'Back to the current training')} aria-label={t('Revenir à l’entraînement en cours', 'Back to the current training')} onClick={onTraining}>
-            <span />
-          </button>
-        </span>
-      )}
-      <span className="swipe-label muted">{hint}</span>
     </div>
   );
 }
@@ -194,8 +90,9 @@ export function LineDone({ text }: { text: string }) {
 }
 
 /**
- * The actions under the board: the move before (<), one button for the piece to move (Indice)
- * then the solution, the move after (>), and the position in the repertoire.
+ * The review's buttons at the bottom: the problem before (replayed, not counted), one button for
+ * the piece to move (Indice) then the solution, and the next problem (asked: passed; at the end
+ * of a line: the next one now, highlighted).
  */
 export function DrillActions({
   hinted,
@@ -203,49 +100,40 @@ export function DrillActions({
   solutionTitle,
   onHint,
   onPrev,
-  canPrev = false,
+  canPrev,
   onNext,
-  canNext = false,
-  repertoireTo,
+  next,
 }: {
   /** The piece is shown (or the answer): the button gives the solution. */
   hinted: boolean;
   disabled: boolean;
   solutionTitle: string;
   onHint: () => void;
-  /** Back over the moves of the line, and forward again to the live position. */
-  onPrev?: () => void;
-  canPrev?: boolean;
-  onNext?: () => void;
-  canNext?: boolean;
-  /** The position in the repertoire editor. */
-  repertoireTo?: string;
+  onPrev: () => void;
+  canPrev: boolean;
+  onNext: () => void;
+  /** What › does: pass the problem asked, or go on (the line over, or a line replayed). */
+  next: 'skip' | 'go';
 }) {
-  const navigate = useNavigate();
   return (
     <div className="play-actions">
-      {onPrev && (
-        <button type="button" onClick={onPrev} disabled={!canPrev} title={t('Coup précédent (←)', 'Previous move (←)')}>
-          <Icon name="back" size={24} />
-          {t('Précédent', 'Previous')}
-        </button>
-      )}
+      <button type="button" onClick={onPrev} disabled={!canPrev} title={t('Problème précédent (rejoué, pas compté)', 'Previous problem (replayed, not counted)')}>
+        <Icon name="back" size={24} />
+        {t('Précédent', 'Previous')}
+      </button>
       <button type="button" onClick={onHint} disabled={disabled} title={hinted ? solutionTitle : t('Montrer la pièce à jouer', 'Show the piece to move')}>
         <Icon name={hinted ? 'flag' : 'bulb'} size={24} />
         {hinted ? t('Solution', 'Solution') : t('Indice', 'Hint')}
       </button>
-      {onNext && (
-        <button type="button" onClick={onNext} disabled={!canNext} title={t('Coup suivant (→)', 'Next move (→)')}>
-          <Icon name="chevron" size={24} />
-          {t('Suivant', 'Next')}
-        </button>
-      )}
-      {repertoireTo && (
-        <button type="button" onClick={() => navigate(repertoireTo)} title={t('Ouvrir cette position dans votre répertoire', 'Open this position in your repertoire')}>
-          <Icon name="book" size={24} />
-          {t('Répertoire', 'Repertoire')}
-        </button>
-      )}
+      <button
+        type="button"
+        className={next === 'go' ? 'go' : ''}
+        onClick={onNext}
+        title={next === 'skip' ? t('Passer ce problème (reposé plus tard)', 'Skip this problem (asked again later)') : t('Problème suivant', 'Next problem')}
+      >
+        <Icon name="chevron" size={24} />
+        {next === 'skip' ? t('Passer', 'Skip') : t('Suivant', 'Next')}
+      </button>
     </div>
   );
 }

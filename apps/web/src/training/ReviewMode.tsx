@@ -8,11 +8,14 @@ import { Board } from '../components/Board';
 import { San } from '../components/Nag';
 import { OpeningName } from '../components/OpeningName';
 import { answerArrows, inTime, JUMP_MS, REPLAY_MS, REPLAYED_PLIES, REPLY_MS, savedSession, saveSession } from './common';
-import { DrillActions, LineDone, QuizLine, SwipeBar, useMyMovesHere, type TrailDot, type TrailResult } from './DrillParts';
+import { DrillActions, QuizLine, useMyMovesHere, type TrailDot, type TrailResult } from './DrillParts';
 import { outcomeOf, type Outcome } from './Feedback';
 import type { Source } from './useTrainingSources';
 import { fmt, plural, t } from '../i18n';
-import { Button } from '../ui';
+import { Icon } from '../ui';
+
+/** ↺ (left of the quiz's line): each move of the line replayed this fast. */
+const REWIND_MS = 220;
 
 interface Item {
   source: Source;
@@ -37,7 +40,7 @@ interface Question extends Item {
   transposed?: boolean;
 }
 
-/** A line of this session, a dot of the trail left of the swipe bar (tap: come back to it). */
+/** A line of this session, replayed with ‹ (bottom bar). */
 interface TrailEntry extends TrailDot {
   /** Its questions answered, in order (each with the lead that led to it, to replay it as played). */
   questions: Question[];
@@ -218,11 +221,11 @@ export function ReviewMode({
   const [ahead, setAhead] = useState(saved?.ahead ?? false);
   /** Positions (fen) answered in this session, and when last (not asked again when reviewing ahead). */
   const answered = useRef(saved?.answered ?? new Map<string, number>());
-  /** Positions (fen) put aside with a swipe, whatever the repertoire (the cards are the user's). */
+  /** Positions (fen) put aside with › Passer, whatever the repertoire (the cards are the user's). */
   const skipped = useRef(saved?.skipped ?? new Set<string>());
   /**
-   * The lines of the session in order, finished or passed: the dots of the swipe bar, a history
-   * browsed like back / forward (a swipe to the right: the line before; to the left: the next one,
+   * The lines of the session in order, finished or passed: a history
+   * browsed like back / forward (‹: the line before; ›: the next one,
    * then the training where it was).
    */
   const [trail, setTrail] = useState<TrailEntry[]>(saved?.trail ?? []);
@@ -349,7 +352,7 @@ export function ReviewMode({
   /**
    * Where to start the line of `item`: the highest position of the path leading to it that is to
    * review too (due now or within SOON_MS), so that both are reviewed in one go, the moves between
-   * them asked on the way (nextAfter steers the line to `item`). Not a position put aside (swipe)
+   * them asked on the way (nextAfter steers the line to `item`). Not a position put aside (Passer)
    * nor one answered a moment ago.
    */
   const lineStart = (item: Item): Item => {
@@ -492,10 +495,10 @@ export function ReviewMode({
     if (card && Date.parse(card.due) <= Date.now() + SOON_MS) onReview(q.source, q.target.fen, move.uci, 'good');
   };
 
-  /** The question waiting for the pause between two lines (a swipe asks it at once), and how it is made. */
+  /** The question waiting for the pause between two lines (› asks it at once), and how it is made. */
   const pending = useRef<(() => void) | null>(null);
   const pendingNext = useRef<(() => Question | null) | null>(null);
-  /** Asks `next` after `ms` (or at once on a swipe). */
+  /** Asks `next` after `ms` (or at once on ›). */
   const later = (next: () => Question | null, ms: number) => {
     const go = () => {
       clearTimeout(jumpTimer.current);
@@ -537,18 +540,19 @@ export function ReviewMode({
       return;
     }
     record(q, outcome, wrong);
-    // Past the moves read: the opponent's reply and my move are read now.
-    if (q.discover) {
+    // A position done: the opponent's reply that led to it and my move are read now (their dot
+    // goes; past the moves read too).
+    {
       const source = latest(q.source);
-      if (q.lead) source.markRead(q.lead.reply.fromFen, q.lead.reply.uci);
-      source.markRead(played.fromFen, played.uci);
+      if (q.lead && !source.isRead(q.lead.reply.fromFen, q.lead.reply.uci)) source.markRead(q.lead.reply.fromFen, q.lead.reply.uci);
+      if (!source.isRead(played.fromFen, played.uci)) source.markRead(played.fromFen, played.uci);
     }
     const { next, end } = nextAfter(q, played);
     if (next?.lead) return ask(next);
     closeLine();
     if (end) setLineDone(true);
     // The line could go on past the moves read: offered, nothing comes by itself (Ligne suivante,
-    // or a swipe, for the next line).
+    // or ›, for the next line).
     if (end === 'unread') {
       setUnreadRest({ done: q, played });
       pending.current = () => {
@@ -572,10 +576,10 @@ export function ReviewMode({
   };
 
   /**
-   * Swipe to the left (bar under the board): the next question now. During the pause after an answer, the one
+   * › (bottom bar): the next question now. During the pause after an answer, the one
    * waiting; while asked, this line is passed without recording anything (asked after the others).
    */
-  /** The positions of the line of `q` from it (put aside by a swipe; by position: cards are the user's). */
+  /** The positions of the line of `q` from it (put aside by Passer; by position: cards are the user's). */
   const lineKeys = (q: Item & { expected: RepMove }) => [q.target.fen, ...restOfLine(q.source, q.expected).map((m) => m.toFen)];
   const onSkip = (q: Question) => {
     if (cursor !== null) return browseNext.current();
@@ -626,16 +630,10 @@ export function ReviewMode({
     ask(!l ? firstWaiting() : 'next' in l ? l.next() : l.question && { ...l.question });
   };
 
-  /** Swipe to the right: the line before (from the training: the last one). */
+  /** ‹ (bottom bar): the line before (from the training: the last one). */
   const onBack = () => {
     const i = cursor === null ? trail.length - 1 : cursor - 1;
     if (i >= 0) openAt(i);
-  };
-
-  /** Tap on a dot: that line; on the training's dot: back to it. */
-  const onOpen = (id: number) => {
-    const i = trail.findIndex((e) => e.id === id);
-    if (i >= 0 && i !== cursor) openAt(i);
   };
 
   // Leaving the page (explorer, other mode): the session is put aside, with its last lines and
@@ -668,9 +666,11 @@ export function ReviewMode({
         <h3>{sources.every((s) => s.positions.length === 0)
             ? t('Rien à entraîner ici', 'Nothing to train here')
             : t('Tout est fait pour l’instant 🎉', 'All done for now 🎉')}</h3>
-        {/* The lines of the session can still be seen again (swipe to the right, or a dot). */}
+        {/* The lines of the session can still be seen again, the last one first (then ‹ › on the board). */}
         {trail.length > 0 && (
-          <SwipeBar onSkip={() => {}} onBack={onBack} canBack before={trail} onOpen={onOpen} hint={t('revoir les lignes de la séance →', 'replay the lines of the session →')} />
+          <button type="button" className="link review-replay-last" onClick={onBack}>
+            {t('‹ Revoir la dernière ligne', '‹ Replay the last line')}
+          </button>
         )}
         {sources.every((s) => s.positions.length === 0) && (
           <p className="muted">
@@ -721,19 +721,8 @@ export function ReviewMode({
       onBack={onBack}
       canBack={cursor === null ? trail.length > 0 : cursor > 0}
       browsing={cursor !== null}
-      before={trail.slice(0, cursor ?? trail.length)}
-      after={cursor === null ? [] : trail.slice(cursor + 1)}
-      viewing={cursor === null ? undefined : trail[cursor]}
-      onOpen={onOpen}
       onTraining={backToTraining}
-      endActions={
-        unreadRest && lineDone ? (
-          <div className="row review-unread">
-            <Button variant="primary" icon="chevron" onClick={continueUnread}>{t('Continuer la ligne (pas encore lue)', 'Go on with the line (not read yet)')}</Button>
-            <Button onClick={() => pending.current?.()}>{t('Ligne suivante', 'Next line')}</Button>
-          </div>
-        ) : null
-      }
+      onContinue={unreadRest && lineDone ? continueUnread : undefined}
     />
   );
 }
@@ -763,7 +752,7 @@ function restOfLine(source: Source, move: RepMove): RepMove[] {
  * my previous move, then plays the opponent's reply. A new move is shown; two wrong tries or
  * the time running out reveal it. Another move of my repertoire (an alternative) is not a
  * mistake: said so, and the move asked is shown (green arrow) to play it. One button: the piece
- * to move (hint), then the solution (the move is played, helped, and the line goes on). Swipe to the left on the bar under the board: the
+ * to move (hint), then the solution (the move is played, helped, and the line goes on). › (bottom bar): the
  * next question.
  */
 function Drill({
@@ -776,12 +765,8 @@ function Drill({
   onBack,
   canBack,
   browsing,
-  before,
-  after,
-  viewing,
-  onOpen,
   onTraining,
-  endActions,
+  onContinue,
 }: {
   /** Changes with each question. Not used as a React key: the board must stay mounted. */
   round: number;
@@ -790,23 +775,17 @@ function Drill({
   onAnswered: (played: RepMove, outcome: Outcome, wrong: string[]) => void;
   /** Another of my moves played (an alternative): right, the move asked is then shown. */
   onAlternative: (move: Pick<RepMove, 'uci'>) => void;
-  /** Swipe to the left on the bar under the board: the next question. */
+  /** › (bottom): the next problem (asked: passed, asked again later; the line over: at once). */
   onSkip: () => void;
-  /** Swipe to the right: the line before. */
+  /** ‹ (bottom): the problem before, replayed (nothing recorded). */
   onBack: () => void;
   canBack: boolean;
-  /** A line of the trail is on the board (not the training). */
+  /** A line of the session replayed is on the board (not the training). */
   browsing: boolean;
-  /** The lines before the one on the board (dots left of the handle) and after it (right). */
-  before: TrailDot[];
-  after: TrailDot[];
-  /** The line on the board (its result colours the handle). */
-  viewing?: TrailDot;
-  onOpen: (id: number) => void;
-  /** Tap on the training's dot (right of the handle while browsing): back to it. */
+  /** Back to the training where it was (from a line replayed). */
   onTraining: () => void;
-  /** Under the board at the end of a line (e.g. going on past the moves read). */
-  endActions?: React.ReactNode;
+  /** The line over, it goes on past the moves read: "Continuer la ligne" in the status row. */
+  onContinue?: () => void;
   /** The line ends with the move just played (shown until the next line). */
   lineDone: boolean;
 }) {
@@ -836,12 +815,9 @@ function Drill({
     wrong: [] as string[],
   });
   const [state, setState] = useState(fresh);
-  /** Where the quiz's line starts (ply): set when jumping to another line, kept while following it. */
-  const lineFrom = useRef(lead ? 0 : Math.max(0, plies - REPLAYED_PLIES));
   // New question: reset the state during render (keeps the board mounted, no flash).
   const current = state.round === round ? state : fresh();
   if (state.round !== round) {
-    if (!lead) lineFrom.current = Math.max(0, plies - REPLAYED_PLIES);
     setState(current);
   }
   const { replied, shown, mistakes, revealed, retries, alternative, pausedMove, knownMove, hinted, played, wrong } = current;
@@ -867,7 +843,8 @@ function Drill({
 
   const asking = replied && shown >= plies && !played;
 
-  const outcome = (helped: boolean) => outcomeOf(isNew, mistakes, revealed || helped);
+  // (The move asked never read, its arrow shown by the eye: helped, as a move shown.)
+  const outcome = (helped: boolean) => outcomeOf(isNew, mistakes, revealed || helped || shownByEye);
 
   const play = (uci: string) => {
     if (!asking) return;
@@ -908,7 +885,8 @@ function Drill({
 
   /** One button: first the piece to move, then the solution (the move is played, helped). */
   const hint = () => {
-    if (!hinted && !revealed) return update({ hinted: true });
+    // (A new move whose arrow is hidden (the eye): the piece first, as any move to find.)
+    if (!hinted && (!revealed || hiddenNew)) return update({ hinted: true });
     update({ played: expected });
     onAnswered(expected, outcome(true), wrong);
   };
@@ -919,15 +897,37 @@ function Drill({
   else if (!replied && lead) moves = target.path.slice(0, -1);
   else moves = target.path.slice(0, shown);
 
-  /** Going back over the moves of the line (< >, ← →): the ply shown, null: the live position. */
+  /** Going back over the moves of the line (a move tapped, ← →, ↺): the ply shown, null: the live position. */
   const [view, setView] = useState<{ round: number; ply: number } | null>(null);
   const viewPly = view?.round === round && view.ply < moves.length ? view.ply : null;
   const canPrev = (viewPly ?? moves.length) > 0;
-  const canNextMove = viewPly !== null;
+  /**
+   * ↺ (left of the line): the line replayed on the board from the first move, quickly, then back
+   * to the live position (where this position comes from). Stopped by a move tapped or ← →.
+   */
+  const [rewinding, setRewinding] = useState<number | null>(null);
+  const isRewinding = rewinding === round;
+  useEffect(() => {
+    if (!isRewinding) return;
+    const t = setTimeout(() => {
+      if (viewPly === null || viewPly + 1 >= moves.length) {
+        setView(null);
+        setRewinding(null);
+      } else setView({ round, ply: viewPly + 1 });
+    }, viewPly === 0 ? 350 : REWIND_MS);
+    return () => clearTimeout(t);
+  }, [isRewinding, viewPly]);
+  const rewind = () => {
+    if (!moves.length) return;
+    setView({ round, ply: 0 });
+    setRewinding(round);
+  };
   const prevMove = () => {
+    setRewinding(null);
     if (canPrev) setView({ round, ply: (viewPly ?? moves.length) - 1 });
   };
   const nextMove = () => {
+    setRewinding(null);
     if (viewPly === null) return;
     setView(viewPly + 1 >= moves.length ? null : { round, ply: viewPly + 1 });
   };
@@ -944,16 +944,46 @@ function Drill({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+  /**
+   * A move never read in Apprendre: a dot on it in the line under the board, until it is played
+   * here (a move answered is read, see onAnswered). The move asked: new when the question comes
+   * (learnt past the moves read, or reviewed though never read), for the eye.
+   */
+  const unread = (m: Pick<RepMove, 'fromFen' | 'uci'>) => !source.isRead(m.fromFen, m.uci);
+  const askedNewAt = useRef<{ round: number; is: boolean }>({ round: -1, is: false });
+  if (askedNewAt.current.round !== round) askedNewAt.current = { round, is: isNew || unread(expected) };
   const onBoard = viewPly === null ? moves : moves.slice(0, viewPly);
   const last = onBoard.at(-1);
 
+  /**
+   * The eye (right of the line, a new move asked): its answer shown by an arrow (open) or to be
+   * found (closed: the hint shows the piece, two mistakes the arrow). Kept on this device.
+   */
+  const [newArrows, setNewArrows] = useState(() => localStorage.getItem('reviewNewArrows') !== '0');
+  /**
+   * The eye shows while the line has new moves (a blue dot: the move asked, or ones already
+   * played): it says whether the new moves come with their arrow.
+   */
+  /** The move asked is new: learnt here (past the moves read), or never read though reviewed. */
+  const askedNew = askedNewAt.current.is;
+  const showEye = (askedNew && asking) || (!!moves.at(-1) && unread(moves.at(-1)!));
+  /** A new move asked, its arrow hidden (not yet shown by two mistakes). */
+  const hiddenNew = isNew && !newArrows && mistakes < 2;
+  /** A move asked never read (not one learnt here), its arrow shown by the eye. */
+  const shownByEye = askedNew && !isNew && newArrows;
+  const toggleNewArrows = () => {
+    localStorage.setItem('reviewNewArrows', newArrows ? '0' : '1');
+    setNewArrows(!newArrows);
+  };
   const shapes = useMemo<DrawShape[]>(() => {
     if (!asking || viewPly !== null) return [];
-    if (isNew) return [...answerArrows(newHere), ...learntHere.map((m) => ({ ...answerArrows([m])[0]!, brush: 'learned' }))];
+    if (isNew && (newArrows || mistakes >= 2)) return [...answerArrows(newHere), ...learntHere.map((m) => ({ ...answerArrows([m])[0]!, brush: 'learned' }))];
+    if (isNew) return hinted ? [{ orig: expected.uci.slice(0, 2) as Key, brush: 'repertoire' }] : [];
+    if (shownByEye) return answerArrows([expected]);
     if (revealed || alternative) return answerArrows([expected]);
     if (hinted) return [{ orig: expected.uci.slice(0, 2) as Key, brush: 'repertoire' }];
     return [];
-  }, [revealed, hinted, asking, expected, alternative, isNew, round, viewPly]);
+  }, [revealed, hinted, asking, expected, alternative, isNew, round, viewPly, newArrows, mistakes, shownByEye]);
 
   const chapter = useMemo(() => source.chapterOf(target.fen, expected.uci), [source, target.fen, expected.uci]);
   /** This position in the repertoire editor (its chapter, the line on the board). */
@@ -961,7 +991,7 @@ function Drill({
 
   return (
     <div className="editor play-screen">
-      <div className="editor-board">
+      <div className={`editor-board${lineDone && played ? ' line-over' : ''}`}>
         {/* The repertoire and chapter of the question: a link to this position in the editor. */}
         <Link
           to={repertoireTo}
@@ -982,8 +1012,6 @@ function Drill({
           shapes={shapes}
           onMove={asking && viewPly === null ? play : undefined}
         />
-        {lineDone && played && <LineDone text={t('Ligne revue', 'Line reviewed')} />}
-        {endActions}
         {pausedMove && asking && (
           <div key={`p${retries}`} className="alt-bubble" role="status">
             ⏸ <strong><San san={pausedMove.san} nags={pausedMove.nags} /></strong>{' '}
@@ -1008,31 +1036,81 @@ function Drill({
             <strong><San san={expected.san} nags={expected.nags} /></strong>
           </div>
         )}
-        {/* The quiz's line so far (since it started, not from the first move), annotations in colour. */}
-        <QuizLine moves={moves.slice(lineFrom.current)} firstPly={lineFrom.current} />
-        {question.replay !== undefined && <p className="replay-note muted small-text">{t('↺ Rejeu — pas compté dans les révisions', '↺ Replay: not counted in the reviews')}</p>}
-        <SwipeBar
-          onSkip={onSkip}
-          onBack={onBack}
-          canBack={canBack}
-          browsing={browsing}
-          before={before}
-          after={after}
-          viewing={viewing}
-          onOpen={onOpen}
-          onTraining={onTraining}
-        />
+        {/* The whole line from the first move (its beginning fading out when too long), annotations
+            in colour: a move tapped shows the position after it (the last one: back to the live
+            position); ↺ replays it all on the board, quickly (where this position comes from). */}
+        <div className="quiz-row">
+          <button
+            type="button"
+            className={`quiz-rewind${isRewinding ? ' on' : ''}`}
+            onClick={() => (isRewinding ? (setRewinding(null), setView(null)) : rewind())}
+            disabled={!moves.length}
+            title={isRewinding ? t('Arrêter et revenir à la position', 'Stop and go back to the position') : t('Rejouer la ligne depuis le début', 'Replay the line from the start')}
+            aria-label={t('Rejouer la ligne depuis le début', 'Replay the line from the start')}
+          >
+            <Icon name="replay" size={16} />
+          </button>
+          <QuizLine
+            moves={moves}
+            firstPly={0}
+            // Only the last move of the line (the one just played on the board) can carry the dot.
+            isNew={(m) => m === moves.at(-1) && unread(m)}
+            viewed={viewPly === null ? null : viewPly - 1}
+            onPick={(k) => {
+              setRewinding(null);
+              const ply = k + 1;
+              setView(ply >= moves.length ? null : { round, ply });
+            }}
+          />
+          {/* A new move asked: its answer shown by an arrow, or not (to find it). Its place is kept
+              otherwise (the line never runs under it, nor jumps when it comes). */}
+          {!showEye && <span className="quiz-eye-slot" aria-hidden="true" />}
+          {showEye && (
+            <button
+              type="button"
+              className={`quiz-eye${newArrows ? ' on' : ''}`}
+              onClick={toggleNewArrows}
+              aria-pressed={newArrows}
+              title={newArrows ? t('Coups nouveaux montrés par une flèche : la cacher (les trouver)', 'New moves shown with an arrow: hide it (find them)') : t('Coups nouveaux à trouver : les montrer par une flèche', 'New moves to find: show them with an arrow')}
+              aria-label={t('Flèche des coups nouveaux', 'Arrow of the new moves')}
+            >
+              <Icon name={newArrows ? 'eye' : 'eyeOff'} size={18} />
+            </button>
+          )}
+        </div>
+        {/* One row of a fixed height under the line: what happened (the line over, a replay), and
+            what can be done then; nothing pushes the board or the buttons. */}
+        <div className="review-status" role="status">
+          {question.replay !== undefined ? (
+            <>
+              <span className="muted">{t('↺ Ligne rejouée, pas comptée', '↺ Line replayed, not counted')}</span>
+              <button type="button" className="link" onClick={onTraining}>{t('Reprendre ›', 'Resume ›')}</button>
+            </>
+          ) : lineDone && played ? (
+            <>
+              <span className="review-done">
+                <Icon name="check" size={16} />
+                {t('Ligne revue', 'Line reviewed')}
+              </span>
+              {onContinue && (
+                <button type="button" className="link" onClick={onContinue} title={t('La ligne continue au-delà des coups déjà lus', 'The line goes on past the moves already read')}>
+                  {t('Continuer la ligne ›', 'Go on with the line ›')}
+                </button>
+              )}
+            </>
+          ) : null}
+        </div>
       </div>
       {/* At the bottom of the screen (phone), as against the bot. */}
       <DrillActions
-        hinted={hinted || revealed}
+        hinted={hinted || (revealed && !hiddenNew)}
         disabled={!asking}
         solutionTitle={t('Jouer le coup attendu (compté comme aidé), puis la ligne continue', 'Play the expected move (counted as helped), then the line goes on')}
         onHint={hint}
-        onPrev={prevMove}
-        canPrev={canPrev}
-        onNext={nextMove}
-        canNext={canNextMove}
+        onPrev={onBack}
+        canPrev={canBack}
+        onNext={onSkip}
+        next={(lineDone && played) || browsing ? 'go' : 'skip'}
       />
     </div>
   );
