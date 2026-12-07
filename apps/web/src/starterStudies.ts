@@ -17,4 +17,26 @@ export interface StarterStudy {
  * Chosen studies to start from, per colour: the web app cannot search all Lichess studies
  * (lichessSearch.ts), so a newcomer without a Lichess account gets these. Empty: the section is hidden.
  */
-export const STARTER_STUDIES: StarterStudy[] = [];
+export const STARTER_STUDIES: StarterStudy[] = [
+  {
+    id: 'FrQSyJ53',
+    color: 'white',
+    name: { fr: 'Partie italienne', en: 'Italian Game' },
+    author: 'caelT8',
+    note: { fr: 'Giuoco Piano, Pianissimo, gambit Evans', en: 'Giuoco Piano, Pianissimo, Evans Gambit' },
+  },
+  {
+    id: 'KjivNw7F',
+    color: 'white',
+    name: { fr: 'Système de Londres', en: 'London System' },
+    author: 'FunnyAnimatorJimTV',
+    note: { fr: 'contre …d5, Benoni, Benko et d’autres', en: 'against …d5, Benoni, Benko and more' },
+  },
+  {
+    id: 'BWHhJ7yD',
+    color: 'black',
+    name: { fr: 'Défense slave', en: 'Slav Defense' },
+    author: 'nklschs',
+    note: { fr: 'variante tchèque et ses lignes annexes', en: 'Czech Variation and its sidelines' },
+  },
+];
