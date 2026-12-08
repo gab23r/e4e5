@@ -5,7 +5,7 @@ import { api, type Me, type ReviewCard } from './api';
 import { cardsQuery } from './offline/reviews';
 import { preparedOf } from './training/graphCache';
 import { dayStart, useSettings } from './settings';
-import { readKeys } from './readingProgress';
+import { READING_EVENT, readKeys, readingStamp } from './readingProgress';
 import { useGapReach } from './useGaps';
 
 const minute = () => Math.floor(Date.now() / 60_000) * 60_000;
@@ -47,6 +47,13 @@ export function useTrainingSummary(me: Me | undefined): { data: RepertoireSummar
   const cardList = useDeferredValue(cards.data);
   const gaps = useGapReach(me);
   const now = useMinute();
+  // The reading progress: a move marked unread (or read) changes what is trained, at once.
+  const [reading, setReading] = useState(readingStamp);
+  useEffect(() => {
+    const onChange = () => setReading(readingStamp());
+    window.addEventListener(READING_EVENT, onChange);
+    return () => window.removeEventListener(READING_EVENT, onChange);
+  }, []);
   const repsVersion = reps.map((q) => q.dataUpdatedAt).join();
 
   // What does not depend on the cards: built once per repertoire version (graphCache).
@@ -61,7 +68,7 @@ export function useTrainingSummary(me: Me | undefined): { data: RepertoireSummar
   // The counts, after every answer: cheap, and computed once for all the hooks.
   const data = useMemo(() => {
     if (!prepared || !cardList) return undefined;
-    const key = `${dayStart(new Date(now))}|${now}`;
+    const key = `${dayStart(new Date(now))}|${now}|${reading.length}|${reading}`;
     if (last && last.cards === cardList && last.key === key && last.prepared.length === prepared.length && last.prepared.every((p, i) => p === prepared[i])) {
       return last.value;
     }
@@ -76,7 +83,8 @@ export function useTrainingSummary(me: Me | undefined): { data: RepertoireSummar
         return [`${c.fen} ${c.uci}`, e.entry];
       }),
     );
-    // New lines: no daily quota, the ones read in Apprendre (a move read: it can be reviewed).
+    // Only the positions with a move read in Apprendre: new lines learnt (no daily quota), due ones
+    // reviewed (one marked unread waits until read again, as in the review).
     const read = new Map(reps.map((q) => [q.data!.id, readKeys(q.data!.id, q.data!.moves)]));
     const value = countSummary(prepared, (fen, uci) => cardMap.get(`${fen} ${uci}`), {
       dayStart: dayStart(new Date(now)),
@@ -86,6 +94,6 @@ export function useTrainingSummary(me: Me | undefined): { data: RepertoireSummar
     });
     last = { prepared, cards: cardList, key, value };
     return value;
-  }, [prepared, cardList, now]);
+  }, [prepared, cardList, now, reading]);
   return { data };
 }

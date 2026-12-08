@@ -100,7 +100,10 @@ export function countSummary(
     now,
     eligible,
   }: Omit<SummaryOptions, 'depth'> & {
-    /** A new position (no move learnt) can be learnt now (e.g. its moves read first); default: all. */
+    /**
+     * A position can be trained now (e.g. a move of mine there read first): a new one learnt, a due
+     * one reviewed (one marked unread waits until read again); default: all.
+     */
     eligible?: (repertoireId: string, fen: string, moves: readonly RepMove[]) => boolean;
   },
 ): RepertoireSummaryCounts[] {
@@ -111,7 +114,7 @@ export function countSummary(
     const state = new Map(list.map((p) => [p.fen, positionReview(graph.movesAt(p.fen), (uci) => cardOf(p.fen, uci), now)]));
     const fresh = list.filter((p) => state.get(p.fen)!.status === 'new' && (!eligible || eligible(r.id, p.fen, graph.movesAt(p.fen))));
     const today = new Set(list.filter((p) => (state.get(p.fen)!.learntAt ?? 0) >= dayStart).map((p) => p.fen));
-    const dueSet = new Set(list.filter((p) => state.get(p.fen)!.status === 'due').map((p) => p.fen));
+    const dueSet = new Set(list.filter((p) => state.get(p.fen)!.status === 'due' && (!eligible || eligible(r.id, p.fen, graph.movesAt(p.fen)))).map((p) => p.fen));
     return {
       r,
       total: list.length,

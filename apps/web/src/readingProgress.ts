@@ -38,6 +38,15 @@ function save(all: Record<string, RepertoireReading>) {
   } catch {
     // Full or unavailable: the progress is not kept.
   }
+  window.dispatchEvent(new Event(READING_EVENT));
+}
+
+/** Sent on the window when the reading progress changes (what is trained follows it). */
+export const READING_EVENT = 'e4e5-reading';
+
+/** The reading progress as stored: changes whenever it does (to recount what follows it). */
+export function readingStamp(): string {
+  return localStorage.getItem(KEY) ?? '';
 }
 
 export function readingOf(repertoireId: string): RepertoireReading {
