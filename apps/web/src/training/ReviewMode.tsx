@@ -305,10 +305,15 @@ export function ReviewMode({
       const unseenHere: Item[] = [];
       for (const target of source.positions) {
         const { status, at } = state.get(target.fen)!;
-        if (status === 'new') {
-          if (source.rep.movesAt(target.fen).some((m) => source.isRead(target.fen, m.uci))) unseenHere.push({ source, target });
-          else unread++;
+        // A position is trained once a move of mine there is read in Apprendre: marked unread
+        // ("Tout marquer comme non lu"), it leaves the reviews until read (or learnt again past
+        // the moves read, at the end of a line without a mistake).
+        const readHere = source.rep.movesAt(target.fen).some((m) => source.isRead(target.fen, m.uci));
+        if (!readHere) {
+          unread++;
+          continue;
         }
+        if (status === 'new') unseenHere.push({ source, target });
         else if (status === 'due') {
           // Risk of having forgotten it: from the move due the least likely to be found now.
           const { pending } = state.get(target.fen)!;
@@ -405,6 +410,7 @@ export function ReviewMode({
       const t = byFen.get(m.fromFen);
       if (!t || t.fen === item.target.fen || skipped.current.has(t.fen)) continue;
       if (now - (answered.current.get(t.fen) ?? -Infinity) < RECENT_MS) continue;
+      if (!source.rep.movesAt(t.fen).some((m) => source.isRead(t.fen, m.uci))) continue;
       if (source.stateOf(t.fen, horizon).status === 'due') return { source, target: t };
     }
     return item;
@@ -418,7 +424,9 @@ export function ReviewMode({
     const soon = pending.length ? pending : source.stateOf(fen, now + SOON_MS).pending;
     const all = soon.length ? soon : source.rep.movesAt(fen);
     // A move never learnt is asked only once read in Apprendre (the line going on past them: any).
-    const known = discover ? [] : all.filter((m) => source.cardOf(fen, m.uci) || source.isRead(fen, m.uci));
+    // (Only my moves read: one marked unread is learnt again past the moves read, not asked.)
+    const read = (moves: readonly RepMove[]) => moves.filter((m) => source.isRead(fen, m.uci));
+    const known = discover ? [] : read(all).length ? read(all) : read(source.rep.movesAt(fen));
     const pool = known.length ? known : all;
     const expected = pool[Math.floor(Math.random() * pool.length)]!;
     // Never "new" (shown with its arrows): a move comes in the review only once read in Apprendre,
@@ -426,6 +434,12 @@ export function ReviewMode({
     return { source, target: item.target, expected, isNew: discover, lead, ...(discover ? { discover } : {}) };
   };
 
+  // A session taken up again: its question is dropped if its move was marked unread meanwhile.
+  useEffect(() => {
+    if (!current || current.discover || current.replay !== undefined) return;
+    const source = latest(current.source);
+    if (!source.isRead(current.target.fen, current.expected.uci)) ask(null);
+  }, [sources]);
   // First question, and questions becoming due while idle.
   useEffect(() => {
     const first = firstOf(queue.items);
@@ -454,16 +468,16 @@ export function ReviewMode({
     const onLine = new Set([...done.target.path.map((m) => m.fromFen), done.target.fen, played.toFen]);
     // Opponent replies leading to a position to train, not already answered in this session
     // (unless it is waiting again in the queue).
-    // Seen: the reply read in Apprendre and one of my moves after it read or learnt (a move learnt
-    // before is known too); the line stops at the last moves read, unless going on past them.
-    const known = (fen: string) => source.rep.movesAt(fen).some((m) => source.cardOf(fen, m.uci) || source.isRead(fen, m.uci));
-    const learnt = (fen: string) => source.rep.movesAt(fen).some((m) => source.cardOf(fen, m.uci));
+    // Seen: the reply read in Apprendre and one of my moves after it read (a move reviewed but
+    // marked unread is not: the line stops at the last moves read, as the dots say), unless going
+    // on past them (then LEARN_MORE moves at most).
+    const readAt = (fen: string) => source.rep.movesAt(fen).some((m) => source.isRead(fen, m.uci));
     let unread = false;
     const options = source.rep.movesAt(played.toFen).flatMap((reply) => {
       const target = byFen.get(reply.toFen);
       if (!target || onLine.has(target.fen)) return [];
       if (!pending.has(target.fen) && answered.current.has(target.fen)) return [];
-      if (!discover && !learnt(target.fen) && !(source.isRead(played.toFen, reply.uci) && known(target.fen))) {
+      if (!discover && !(source.isRead(played.toFen, reply.uci) && readAt(target.fen))) {
         unread = true;
         return [];
       }
@@ -520,7 +534,10 @@ export function ReviewMode({
     // right answer leaves its schedule unchanged. Due soon: recorded, so it does not come back alone.
     const card = latest(q.source).cardOf(q.target.fen, q.expected.uci);
     const bonus = card !== undefined && Date.parse(card.due) > Date.now() + SOON_MS;
-    if (!(bonus && right)) onReview(q.source, q.target.fen, q.expected.uci, grade, wrong);
+    // A move already reviewed, learnt again past the moves read (marked unread): shown, its
+    // schedule kept (not graded as forgotten).
+    const relearnt = outcome === 'new' && card !== undefined;
+    if (!(bonus && right) && !relearnt) onReview(q.source, q.target.fen, q.expected.uci, grade, wrong);
     setStats((s) => ({
       reviewed: s.reviewed + 1,
       asked: s.asked + (outcome === 'new' ? 0 : 1),
@@ -886,8 +903,7 @@ function Drill({
 
   const asking = replied && shown >= plies && !played;
 
-  // (The move asked never read, its arrow shown by the eye: helped, as a move shown.)
-  const outcome = (helped: boolean) => outcomeOf(isNew, mistakes, revealed || helped || shownByEye);
+  const outcome = (helped: boolean) => outcomeOf(isNew, mistakes, revealed || helped);
 
   const play = (uci: string) => {
     if (!asking) return;
@@ -995,8 +1011,6 @@ function Drill({
   // New: not read in Apprendre (the same state as the repertoire's, reviewed or not: "Tout marquer
   // comme non lu" brings the dots back). Only the move itself, not what follows it.
   const unread = (m: Pick<RepMove, 'fromFen' | 'uci'>) => !source.isRead(m.fromFen, m.uci);
-  const askedNewAt = useRef<{ round: number; is: boolean }>({ round: -1, is: false });
-  if (askedNewAt.current.round !== round) askedNewAt.current = { round, is: isNew || unread(expected) };
   const onBoard = viewPly === null ? moves : moves.slice(0, viewPly);
   const last = onBoard.at(-1);
 
@@ -1009,13 +1023,15 @@ function Drill({
    * The eye shows while the line has new moves (a blue dot: the move asked, or ones already
    * played): it says whether the new moves come with their arrow.
    */
-  /** The move asked is new: learnt here (past the moves read), or never read though reviewed. */
-  const askedNew = askedNewAt.current.is;
+  /**
+   * The move asked is learnt here (past the moves read): the eye shows its arrow or not. A move
+   * already reviewed (even marked unread) is a real question: no arrow (a right answer keeps the
+   * line without a mistake, so that it can go on past the moves read).
+   */
+  const askedNew = isNew;
   const showEye = (askedNew && asking) || (!!moves.at(-1) && unread(moves.at(-1)!));
   /** A new move asked, its arrow hidden (not yet shown by two mistakes). */
   const hiddenNew = isNew && !newArrows && mistakes < 2;
-  /** A move asked never read (not one learnt here), its arrow shown by the eye. */
-  const shownByEye = askedNew && !isNew && newArrows;
   const toggleNewArrows = () => {
     localStorage.setItem('reviewNewArrows', newArrows ? '0' : '1');
     setNewArrows(!newArrows);
@@ -1024,11 +1040,10 @@ function Drill({
     if (!asking || viewPly !== null) return [];
     if (isNew && (newArrows || mistakes >= 2)) return [...answerArrows(newHere), ...learntHere.map((m) => ({ ...answerArrows([m])[0]!, brush: 'learned' }))];
     if (isNew) return hinted ? [{ orig: expected.uci.slice(0, 2) as Key, brush: 'repertoire' }] : [];
-    if (shownByEye) return answerArrows([expected]);
     if (revealed || alternative) return answerArrows([expected]);
     if (hinted) return [{ orig: expected.uci.slice(0, 2) as Key, brush: 'repertoire' }];
     return [];
-  }, [revealed, hinted, asking, expected, alternative, isNew, round, viewPly, newArrows, mistakes, shownByEye]);
+  }, [revealed, hinted, asking, expected, alternative, isNew, round, viewPly, newArrows, mistakes]);
 
   const chapter = useMemo(() => source.chapterOf(target.fen, expected.uci), [source, target.fen, expected.uci]);
   /** This position in the repertoire editor (its chapter, the line on the board). */
