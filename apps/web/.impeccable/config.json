@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "gradient-text",
+        "value": "*",
+        "files": [
+          "src/styles.css"
+        ],
+        "createdAt": "2026-12-07T17:09:43.265Z",
+        "reason": "user requested 2026-12-07: grey wave shimmer on the 'profondeur' label while the search computes (loading state, not decorative emphasis)"
+      }
+    ]
+  }
+}

@@ -1,12 +1,13 @@
 /**
  * The ⋯ menu of a repertoire (pages/Reading.tsx): missing
- * moves ignored, chapters, Lichess study (link, push), pause, rename, delete. Its actions and dialogs
+ * moves ignored, chapters, Lichess study (link, push), reading forgotten, pause, rename, delete. Its actions and dialogs
  * live here; each screen adds its own entries before them (`extra`).
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, type RepertoireDetail } from '../api';
+import { markUnread, readingOf } from '../readingProgress';
 import { t } from '../i18n';
 import { plural, type MenuItem } from '../ui';
 import { PushDialog } from './PushDialog';
@@ -19,6 +20,7 @@ export function useRepertoireMenu({
   onRestored,
   onOrganize,
   extra = [],
+  onUnread,
 }: {
   repertoire: RepertoireDetail | undefined;
   /** The chapter open (organised from it). */
@@ -31,6 +33,8 @@ export function useRepertoireMenu({
   onOrganize?: () => void;
   /** The screen's own entries, first. */
   extra?: MenuItem[];
+  /** After "Tout marquer comme non lu" (the screen shows its reading progress again). */
+  onUnread?: () => void;
 }): { items: MenuItem[]; dialogs: ReactNode } {
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -80,6 +84,20 @@ export function useRepertoireMenu({
           { label: t('Lier à une étude Lichess…', 'Link to a Lichess study…'), onClick: () => setSyncOpen(true) },
           { label: t('Créer l’étude sur Lichess', 'Create the study on Lichess'), onClick: () => setPushOpen(true) },
         ]),
+    // The whole repertoire as never read (Apprendre starts it again; its reviews are kept).
+    ...(readingOf(id).read.length > 0
+      ? [
+          {
+            label: t('Tout marquer comme non lu', 'Mark everything as unread'),
+            onClick: () => {
+              if (!confirm(t(`Marquer tout « ${repertoire.name} » comme non lu ? Vos révisions sont conservées.`, `Mark all of “${repertoire.name}” as unread? Your reviews are kept.`))) return;
+              markUnread(id, repertoire.moves, repertoire.moves.map((m) => m.id));
+              void qc.invalidateQueries({ queryKey: ['repertoires'] });
+              onUnread?.();
+            },
+          },
+        ]
+      : []),
     { label: repertoire.active ? t('Mettre le répertoire en pause', 'Pause the repertoire') : t('Reprendre l’entraînement', 'Resume training'), onClick: () => toggleActive.mutate() },
     {
       label: t('Renommer le répertoire', 'Rename the repertoire'),

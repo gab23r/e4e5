@@ -769,6 +769,7 @@ export function Reading({ me }: { me: Me }) {
     repertoire: data,
     chapterId: chapter?.id,
     onOrganize: () => setOrganizing(true),
+    onUnread: () => setProgressed((n) => n + 1),
     ignoredCount: data ? (gaps.data?.[data.color]?.ignored?.[id] ?? 0) : 0,
   });
   // No answer recorded yet (first visit): a line read can be reviewed at once, not only at the chapter's end.

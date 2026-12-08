@@ -14,6 +14,7 @@ import { Progress } from '../training/Progress';
 import { ReviewMode } from '../training/ReviewMode';
 import { useOpponent } from '../opponent';
 import { useTrainingSources, type Source } from '../training/useTrainingSources';
+import { reachWithFloor } from '../training/reviewOrder';
 
 type Mode = 'review' | 'play';
 
@@ -61,10 +62,13 @@ export function Training({ me }: { me: Me }) {
     return color ? (all.data ?? []).filter((r) => r.active && r.color === color && r.id !== id).map((r) => r.id) : [];
   }, [id, all.data]);
   const { sources, elsewhere, loading, review } = useTrainingSources(ids, from, shorten, chapter, elsewhereIds);
-  // The new lines (read in Apprendre): the most likely at my level first.
+  // The reach of a position at my level: the new lines (read in Apprendre) most likely first, the
+  // reviews by value (reviewOrder). A position the statistics do not hold (too rare to be stored):
+  // the reach of the rarest one they hold, never more.
   const reachOf = useMemo(() => {
     if (!reach) return undefined;
-    return (source: Source, fen: string) => reach[source.color]?.[fen];
+    const byColor = { white: reachWithFloor(reach.white), black: reachWithFloor(reach.black) };
+    return (source: Source, fen: string) => byColor[source.color]?.(fen);
   }, [reach]);
   const chanceOf = useMemo(() => {
     if (!reach) return undefined;

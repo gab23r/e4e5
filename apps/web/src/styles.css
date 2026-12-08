@@ -1435,3 +1435,7 @@ a.card.study-line { position: relative; display: flex; align-items: center; gap:
 .quiz-eye.on { color: var(--accent-text); }
 .quiz-eye-slot { flex: none; width: 32px; height: 28px; }
 .quiz-row { overflow: hidden; }
+/* The line reviewed without a mistake, going on past the moves read: congratulated, how many left. */
+.review-status .review-learn { color: var(--text-2); animation: review-status-in 0.25s cubic-bezier(0.22, 1, 0.36, 1); }
+.review-status .review-learn strong { color: var(--accent-text); }
+@media (prefers-reduced-motion: reduce) { .review-status .review-learn { animation: none; } }
