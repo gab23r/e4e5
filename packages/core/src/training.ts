@@ -133,6 +133,30 @@ export function lineStarts<T extends { fen: string; path: RepMove[] }>(items: T[
 }
 
 /**
+ * The lines a review goes through for `items` (positions to review, `inSet` says which): one line
+ * per position whose nearest position to review higher up its path (any number of moves before,
+ * not only the one just before) is none, or already leads another one down. Two positions on the
+ * same path count as one line (reviewed in one go, the moves between them asked on the way); two
+ * branches under the same position, as two.
+ */
+export function reviewLines<T extends { fen: string; path: RepMove[] }>(items: T[], inSet: (fen: string) => boolean): T[] {
+  const continued = new Set<string>();
+  // Higher positions first: a line is opened by its top position.
+  return [...items]
+    .sort((a, b) => a.path.length - b.path.length)
+    .filter((p) => {
+      for (let k = p.path.length - 2; k >= 0; k -= 2) {
+        const fen = p.path[k]!.fromFen;
+        if (!inSet(fen)) continue;
+        if (continued.has(fen)) return true;
+        continued.add(fen);
+        return false;
+      }
+      return true;
+    });
+}
+
+/**
  * Positions grouped into whole lines, `ordered` in learning order (a position after the one
  * leading to it): a position continues the line of its previous position of mine (two plies
  * earlier) when that one is in a line without continuation yet; otherwise it starts a line.

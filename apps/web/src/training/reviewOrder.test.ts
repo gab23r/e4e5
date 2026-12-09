@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { priorityOf, reachWithFloor, sessionOrder, type DueEntry } from './reviewOrder';
+import { priorityOf, reachWithFloor, sessionOrder, stopsLine, type DueEntry } from './reviewOrder';
 
 const due = (item: string, group: string, risk: number, reach?: number, at = 0): DueEntry<string> => ({ item, group, risk, reach, at });
 
@@ -52,5 +52,18 @@ describe('reach of a position the statistics do not hold', () => {
   });
   it('none without statistics', () => {
     expect(reachWithFloor(undefined)).toBeUndefined();
+  });
+});
+
+describe('a line goes on only while it succeeds past the positions to do', () => {
+  it('stops at a mistake or a move shown on a position not due', () => {
+    expect(stopsLine(false, 'mistake')).toBe(true);
+    expect(stopsLine(false, 'shown')).toBe(true);
+    expect(stopsLine(false, 'correct')).toBe(false);
+    expect(stopsLine(false, 'alternative')).toBe(false);
+  });
+  it('goes on whatever the answer on a position to do', () => {
+    expect(stopsLine(true, 'mistake')).toBe(false);
+    expect(stopsLine(true, 'shown')).toBe(false);
   });
 });

@@ -1,4 +1,4 @@
-import { groupLines, lineStarts, recallOf, type Repertoire, type RepMove, type TrainingPosition } from '@e4e5/core';
+import { groupLines, recallOf, reviewLines, type Repertoire, type RepMove, type TrainingPosition } from '@e4e5/core';
 import type { Key } from 'chessground/types';
 import type { DrawShape } from 'chessground/draw';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -10,13 +10,15 @@ import { OpeningName } from '../components/OpeningName';
 import { answerArrows, inTime, JUMP_MS, REPLAY_MS, REPLAYED_PLIES, REPLY_MS, savedSession, saveSession } from './common';
 import { DrillActions, QuizLine, useMyMovesHere, type TrailDot, type TrailResult } from './DrillParts';
 import { outcomeOf, type Outcome } from './Feedback';
-import { sessionOrder, type DueEntry } from './reviewOrder';
+import { sessionOrder, stopsLine, type DueEntry } from './reviewOrder';
 import type { Source } from './useTrainingSources';
 import { fmt, plural, t } from '../i18n';
 import { Icon } from '../ui';
 
 /** A line reviewed without a mistake goes on past the moves read for this many moves of mine. */
 const LEARN_MORE = 3;
+/** "Apprendre 10 nouvelles lignes": lines learnt in one go, everything done. */
+const NEW_LINES = 10;
 /** ↺ (left of the quiz's line): each move of the line replayed this fast. */
 const REWIND_MS = 220;
 
@@ -275,6 +277,14 @@ export function ReviewMode({
    * them (shown with their arrows), for LEARN_MORE moves of mine at most; their number left.
    */
   const [learnLeft, setLearnLeft] = useState<number | null>(null);
+  /**
+   * "Apprendre 10 nouvelles lignes" (everything done): the lines left to learn, each shown with its
+   * arrows to its end; `k` of `n` for the status row.
+   */
+  const newLines = useRef<Item[]>([]);
+  const [newLine, setNewLine] = useState<{ k: number; n: number } | null>(null);
+  /** The line stopped by a mistake on a position not due: said so in the status row. */
+  const [lineStopped, setLineStopped] = useState(false);
   const learnLeftRef = useRef<number | null>(null);
   const setLearning = (n: number | null) => {
     learnLeftRef.current = n;
@@ -300,6 +310,7 @@ export function ReviewMode({
     // studied there first (Accueil › Lignes à étudier).
     const linesBySource: Item[][][] = [];
     let unread = 0;
+    const toLearn: Item[] = [];
     for (const source of sources) {
       const state = new Map(source.positions.map((p) => [p.fen, source.stateOf(p.fen, now)]));
       const unseenHere: Item[] = [];
@@ -311,6 +322,10 @@ export function ReviewMode({
         const readHere = source.rep.movesAt(target.fen).some((m) => source.isRead(target.fen, m.uci));
         if (!readHere) {
           unread++;
+          // The first position not read of its line (the move of mine before it read, or none):
+          // where a new line is learnt ("Apprendre 10 nouvelles lignes").
+          const prev = target.path.length >= 2 ? target.path[target.path.length - 2]!.fromFen : null;
+          if (prev === null || source.rep.movesAt(prev).some((m) => source.isRead(prev, m.uci))) toLearn.push({ source, target });
           continue;
         }
         if (status === 'new') unseenHere.push({ source, target });
@@ -367,9 +382,11 @@ export function ReviewMode({
     // To review: the lines formed by the due positions (per repertoire). New: the lines picked.
     const dueLines = sources.reduce((n, source) => {
       const set = new Set(due.filter((i) => i.source === source).map((i) => i.target.fen));
-      return n + lineStarts(source.positions.filter((p) => set.has(p.fen)), (f) => set.has(f)).length;
+      return n + reviewLines(source.positions.filter((p) => set.has(p.fen)), (f) => set.has(f)).length;
     }, 0);
-    return { due, fresh, items, unread, nextDue, early: early.length, dueLines, freshLines };
+    // New lines to learn: the most likely at my level first.
+    if (reachOf) toLearn.sort((a, b) => reach(b) - reach(a));
+    return { due, fresh, items, unread, nextDue, early: early.length, dueLines, freshLines, toLearn };
   }, [sources, now, ahead, reachOf]);
 
   // Re-check what is due when the next position becomes due (learning steps are minutes long),
@@ -389,6 +406,7 @@ export function ReviewMode({
     if (q && q.replay === undefined) block.current = q.source.id;
     setLineDone(false);
     if (!q?.discover) setLearning(null);
+    setLineStopped(false);
     setCurrent(q);
     setRound((r) => r + 1);
   };
@@ -597,6 +615,9 @@ export function ReviewMode({
       }, LINE_END_MS);
       return;
     }
+    // Due now (or soon), before the answer is recorded: a mistake elsewhere ends the line.
+    // (A position read but never reviewed is to do too: only one learnt and not due is a bonus.)
+    const wasDue = q.discover || latest(q.source).stateOf(q.target.fen, Date.now() + SOON_MS).status !== 'learnt';
     record(q, outcome, wrong);
     // A position done: the opponent's reply that led to it and my move are read now (their dot
     // goes; past the moves read too).
@@ -604,6 +625,15 @@ export function ReviewMode({
       const source = latest(q.source);
       if (q.lead && !source.isRead(q.lead.reply.fromFen, q.lead.reply.uci)) source.markRead(q.lead.reply.fromFen, q.lead.reply.uci);
       if (!source.isRead(played.fromFen, played.uci)) source.markRead(played.fromFen, played.uci);
+    }
+    // Past the positions due, a mistake ends the line: the next one (no failing again and again
+    // in a line one is lost in; the position missed comes back later, due).
+    if (stopsLine(wasDue, outcome)) {
+      closeLine();
+      setLineDone(true);
+      setLineStopped(true);
+      const first = firstOf(queue.items.filter((p) => !same(p, q)));
+      return later(() => (first ? question(lineStart(first)) : null), LINE_END_MS);
     }
     // Learning past the moves read: LEARN_MORE moves of mine, then the next line.
     if (q.discover && learnLeftRef.current !== null) {
@@ -619,6 +649,12 @@ export function ReviewMode({
     }
     const { next, end } = nextAfter(q, played);
     if (next?.lead) return ask(next);
+    // A new line learnt ("Apprendre 10 nouvelles lignes"): the next one, then the end.
+    if (q.discover && newLine) {
+      closeLine();
+      setLineDone(true);
+      return later(() => nextNewLine(), LINE_END_MS);
+    }
     // The moves read are over, more after them: without a mistake on the line, it goes on past
     // them by itself (their arrows shown, a word to say so); with one, the next line.
     if (end === 'unread' && line.current.results.every((r) => r === 'right')) {
@@ -638,9 +674,33 @@ export function ReviewMode({
    */
   /** The positions of the line of `q` from it (put aside by Passer; by position: cards are the user's). */
   const lineKeys = (q: Item & { expected: RepMove }) => [q.target.fen, ...restOfLine(q.source, q.expected).map((m) => m.toFen)];
+  /** The next of the new lines to learn (none left: the end of them, back to what is due). */
+  const nextNewLine = (): Question | null => {
+    const item = newLines.current.shift();
+    if (!item) {
+      setNewLine(null);
+      return null;
+    }
+    setNewLine((x) => (x ? { ...x, k: x.k + 1 } : x));
+    return question(item, undefined, true);
+  };
+  /** "Apprendre 10 nouvelles lignes": the most likely ones first, learnt here with their arrows. */
+  const learnNewLines = () => {
+    const lines = queue.toLearn.slice(0, NEW_LINES);
+    if (!lines.length) return;
+    newLines.current = lines.slice(1);
+    setNewLine({ k: 1, n: lines.length });
+    setNow(Date.now());
+    ask(question(lines[0]!, undefined, true));
+  };
   const onSkip = (q: Question) => {
     if (cursor !== null) return browseNext.current();
     if (pending.current) return pending.current();
+    // Learning new lines: the next one.
+    if (newLine && q.discover) {
+      closeLine(q);
+      return ask(nextNewLine());
+    }
     closeLine(q);
     for (const k of lineKeys(q)) skipped.current.add(k);
     const items = queue.items.filter((p) => !same(p, q));
@@ -718,35 +778,47 @@ export function ReviewMode({
   }, [sessionKey]);
 
   if (!current) {
+    const nothing = sources.every((s) => s.positions.length === 0);
     return (
-      <div className="panel done">
-        <h3>{sources.every((s) => s.positions.length === 0)
-            ? t('Rien à entraîner ici', 'Nothing to train here')
-            : t('Tout est fait pour l’instant 🎉', 'All done for now 🎉')}</h3>
-        {/* The lines of the session can still be seen again, the last one first (then ‹ › on the board). */}
-        {trail.length > 0 && (
-          <button type="button" className="link review-replay-last" onClick={onBack}>
-            {t('‹ Revoir la dernière ligne', '‹ Replay the last line')}
-          </button>
-        )}
-        {sources.every((s) => s.positions.length === 0) && (
-          <p className="muted">
-            {t(
-              'Aucune position où c’est à vous de jouer dans ces lignes : ajoutez (et enregistrez) d’abord des coups pour votre camp.',
-              'No position where it is your move in these lines: first add (and save) moves for your side.',
-            )}
-          </p>
-        )}
-        {queue.nextDue && <p>{t(`Prochaine révision ${inTime(queue.nextDue)}.`, `Next review ${inTime(queue.nextDue)}.`)}</p>}
-        <div className="row">
-          {/* New lines are studied in Apprendre first (Accueil › Lignes à étudier aujourd'hui). */}
-          {queue.unread > 0 && (
-            <Link className="btn btn-primary" to="/">
-              {t('Étudier de nouvelles lignes', 'Study new lines')}
-            </Link>
+      // Everything done: the moment said (a check drawn), where each repertoire stands, and the
+      // ways on at the bottom, under the thumb (new lines learnt here, reviewing ahead).
+      <div className="review-home">
+        <header className="review-home-hero">
+          {!nothing && (
+            <svg className="review-home-check" viewBox="0 0 52 52" aria-hidden="true">
+              <circle cx="26" cy="26" r="23" />
+              <path d="M15 27l7 7 15-16" />
+            </svg>
+          )}
+          <h2>{nothing ? t('Rien à entraîner ici', 'Nothing to train here') : t('Tout est fait pour l’instant', 'All done for now')}</h2>
+          {nothing ? (
+            <p className="muted">
+              {t(
+                'Aucune position où c’est à vous de jouer dans ces lignes : ajoutez (et enregistrez) d’abord des coups pour votre camp.',
+                'No position where it is your move in these lines: first add (and save) moves for your side.',
+              )}
+            </p>
+          ) : (
+            queue.nextDue && <p className="muted">{t(`Prochaine révision ${inTime(queue.nextDue)}.`, `Next review ${inTime(queue.nextDue)}.`)}</p>
+          )}
+        </header>
+        {!nothing && idle}
+        <div className="review-more">
+          {queue.toLearn.length > 0 && (
+            <button type="button" className="btn btn-primary btn-lg btn-block review-learn-btn" onClick={learnNewLines}>
+              <span>
+                {t(
+                  `Apprendre ${plural(Math.min(NEW_LINES, queue.toLearn.length), 'nouvelle ligne', 'nouvelles lignes')}`,
+                  `Learn ${plural(Math.min(NEW_LINES, queue.toLearn.length), 'new line', 'new lines')}`,
+                )}
+              </span>
+              <small>{reachOf ? t('les plus jouées à votre niveau', 'the most played at your level') : t('dans l’ordre du répertoire', 'in the repertoire’s order')}</small>
+            </button>
           )}
           {queue.early > 0 && (
             <button
+              type="button"
+              className={`btn btn-lg btn-block${queue.toLearn.length > 0 ? ' btn-ghost review-ahead-btn' : ' btn-primary'}`}
               onClick={() => {
                 setAhead(true);
                 setNow(Date.now());
@@ -755,13 +827,7 @@ export function ReviewMode({
               {t('Réviser en avance', 'Review ahead')}
             </button>
           )}
-          {onTest && sources.some((s) => s.positions.length > 0) && (
-            <button className={queue.unread > 0 ? '' : 'primary'} onClick={onTest} title={t('L’adversaire joue les coups les plus fréquents à votre niveau', 'The opponent plays the most frequent moves at your level')}>
-              {t('Jouer une partie', 'Play a game')}
-            </button>
-          )}
         </div>
-        {idle}
       </div>
     );
   }
@@ -779,7 +845,9 @@ export function ReviewMode({
       canBack={cursor === null ? trail.length > 0 : cursor > 0}
       browsing={cursor !== null}
       onTraining={backToTraining}
-      learnLeft={current.discover ? learnLeft : null}
+      learnLeft={current.discover && !newLine ? learnLeft : null}
+      newLine={current.discover ? newLine : null}
+      stopped={lineStopped}
     />
   );
 }
@@ -824,6 +892,8 @@ function Drill({
   browsing,
   onTraining,
   learnLeft,
+  newLine,
+  stopped,
 }: {
   /** Changes with each question. Not used as a React key: the board must stay mounted. */
   round: number;
@@ -846,6 +916,10 @@ function Drill({
    * learn (the status row congratulates and says so; 0: done).
    */
   learnLeft: number | null;
+  /** Learning new lines ("Apprendre 10 nouvelles lignes"): this one is `k` of `n`. */
+  newLine: { k: number; n: number } | null;
+  /** The line was stopped by a mistake on a position not due (the next one comes). */
+  stopped: boolean;
   /** The line ends with the move just played (shown until the next line). */
   lineDone: boolean;
 }) {
@@ -1146,12 +1220,23 @@ function Drill({
               <span className="muted">{t('↺ Ligne rejouée, pas comptée', '↺ Line replayed, not counted')}</span>
               <button type="button" className="link" onClick={onTraining}>{t('Reprendre ›', 'Resume ›')}</button>
             </>
+          ) : lineDone && stopped ? (
+            <span className="muted">{t('À revoir plus tard : on passe à la ligne suivante', 'To review later: on to the next line')}</span>
           ) : lineDone && played ? (
             <span className="review-done">
               <Icon name="check" size={16} />
-              {learnLeft === 0
+              {newLine
+                ? newLine.k >= newLine.n
+                  ? t(`${plural(newLine.n, 'nouvelle ligne apprise', 'nouvelles lignes apprises')} !`, `${plural(newLine.n, 'new line learnt', 'new lines learnt')}!`)
+                  : t(`Ligne apprise (${newLine.k}/${newLine.n})`, `Line learnt (${newLine.k}/${newLine.n})`)
+                : learnLeft === 0
                 ? t(`${plural(LEARN_MORE, 'coup appris', 'coups appris')} : à la prochaine ligne`, `${plural(LEARN_MORE, 'move learnt', 'moves learnt')}: on to the next line`)
                 : t('Ligne revue', 'Line reviewed')}
+            </span>
+          ) : newLine ? (
+            <span className="review-learn">
+              <strong>{t(`Nouvelle ligne ${newLine.k}/${newLine.n}`, `New line ${newLine.k}/${newLine.n}`)}</strong>{' '}
+              {t('— suivez la flèche, ou passez (›).', '— follow the arrow, or skip (›).')}
             </span>
           ) : learnLeft !== null && learnLeft > 0 ? (
             // The line reviewed without a mistake goes on past the moves read: said so, › to stop.

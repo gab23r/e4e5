@@ -3,37 +3,46 @@ import { lineText, LEECH_LAPSES, MATURE_DAYS } from './common';
 import type { Source } from './useTrainingSources';
 import { t } from '../i18n';
 
-/** Per repertoire: how much is learnt, well known, due; and the positions often failed. */
+/**
+ * Per repertoire: one row, its name and a bar (well known, learnt, out of its positions), the
+ * numbers under it; then the positions often failed. Under "Tout est fait" (the review's end).
+ */
 export function Progress({ sources }: { sources: Source[] }) {
   const now = Date.now();
   return (
-    <details className="panel progress" open>
-      <summary>{t('Progrès', 'Progress')}</summary>
-      <table>
-        <thead>
-          <tr>
-            <th />
-            <th title={t('Positions où c’est à vous de jouer', 'Positions where it is your move')}>Positions</th>
-            <th>{t('Apprises', 'Learnt')}</th>
-            <th title={t(`Prochaine révision dans ${MATURE_DAYS} jours ou plus`, `Next review in ${MATURE_DAYS} days or more`)}>{t('Bien sues', 'Well known')}</th>
-            <th>{t('À revoir', 'Due')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {sources.map((s) => {
-            const cards = s.positions.map((p) => s.positionCard(p.fen)).filter((c) => !!c);
-            return (
-              <tr key={s.id}>
-                <td>{s.name}</td>
-                <td>{s.positions.length}</td>
-                <td>{cards.filter((c) => c.complete).length}</td>
-                <td>{cards.filter((c) => c.interval >= MATURE_DAYS).length}</td>
-                <td>{cards.filter((c) => c.due <= now).length}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+    <section className="progress" aria-label={t('Progrès', 'Progress')}>
+      <ul className="progress-rows">
+        {sources.map((s) => {
+          const cards = s.positions.map((p) => s.positionCard(p.fen)).filter((c) => !!c);
+          const total = s.positions.length;
+          const learnt = cards.filter((c) => c.complete).length;
+          const known = cards.filter((c) => c.interval >= MATURE_DAYS).length;
+          const due = cards.filter((c) => c.due <= now).length;
+          const pct = (n: number) => (total ? `${(100 * n) / total}%` : '0%');
+          return (
+            <li key={s.id} className="progress-row">
+              <div className="progress-head">
+                <span className="progress-name">{s.name}</span>
+                <span className="progress-pct">{total ? Math.round((100 * learnt) / total) : 0} %</span>
+              </div>
+              {/* Learnt (light), well known (full) in it: both out of the positions. */}
+              <div
+                className="progress-bar"
+                role="img"
+                aria-label={t(`${learnt} positions apprises sur ${total}, dont ${known} bien sues`, `${learnt} positions learnt out of ${total}, ${known} of them well known`)}
+              >
+                <span className="learnt" style={{ width: pct(learnt) }} />
+                <span className="known" style={{ width: pct(known) }} />
+              </div>
+              <div className="progress-numbers muted">
+                <span>{t(`${learnt} apprises sur ${total}`, `${learnt} learnt of ${total}`)}</span>
+                <span title={t(`Prochaine révision dans ${MATURE_DAYS} jours ou plus`, `Next review in ${MATURE_DAYS} days or more`)}>{t(`${known} bien sues`, `${known} well known`)}</span>
+                {due > 0 && <span className="progress-due">{t(`${due} à revoir`, `${due} due`)}</span>}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
 
       {sources.map((s) => {
         const leeches = s.positions
@@ -63,6 +72,6 @@ export function Progress({ sources }: { sources: Source[] }) {
           </div>
         );
       })}
-    </details>
+    </section>
   );
 }

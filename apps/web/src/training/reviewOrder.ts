@@ -78,3 +78,12 @@ export function reachWithFloor(probs: Record<string, number> | undefined): ((fen
     return p !== undefined && p > 0 ? p : rarest;
   };
 }
+
+/**
+ * A line goes on only while it succeeds past the positions to do: a mistake (or the move shown) on
+ * a position neither due now or soon nor new ends it, the next line comes. On a position to do,
+ * the line goes on whatever the answer.
+ */
+export function stopsLine(toDo: boolean, outcome: 'correct' | 'alternative' | 'mistake' | 'shown' | 'new'): boolean {
+  return !toDo && outcome !== 'correct' && outcome !== 'alternative';
+}

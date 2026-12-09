@@ -5,6 +5,7 @@ import {
   GameLine,
   gameMovesFromPgn,
   lineStarts,
+  reviewLines,
   mergeChapterMoves,
   pathTo,
   trainingPositions,
@@ -277,6 +278,25 @@ describe('new lines to learn', () => {
     expect(lines).toHaveLength(3);
     expect(lines.flat()).toHaveLength(positions.length);
     expect(lineStarts(positions, (f) => positions.some((p) => p.fen === f))).toHaveLength(3);
+  });
+});
+
+describe('lines to review (the Train tab badge)', () => {
+  const rep = new Repertoire('white', pgnToMoves('1. e4 e5 (1... c5 2. Nf3 d6 3. d4) (1... e6 2. d4) 2. Nf3 Nc6 3. Bb5 *').moves);
+  const positions = trainingPositions(rep);
+  const at = (san: string, from: string) => positions.find((p) => rep.movesAt(p.fen).some((m) => m.san === san) && p.path.some((m) => m.san === from))!;
+  const count = (due: typeof positions) => reviewLines(due, (f) => due.some((p) => p.fen === f)).length;
+
+  it('counts two positions on one path as one line, even with a position between them not due', () => {
+    // 1. e4 and 3. Bb5 due (2. Nf3 between them not): one line, reviewed in one go.
+    expect(count([positions[0]!, at('Bb5', 'e5')])).toBe(1);
+    // A single position: one line.
+    expect(count([at('Bb5', 'e5')])).toBe(1);
+  });
+
+  it('counts two branches under the same position as two lines', () => {
+    // 1. e4, then 3. Bb5 (after 1... e5) and 3. d4 (after 1... c5): two lines.
+    expect(count([positions[0]!, at('Bb5', 'e5'), at('d4', 'c5')])).toBe(2);
   });
 });
 

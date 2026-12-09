@@ -5,7 +5,7 @@
  */
 import type { Color } from './position.js';
 import { trainingRepertoire, type Repertoire, type RepMove } from './repertoire.js';
-import { groupLines, keptPositions, LINE_DEPTHS, lineStarts, positionReview, trainingPositions, type MoveCardTimes, type TrainingPosition } from './training.js';
+import { groupLines, keptPositions, LINE_DEPTHS, lineStarts, positionReview, reviewLines, trainingPositions, type MoveCardTimes, type TrainingPosition } from './training.js';
 
 export interface SummaryRepertoire {
   id: string;
@@ -36,7 +36,7 @@ export interface RepertoireSummaryCounts {
   /** Lines of the repertoire: its distinct line ends. */
   totalLines: number;
   due: number;
-  /** Lines formed by the due positions. */
+  /** Lines a review goes through for the due positions (one per path, not per position). */
   dueLines: number;
   learntTodayLines: number;
   /** Whole lines not learnt yet. */
@@ -123,7 +123,8 @@ export function countSummary(
       byDepth: r.byDepth,
       totalLines: r.totalLines,
       due: dueSet.size,
-      dueLines: lineStarts(list.filter((p) => dueSet.has(p.fen)), (f) => dueSet.has(f)).length,
+      // The lines a review goes through (two positions to review on one path: one line).
+      dueLines: reviewLines(list.filter((p) => dueSet.has(p.fen)), (f) => dueSet.has(f)).length,
       learntTodayLines: lineStarts(list.filter((p) => today.has(p.fen)), (f) => today.has(f)).filter((p) => {
         if (countedToday.has(p.fen)) return false;
         countedToday.add(p.fen);
