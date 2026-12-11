@@ -53,6 +53,15 @@ let db: Database;
 let pool: Pool | null = null;
 /** Open statistics files, by bucket. */
 const statsDbs = new Map<number, Database>();
+/**
+ * A statistics file, read only, with a page cache of 32 MB (2 MB by default): a search reads
+ * tens of thousands of positions, the B-tree's pages read again and again.
+ */
+const openStats = (name: string): Database => {
+  const file = new pool!.OpfsSAHPoolDb(name);
+  file.exec('PRAGMA query_only = 1; PRAGMA cache_size = -32768;');
+  return file;
+};
 const statsPath = (bucket: number) => `/stats-${bucket}.sqlite3`;
 
 /** The app's database in the pool. */
@@ -90,7 +99,7 @@ const opened = (async (): Promise<Ready> => {
     db.exec('PRAGMA foreign_keys = ON; PRAGMA journal_mode = TRUNCATE;');
     for (const name of pool.getFileNames()) {
       const bucket = /^\/stats-(\d+)\.sqlite3$/.exec(name)?.[1];
-      if (bucket !== undefined) statsDbs.set(Number(bucket), new pool.OpfsSAHPoolDb(name));
+      if (bucket !== undefined) statsDbs.set(Number(bucket), openStats(name));
     }
     return { ready: true, persistent: true };
   } catch (e) {
@@ -139,7 +148,7 @@ async function download(id: number, bucket: number, url: string): Promise<StatsF
   statsDbs.get(bucket)?.close();
   statsDbs.delete(bucket);
   await pool.importDb(statsPath(bucket), bytes);
-  const file = new pool.OpfsSAHPoolDb(statsPath(bucket));
+  const file = openStats(statsPath(bucket));
   statsDbs.set(bucket, file);
   return fileInfo(bucket, file);
 }
@@ -158,18 +167,27 @@ async function statsOp(id: number, op: StatsOp): Promise<unknown[]> {
     case 'get': {
       const files = op.buckets.flatMap((b) => statsDbs.get(b) ?? []);
       const stmts = files.map((f) => f.prepare('SELECT data FROM stats WHERE key = ?'));
+      // One read transaction per batch: otherwise each lookup takes and releases its own lock
+      // (and checks the file again), most of the time of a lookup.
+      for (const f of files) f.exec('BEGIN');
       try {
-        return op.keys.map((key) => {
+        // In the order of the keys: neighbouring leaves of the B-tree, pages read once.
+        const keys = op.keys.map((k) => BigInt(k));
+        const order = keys.map((_, i) => i).sort((a, b) => (keys[a]! < keys[b]! ? -1 : keys[a]! > keys[b]! ? 1 : 0));
+        const out: Uint8Array[][] = new Array(keys.length);
+        for (const i of order) {
           const rows: Uint8Array[] = [];
           for (const stmt of stmts) {
-            stmt.bind([BigInt(key)]);
+            stmt.bind([keys[i]!]);
             if (stmt.step()) rows.push(stmt.get(0) as Uint8Array);
             stmt.reset();
           }
-          return rows;
-        });
+          out[i] = rows;
+        }
+        return out;
       } finally {
         for (const s of stmts) s.finalize();
+        for (const f of files) f.exec('COMMIT');
       }
     }
   }

@@ -122,16 +122,25 @@ export function useTrainingSources(ids: string[], from: string | null, shorten?:
         const name = info && info.name !== data.name ? `${data.name} › ${info.name}` : data.name;
         // The graph of each chapter, built when first asked (only to name the chapter of a question).
         let graphs: { chapter: (typeof data.chapters)[number]; graph: Repertoire }[] | null = null;
-        const chapterOf = (fen: string, uci: string) => {
-          if (info) return info;
+        /** The chapter a position belongs to in the whole repertoire (by my move there). */
+        const ownerOf = (fen: string, uci: string) => {
           if (data.chapters.length < 2) return undefined;
           graphs ??= [...data.chapters]
             .sort((a, b) => Number(b.active) - Number(a.active))
             .map((chapter) => ({ chapter, graph: chapterGraph(data.color, data.moves, chapter.id) }));
           return (graphs.find((g) => g.graph.has(fen, uci)) ?? graphs.find((g) => g.graph.movesAt(fen).length > 0))?.chapter;
         };
+        const chapterOf = (fen: string, uci: string) => info ?? ownerOf(fen, uci);
+        // A chapter trained (active, as on the repertoire's screen): only its own positions, a
+        // position shared with an earlier chapter belonging to that one (the same split as the
+        // repertoire's rows, by my move in the whole repertoire).
+        let own = kept ? positions.filter((p) => kept.has(p.fen)) : positions;
+        if (info?.active && !more) {
+          const whole = graphOf(data, null, true);
+          own = own.filter((p) => (ownerOf(p.fen, whole.movesAt(p.fen)[0]?.uci ?? '') ?? info).id === info.id);
+        }
         const read = new Set(readKeys(id, data.moves)); // its own: markRead adds to it
-        return [{ id, chapterId: info?.id, more, data, name, root, rep, paused, read, chapterOf, positions: kept ? positions.filter((p) => kept.has(p.fen)) : positions }];
+        return [{ id, chapterId: info?.id, more, data, name, root, rep, paused, read, chapterOf, positions: own }];
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [specs, version, from, shorten],

@@ -9,7 +9,8 @@
  * The statistics (explorer, search at my level, missing moves) are read in the files downloaded
  * on the device (stats.ts) for the rating buckets of the settings.
  */
-import { fenKey, positionFromFen, REACH_STEPS, suggestMoves } from '@e4e5/core';
+import { fenKey, fullSearch, positionFromFen, REACH_STEPS, turnOf, type FullMove, type TotalsReader } from '@e4e5/core';
+import { keptSearch, KEEP_FROM_NODES } from './keptSearch';
 import {
   chapterMovesAt,
   transpositionsAt,
@@ -135,6 +136,11 @@ function notOnDevice(): never {
   );
 }
 
+/** The search at my level in progress (the latest one asked goes on, the others stop). */
+let searchId = 0;
+/** Positions a search reads at most (from the start of the game: ~90 000, a few seconds). */
+const FULL_SEARCH_MAX_NODES = 150_000;
+
 const positionKey = (fen: string) => {
   try {
     return fenKey(positionFromFen(fen));
@@ -229,13 +235,34 @@ export const localApi = {
     const meta = { speeds, ratings, exact: true, fetchedAt: new Date(`${s.period.until}-01T00:00:00Z`).toISOString(), source: 'database' as const, period: s.period };
     return { data, meta };
   },
-  bestMoves: async (fen, speeds, ratings, depth, color, listed) => {
+  bestMoves: async (fen, speeds, ratings, _depth, color) => {
     const s = await localStats(speeds, ratings);
     const root = positionKey(fen);
     const first = s && (await s.one(root));
     if (!s || !first) notOnDevice();
-    const { missing: _m, approximate: _a, ...found } = await suggestMoves(s.stored, root, { data: first, exact: true }, depth, color, undefined, true, listed);
-    return { ...found, steps: REACH_STEPS, pending: 0 };
+    const side = color ?? turnOf(root);
+    // Looked at to the end of the statistics: the deepest step of the table, for every move.
+    const deepest = REACH_STEPS[REACH_STEPS.length - 1]!;
+    const response = (moves: FullMove[]) => ({
+      moves: moves.map((m) => ({ ...m, minReach: deepest, replies: [] })),
+      reach: deepest,
+      target: deepest,
+      steps: REACH_STEPS,
+      pending: 0,
+    });
+    const kept = keptSearch(s.builtAt ?? s.period.until, speeds, ratings, side, root);
+    const known = kept.get();
+    if (known) return response(known);
+    // A newer search (another position) stops this one: moving through a game does not pile up
+    // searches of the positions left behind.
+    const id = ++searchId;
+    const read: TotalsReader = async (positions) => {
+      if (id !== searchId) throw new Error(t('Analyse remplacée par une plus récente.', 'Analysis replaced by a newer one.'));
+      return s.totals(positions);
+    };
+    const report = await fullSearch(read, root, side, { maxNodes: FULL_SEARCH_MAX_NODES });
+    if (report.nodes >= KEEP_FROM_NODES) kept.set(report.moves);
+    return response(report.moves);
   },
   gaps: async (speeds, ratings, cutoff) => {
     const s = await localStats(speeds, ratings);

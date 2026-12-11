@@ -1574,11 +1574,79 @@ a.card.study-line { position: relative; display: flex; align-items: center; gap:
 .editor-board:has(> .board-games) > .board-rep { padding-right: 140px; }
 .editor-board > .board-games { position: absolute; top: 0; right: var(--page-pad); font-size: 0.85rem; font-weight: 700; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 @media (min-width: 900px) { .editor-board > .board-games { right: 0; } }
-/* Jouer (its own tab): the repertoire to test, then the opponent big. */
-.play-page { display: flex; flex-direction: column; gap: 18px; }
-/* The repertoire tested: a label and one list. */
-.play-rep-select { display: flex; flex-direction: column; gap: 6px; font-weight: 700; color: var(--text-2); font-size: 0.9rem; }
-.play-rep-select select { width: 100%; }
+/* Jouer (its own tab): a face-à-face. The opponent's half in the colour of their clothes (--bot),
+   the roster at its foot; a VS disc on the seam; my half below, Défier at the bottom. On phones the
+   match fills the height between the bars (no scroll); on laptops a column of its own. */
+.play-page { display: flex; flex-direction: column; min-height: calc(100dvh - var(--appbar-h) - var(--tabbar-h) - 44px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+.versus { flex: 1; display: flex; flex-direction: column; width: 100%; max-width: 580px; margin: 0 auto; border-radius: var(--radius-lg); overflow: hidden; border: 1px solid color-mix(in srgb, var(--bot) 40%, var(--border)); background: var(--surface); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32); transition: border-color 0.32s cubic-bezier(0.16, 1, 0.3, 1); }
+.versus-them {
+  flex: 1.25; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 18px; padding: 22px 0 16px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--bot) 34%, var(--surface)) 0%, color-mix(in srgb, var(--bot) 18%, var(--surface)) 100%);
+  transition: background 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.versus-who { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 0 16px; animation: versus-swap 0.36s cubic-bezier(0.16, 1, 0.3, 1); }
+.versus-who .bot-avatar { box-shadow: 0 0 0 4px color-mix(in srgb, var(--bot) 70%, #fff), 0 8px 22px rgba(0, 0, 0, 0.35); }
+.versus-name { margin: 14px 0 0; font-size: 2rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; }
+.versus-level { margin: 6px 0 0; display: flex; align-items: center; gap: 8px; color: color-mix(in srgb, var(--text) 82%, var(--bot)); font-size: 0.95rem; }
+.versus-elo { padding: 1px 10px; border-radius: 999px; background: color-mix(in srgb, var(--bot) 55%, var(--surface-3)); color: #fff; font-weight: 800; font-variant-numeric: tabular-nums; }
+.versus-plays { margin: 4px 0 0; text-wrap: balance; font-size: 0.85rem; color: color-mix(in srgb, var(--text) 72%, var(--bot)); }
+@keyframes versus-swap { from { opacity: 0.35; transform: scale(0.94); filter: blur(2px); } }
+/* The roster: Auto then the eight by Elo, one row (scrolls sideways when narrow). */
+/* The roster: Auto then the eight by Elo. Nine equal columns that fit the card's width (sideways scroll only below ~340px). */
+.versus-roster { display: grid; grid-template-columns: 1.15fr repeat(8, minmax(0, 1fr)); gap: 2px; width: 100%; padding: 4px 8px; overflow-x: auto; scrollbar-width: none; }
+.versus-roster::-webkit-scrollbar { display: none; }
+@media (max-width: 339px) { .versus-roster { grid-template-columns: 52px repeat(8, 40px); } }
+.roster-option { min-width: 0; min-height: 0; padding: 6px 0 5px; display: flex; flex-direction: column; align-items: center; gap: 5px; border: 1px solid transparent; border-radius: var(--radius); background: transparent; color: var(--text); font: inherit; }
+.roster-option .bot-avatar { width: min(40px, 100%); height: auto; aspect-ratio: 1; box-shadow: 0 0 0 2px color-mix(in srgb, var(--bot) 60%, transparent); opacity: 0.75; transition: opacity 0.15s, box-shadow 0.15s; }
+@media (hover: hover) {
+  .roster-option:hover { background: rgba(0, 0, 0, 0.16); }
+  .roster-option:hover .bot-avatar { opacity: 1; }
+}
+.roster-option[aria-checked='true'] { background: rgba(0, 0, 0, 0.26); border-color: color-mix(in srgb, #fff 55%, transparent); }
+.roster-option[aria-checked='true'] .bot-avatar { opacity: 1; box-shadow: 0 0 0 2px #fff; }
+/* Auto picked: the opponent it stands for, at full strength, ringed more quietly. */
+.roster-option.resolved .bot-avatar { opacity: 1; box-shadow: 0 0 0 2px var(--accent-text); }
+.roster-elo { font-size: 0.7rem; font-weight: 700; line-height: 1.1; color: color-mix(in srgb, var(--text) 78%, var(--bot)); font-variant-numeric: tabular-nums; text-align: center; white-space: nowrap; }
+.roster-option[aria-checked='true'] .roster-elo, .roster-option.resolved .roster-elo { color: var(--text); }
+.roster-auto { width: calc(min(40px, 100%) - 4px); aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; font-size: 0.72rem; font-weight: 800; color: var(--accent-text); background: var(--accent-soft); box-shadow: 0 0 0 2px var(--accent); }
+.roster-option[aria-checked='true'] .roster-auto { color: #fff; background: var(--accent); box-shadow: 0 0 0 2px #fff; }
+/* The seam: the VS disc astride the two halves. */
+.versus-seam { position: relative; height: 0; z-index: 1; }
+.versus-seam span { position: absolute; left: 50%; top: 0; transform: translate(-50%, -50%); width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--bg); border: 2px solid color-mix(in srgb, var(--bot) 45%, var(--border-strong)); font-size: 0.85rem; font-weight: 900; letter-spacing: 0.04em; color: var(--text-2); box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35); transition: border-color 0.32s cubic-bezier(0.16, 1, 0.3, 1); }
+/* Me: the repertoire I play (the heart of the game), the rule, Défier at the bottom. */
+.versus-you { flex: 1; display: flex; flex-direction: column; gap: 10px; padding: 30px 16px 16px; }
+.versus-me { display: flex; align-items: center; gap: 10px; }
+.versus-me-mark { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-size: 0.9rem; font-weight: 800; background: var(--surface-3); box-shadow: 0 0 0 2px var(--accent); }
+.versus-me strong { font-size: 1.05rem; }
+.versus-me-rating { margin-left: auto; color: var(--text-2); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.versus-rep-static { display: flex; align-items: center; gap: 12px; min-height: 58px; margin: 0; padding: 0 16px; border-radius: var(--radius); background: var(--surface-2); border: 1px solid var(--border-strong); font-size: 1.15rem; font-weight: 800; }
+.versus-rep-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.versus-rep-side { color: var(--text-2); font-size: 0.85rem; font-weight: 700; }
+.versus-rep-static.muted { color: var(--muted); }
+.versus-rep-static.empty { display: block; text-align: left; padding: 14px 16px; font-size: 0.95rem; font-weight: 600; color: var(--text-2); }
+.versus-rep-select { position: relative; display: flex; align-items: center; }
+.versus-rep-select select { width: 100%; min-height: 58px; padding: 0 44px 0 42px; border-radius: var(--radius); background: var(--surface-2); border-color: var(--border-strong); font-size: 1.15rem; font-weight: 800; appearance: none; -webkit-appearance: none; cursor: pointer; text-overflow: ellipsis; }
+@media (hover: hover) { .versus-rep-select select:hover { background: var(--surface-3); } }
+.versus-rep-select .side-dot { position: absolute; left: 16px; pointer-events: none; }
+.versus-rep-select svg { position: absolute; right: 14px; color: var(--text-2); pointer-events: none; }
+.side-dot { flex: none; width: 14px; height: 14px; border-radius: 50%; box-shadow: 0 0 0 1px var(--border-strong); }
+.side-dot.white { background: #f2efe4; }
+.side-dot.black { background: #1a1917; box-shadow: 0 0 0 1px #6b6864; }
+.side-dot.both { background: linear-gradient(90deg, #f2efe4 50%, #1a1917 50%); box-shadow: 0 0 0 1px #6b6864; }
+.versus-rule { margin: 0; color: var(--text-2); font-size: 0.85rem; line-height: 1.4; }
+.versus-cta { margin-top: auto; width: 100%; min-height: 54px; gap: 10px; font-size: 1.1rem; font-weight: 800; box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 40%, transparent); }
+.versus-cta:hover { text-decoration: none; }
+.versus-cta[aria-disabled='true'] { box-shadow: none; }
+@media (prefers-reduced-motion: reduce) {
+  .versus, .versus-them, .versus-seam span { transition: none; }
+  .versus-who { animation: none; }
+}
+@media (min-width: 900px) {
+  /* One centred column, the title aligned with the match. */
+  .play-page { min-height: 0; max-width: 580px; }
+  .versus { flex: none; }
+  .versus-them { padding-top: 32px; }
+}
 /* Revoir vos erreurs: the same frame as Étendre (board, text, the buttons at the bottom). */
 .mistakes-page { max-width: 560px; margin: 0 auto; }
 .mistake-text { margin: 10px 0 4px; font-size: 0.95rem; line-height: 1.5; }

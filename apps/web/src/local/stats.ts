@@ -6,7 +6,7 @@
  * The files are listed in `index.json` at STATS_URL: next to the app on GitHub Pages, the project's
  * Pages elsewhere (mobile app, dev; VITE_STATS_URL at build time to change it).
  */
-import { statsFromRows, zobristOfFen, type ExplorerResponse, type StoredStats } from '@e4e5/core';
+import { countsFromRows, statsFromRows, zobristOfFen, type ExplorerResponse, type PositionTotals, type StoredStats, type TotalsReader } from '@e4e5/core';
 import { isNative } from '../native';
 import { t } from '../i18n';
 import { localDb } from './db';
@@ -94,9 +94,16 @@ export interface LocalStats {
   /** Positions found (every one exact: the asked speeds and buckets). */
   stored: StoredStats;
   one: (fen: string) => Promise<ExplorerResponse | null>;
+  /** Positions' counts by Zobrist key, without SAN (the full search, core fullSearch); kept in memory. */
+  totals: TotalsReader;
   period: { since: string; until: string };
   builtAt: string | null;
 }
+
+/** Counts already read, for one setting (speeds and buckets) at a time: the next analyses reuse them. */
+let totalsCache: { settings: string; byKey: Map<bigint, PositionTotals | null> } | null = null;
+/** Positions kept at most (a few tens of MB). */
+const TOTALS_CACHE_MAX = 150_000;
 
 /**
  * The statistics on the device for these speeds and buckets, null when a bucket asked is not
@@ -120,9 +127,22 @@ export async function localStats(speeds: string[], ratings: number[]): Promise<L
     }
     return out;
   };
+  const settings = `${speeds.join(',')}|${ratings.join(',')}`;
+  const totals: TotalsReader = async (positions) => {
+    if (totalsCache?.settings !== settings || totalsCache.byKey.size > TOTALS_CACHE_MAX) totalsCache = { settings, byKey: new Map() };
+    const cache = totalsCache.byKey;
+    const unknown = [...new Set(positions.map((p) => p.key).filter((k) => !cache.has(k)))];
+    for (let i = 0; i < unknown.length; i += BATCH) {
+      const part = unknown.slice(i, i + BATCH);
+      const rows = (await stats({ op: 'get', buckets: ratings, keys: part.map((k) => k.toString()) })) as Uint8Array[][];
+      part.forEach((k, j) => cache.set(k, countsFromRows(rows[j]!, speeds, ratings)));
+    }
+    return positions.map((p) => cache.get(p.key) ?? null);
+  };
   const first = have.get(ratings[0]!)!;
   return {
     stored,
+    totals,
     one: async (fen) => (await stored([fen])).get(fen)?.data ?? null,
     period: { since: first.since, until: first.until },
     builtAt: first.builtAt,

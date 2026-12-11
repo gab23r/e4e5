@@ -12,3 +12,4 @@ export * from './summary.js';
 export * from './zobrist.js';
 export * from './statsCodec.js';
 export * from './suggest.js';
+export * from './fullSearch.js';

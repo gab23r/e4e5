@@ -196,12 +196,19 @@ export function keepCells(counts: PositionCounts, cells: Set<number>): PositionC
 /** Games of the counts (all cells). */
 export const gamesOf = (cells: CellCounts): number => [...cells.values()].reduce((n, [w, d, b]) => n + w + d + b, 0);
 
+/** A position's games and its moves' (UCI, without SAN), most played first. */
+export interface PositionTotals {
+  white: number;
+  draws: number;
+  black: number;
+  moves: Omit<ExplorerMove, 'san'>[];
+}
+
 /**
- * Statistics of a position for some speeds and rating buckets from its rows in one or more stats
- * files (one per bucket: their cells add up), in the format of the Lichess explorer, most played
- * moves first, at most `maxMoves`. null without any row.
+ * The counts of a position for some speeds and rating buckets from its rows in one or more stats
+ * files (one per bucket: their cells add up), most played moves first. null without any row.
  */
-export function statsFromRows(fen: string, rows: Uint8Array[], speeds: string[], ratings: number[], maxMoves: number): ExplorerResponse | null {
+export function countsFromRows(rows: Uint8Array[], speeds: string[], ratings: number[]): PositionTotals | null {
   if (!rows.length) return null;
   const cells = cellsOf(speeds, ratings);
   const total = { white: 0, draws: 0, black: 0 };
@@ -220,12 +227,23 @@ export function statsFromRows(fen: string, rows: Uint8Array[], speeds: string[],
       } else byUci.set(m.uci, { ...m });
     }
   }
-  const sorted = [...byUci.values()].sort((a, b) => b.white + b.draws + b.black - (a.white + a.draws + a.black));
+  const moves = [...byUci.values()].sort((a, b) => b.white + b.draws + b.black - (a.white + a.draws + a.black));
+  return { ...total, moves };
+}
+
+/**
+ * Statistics of a position for some speeds and rating buckets from its rows in one or more stats
+ * files, in the format of the Lichess explorer, most played moves first, at most `maxMoves`. null
+ * without any row.
+ */
+export function statsFromRows(fen: string, rows: Uint8Array[], speeds: string[], ratings: number[], maxMoves: number): ExplorerResponse | null {
+  const counts = countsFromRows(rows, speeds, ratings);
+  if (!counts) return null;
   const moves: ExplorerMove[] = [];
-  for (const m of sorted) {
+  for (const m of counts.moves) {
     if (moves.length >= maxMoves) break;
     const san = playUci(fen, m.uci)?.san;
     if (san) moves.push({ ...m, san });
   }
-  return { ...total, moves, opening: null };
+  return { white: counts.white, draws: counts.draws, black: counts.black, moves, opening: null };
 }

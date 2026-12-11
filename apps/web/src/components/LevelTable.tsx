@@ -199,16 +199,15 @@ export function LevelTable({
   let why: string;
   if (depth === 0)
     [short, why] = ['', t('Score de chaque coup seul : victoires + nulles / 2, pour vous, dans les parties Lichess.', 'Score of each move alone: wins + draws / 2, for you, in the Lichess games.')];
-  else if (levelLoading) [short, why] = [t('calcul…', 'computing…'), t('Calcul à votre niveau…', 'Computing at your level…')];
-  else if (levelError) [short, why] = [t('erreur', 'error'), levelError.message];
-  else if (computing)
+  else if (levelLoading)
     [short, why] = [
       t('calcul…', 'computing…'),
       t(
-        `Calcul : ${plural(level!.pending, 'position', 'positions')} à récupérer sur Lichess (${range}) pour suivre les lignes plus loin.`,
-        `Computing: ${plural(level!.pending, 'position', 'positions')} to fetch from Lichess (${range}) to follow the lines further.`,
+        'Calcul à votre niveau… Près du début de partie, quelques secondes la première fois (ensuite gardé sur l’appareil). En attendant : score de chaque coup seul.',
+        'Computing at your level… Near the start of the game, a few seconds the first time (then kept on the device). Meanwhile: score of each move alone.',
       ),
     ];
+  else if (levelError) [short, why] = [t('erreur', 'error'), levelError.message];
   // Nothing explored: the next positions are not stored (and cannot be fetched now).
   else if (reached === 0)
     [short, why] = [
@@ -228,8 +227,8 @@ export function LevelTable({
     ];
   else [short, why] = ['', ''];
   why ||= t(
-    `${myTurn ? '' : 'Au tour de l’adversaire : chaque coup adverse est calculé comme si l’analyse commençait après lui (votre meilleure réponse, puis les lignes probables). '}Les lignes sont suivies tant qu’elles arrivent dans au moins ${pct(steps[(reached || depth) - 1]!)} des parties à votre niveau (vos meilleurs coups, les réponses adverses pondérées par leur fréquence)${plies > 1 ? ` : ici jusqu’à ${plies} demi-coups plus loin` : ''}. Plus le seuil est bas, plus les lignes vont loin ; le nombre de coups dépend de la position.`,
-    `${myTurn ? '' : "Opponent's turn: each opponent move is computed as if the analysis started after it (your best answer, then the likely lines). "}Lines are followed as long as they occur in at least ${pct(steps[(reached || depth) - 1]!)} of the games at your level (your best moves, the opponent's replies weighted by their frequency)${plies > 1 ? `: here up to ${plies} plies further` : ''}. The lower the threshold, the further the lines go; the number of moves depends on the position.`,
+    `${myTurn ? '' : 'Au tour de l’adversaire : chaque coup adverse est calculé avec votre meilleure réponse, puis les lignes probables. '}Score espéré à votre niveau jusqu’au bout des statistiques : vos meilleurs coups, d’autant moins sûrement trouvés que la position est rare, et les réponses adverses pondérées par leur fréquence${plies > 1 ? ` (ligne attendue : ${plies} demi-coups)` : ''}.`,
+    `${myTurn ? '' : "Opponent's turn: each opponent move is computed with your best answer, then the likely lines. "}Expected score at your level to the end of the statistics: your best moves, the less surely found the rarer the position, and the opponent's replies weighted by their frequency${plies > 1 ? ` (expected line: ${plies} plies)` : ''}.`,
   );
 
   /** Move number before the i-th move of Stockfish's line. */
