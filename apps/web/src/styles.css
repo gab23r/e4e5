@@ -1561,5 +1561,12 @@ a.card.study-line { position: relative; display: flex; align-items: center; gap:
    above the tab bar), over the end of what scrolls under them. */
 .review-home > .review-more { position: sticky; bottom: 0; z-index: 5; padding: 10px 0; background: linear-gradient(transparent, var(--bg) 22%); }
 @media (max-width: 899px) {
-  .review-home > .review-more { bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); }
+  /* Phone: fixed just above the tab bar (they never move), the page keeping clear of them. */
+  .review-home > .review-more {
+    position: fixed; left: 0; right: 0; bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); z-index: 19; margin: 0;
+    padding: 10px max(var(--page-pad), env(safe-area-inset-right)) 10px max(var(--page-pad), env(safe-area-inset-left));
+    background: var(--bar-bg); border-top: 1px solid rgba(255, 255, 255, 0.06);
+  }
+  .page:has(.review-home > .review-more) { padding-bottom: calc(var(--tabbar-h) + 104px + env(safe-area-inset-bottom)); }
+  .review-home .review-play { margin-top: auto; padding-bottom: 4px; }
 }
