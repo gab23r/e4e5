@@ -1489,3 +1489,15 @@ a.card.study-line { position: relative; display: flex; align-items: center; gap:
 .tabbar .tab-badges .tab-badge { position: absolute; top: 6px; left: calc(50% + 6px); }
 .tabbar .tab-badges .tab-badge.learn { left: auto; right: calc(50% + 6px); }
 .review-more .review-learn-btn small { font-size: 0.75rem; font-weight: 600; opacity: 0.8; }
+/* Several repertoires on the training screen: a row opens the training of that one alone. */
+.progress-link { display: block; margin: -8px -10px; padding: 8px 10px; border-radius: var(--radius); color: inherit; text-decoration: none; }
+.progress-link:hover { background: var(--surface-2); text-decoration: none; color: inherit; }
+.progress-link .progress-pct { display: inline-flex; align-items: center; gap: 2px; }
+.progress-link .progress-pct svg { color: var(--muted); }
+/* A repertoire's row: what there is to do in it, blue (to learn) and green (to review), after its name. */
+.progress-name { display: inline-flex; align-items: center; gap: 6px; }
+.row-badge { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; font-size: 0.72rem; font-weight: 800; line-height: 1; color: #fff; font-variant-numeric: tabular-nums; }
+.row-badge.learn { background: #2f74d0; }
+.row-badge.review { background: var(--accent); }
+.progress-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.progress-name { min-width: 0; }

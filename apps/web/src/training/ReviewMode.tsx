@@ -11,12 +11,27 @@ import { answerArrows, inTime, JUMP_MS, REPLAY_MS, REPLAYED_PLIES, REPLY_MS, sav
 import { DrillActions, QuizLine, useMyMovesHere, type TrailDot, type TrailResult } from './DrillParts';
 import { outcomeOf, type Outcome } from './Feedback';
 import { sessionOrder, stopsLine, type DueEntry } from './reviewOrder';
+import { Progress, type ProgressRow } from './Progress';
 import type { Source } from './useTrainingSources';
 import { fmt, plural, t } from '../i18n';
 import { Icon } from '../ui';
 import { useSettings } from '../settings';
 import { countLearntToday, useLearntToday } from './learntToday';
 
+/**
+ * The new lines to learn in a source (Apprendre): the first position not read of each line, the
+ * move of mine before it read (or none).
+ */
+function learnable<T extends { positions: TrainingPosition[]; rep: Repertoire; isRead: (fen: string, uci: string) => boolean }>(source: T): { source: T; target: TrainingPosition }[] {
+  const readAt = (fen: string) => source.rep.movesAt(fen).some((m) => source.isRead(fen, m.uci));
+  const out: { source: T; target: TrainingPosition }[] = [];
+  for (const target of source.positions) {
+    if (readAt(target.fen)) continue;
+    const prev = target.path.length >= 2 ? target.path[target.path.length - 2]!.fromFen : null;
+    if (prev === null || readAt(prev)) out.push({ source, target });
+  }
+  return out;
+}
 /** A line reviewed without a mistake goes on past the moves read for this many moves of mine. */
 const LEARN_MORE = 3;
 /** ↺ (left of the quiz's line): each move of the line replayed this fast. */
@@ -188,11 +203,11 @@ export function ReviewMode({
   elsewhere = [],
   onReview,
   onCounts,
-  idle,
   onTest,
   reachOf,
   chanceOf,
   sessionKey,
+  planSources,
 }: {
   sources: Source[];
   /**
@@ -204,7 +219,6 @@ export function ReviewMode({
   onReview: (source: Source, fen: string, uci: string, grade: Grade, played?: string[]) => void;
   onCounts: (c: { dueLines: number; freshLines: number; reviewed: number; asked: number; firstTry: number }) => void;
   /** Shown when nothing is left to review. */
-  idle: React.ReactNode;
   /** Switch to "Se tester" (offered when the review is done). */
   onTest?: () => void;
   /**
@@ -220,6 +234,8 @@ export function ReviewMode({
   chanceOf?: (source: Source, fen: string) => number | undefined;
   /** The scope of the session: put aside under this key when the page is left, taken up on return. */
   sessionKey?: string;
+  /** All the active repertoires (the day's plan of new lines is shared among them); default: `sources`. */
+  planSources?: Source[];
 }) {
   /** The session put aside when the page was left (e.g. for the explorer): back where it was. */
   const [saved] = useState(() => (sessionKey ? restore(savedSession<SavedReview>(sessionKey), [...sources, ...elsewhere]) : undefined));
@@ -415,17 +431,30 @@ export function ReviewMode({
     const recent = (p: Item) => now - (answered.current.get(p.target.fen) ?? -Infinity) < RECENT_MS;
     const items = [...all.filter((p) => !recent(p)), ...all.filter(recent)];
     // To review: the lines formed by the due positions (per repertoire). New: the lines picked.
-    const dueLines = sources.reduce((n, source) => {
-      const set = new Set(due.filter((i) => i.source === source).map((i) => i.target.fen));
-      return n + reviewLines(source.positions.filter((p) => set.has(p.fen)), (f) => set.has(f)).length;
-    }, 0);
+    // Per repertoire (the rows of the training's screen): lines to review now (due, one per path,
+    // and new ones read), new lines to learn.
+    const perSource = new Map<Source, { review: number; learn: number }>();
+    sources.forEach((source, i) => {
+      const set = new Set(due.filter((d) => d.source === source).map((d) => d.target.fen));
+      const review = reviewLines(source.positions.filter((p) => set.has(p.fen)), (f) => set.has(f)).length;
+      perSource.set(source, { review: review + (linesBySource[i]?.length ?? 0), learn: toLearn.filter((x) => x.source === source).length });
+    });
+    const dueLines = [...perSource.values()].reduce((n, x) => n + x.review, 0) - freshLines;
     // New lines to learn: the most likely at my level first.
     if (reachOf) toLearn.sort((a, b) => reach(b) - reach(a));
-    return { due, fresh, items, unread, nextDue, early: early.length, dueLines, freshLines, toLearn };
+    return { due, fresh, items, unread, nextDue, early: early.length, dueLines, freshLines, toLearn, perSource };
   }, [sources, now, ahead, reachOf]);
   /** The queue as last built (read from timers: learning without end takes the next line from it). */
   const queueRef = useRef(queue);
   queueRef.current = queue;
+  /** The new lines of all the active repertoires (planSources), in Apprendre's order: the day's plan. */
+  const planOrder = useMemo(() => {
+    const all = (planSources ?? sources).flatMap((x) => learnable(x));
+    if (reachOf) all.sort((a, b) => (reachOf(b.source, b.target.fen) ?? -1) - (reachOf(a.source, a.target.fen) ?? -1));
+    return all;
+    // (Read moves change in place: again after each line learnt, and as time goes.)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [planSources, sources, reachOf, learntToday, now]);
 
   // Re-check what is due when the next position becomes due (learning steps are minutes long),
   // not on a fixed tick: rebuilding the queue costs a frame or more on a phone.
@@ -831,7 +860,55 @@ export function ReviewMode({
     // Lines to do now: the due ones (one per path) and the new ones read, not reviewed yet.
     const toDo = queue.items.length > 0 ? Math.max(1, queue.dueLines + queue.freshLines) : 0;
     // New lines left to learn today (the daily number, those started today out), as many as there are.
-    const toLearnToday = Math.max(0, Math.min(newPerDay - learntToday, queue.toLearn.length));
+    // Today's new lines: the first ones Apprendre takes in all the active repertoires (its order),
+    // by repertoire (the rows' blue badges add up to the button's); this screen's share of them
+    // (one repertoire: its share of the day's plan, not the whole daily number).
+    const planToday = planOrder.slice(0, Math.max(0, newPerDay - learntToday));
+    /** The chapter of a position (its repertoire's, by its first move of mine there). */
+    const chapterAt = (source: Source, fen: string) => source.chapterOf(fen, source.rep.movesAt(fen)[0]?.uci ?? '')?.id;
+    // (A chapter trained: only its lines of the plan.)
+    const inScope = (item: { source: Source; target: TrainingPosition }) =>
+      sources.some((x) => x.id === item.source.id && (!x.chapterId || chapterAt(item.source, item.target.fen) === x.chapterId));
+    const toLearnToday = Math.min(planToday.filter(inScope).length, queue.toLearn.length);
+    // The rows: the repertoires (several shown), else the chapters of the one trained (several).
+    const rows: ProgressRow[] = [];
+    if (sources.length > 1) {
+      for (const x of sources)
+        rows.push({
+          key: `${x.id}-${x.chapterId ?? ''}`,
+          name: x.name,
+          source: x,
+          positions: x.positions,
+          review: queue.perSource.get(x)?.review ?? 0,
+          learn: planToday.filter((i) => i.source.id === x.id).length,
+          to: `/r/${x.id}/train${x.chapterId ? `?chapter=${x.chapterId}` : ''}`,
+        });
+    } else if (sources[0]) {
+      const x = sources[0];
+      const byChapter = new Map<string, { name: string; positions: TrainingPosition[] }>();
+      if (!x.chapterId)
+        for (const p of x.positions) {
+          const c = x.chapterOf(p.fen, x.rep.movesAt(p.fen)[0]?.uci ?? '');
+          if (!c) continue;
+          (byChapter.get(c.id) ?? byChapter.set(c.id, { name: c.name, positions: [] }).get(c.id)!).positions.push(p);
+        }
+      if (byChapter.size > 1) {
+        const dueSet = new Set(queue.due.filter((d) => d.source === x).map((d) => d.target.fen));
+        for (const [cid, c] of byChapter) {
+          const here = new Set(c.positions.map((p) => p.fen));
+          const fresh = queue.fresh.filter((i) => i.source === x && here.has(i.target.fen));
+          rows.push({
+            key: cid,
+            name: c.name,
+            source: x,
+            positions: c.positions,
+            review: reviewLines(c.positions.filter((p) => dueSet.has(p.fen)), (f) => dueSet.has(f) && here.has(f)).length + groupLines(fresh.map((i) => ({ ...i, fen: i.target.fen, path: i.target.path }))).length,
+            learn: planToday.filter((i) => i.source.id === x.id && chapterAt(i.source, i.target.fen) === cid).length,
+            to: `/r/${x.id}/train?chapter=${cid}`,
+          });
+        }
+      } else rows.push({ key: x.id, name: x.name, source: x, positions: x.positions, review: queue.perSource.get(x)?.review ?? 0, learn: toLearnToday });
+    }
     return (
       // Everything done: the moment said (a check drawn), where each repertoire stands, and the
       // ways on at the bottom, under the thumb (new lines learnt here, reviewing ahead).
@@ -861,11 +938,13 @@ export function ReviewMode({
             toDo === 0 && queue.nextDue && <p className="muted">{t(`Prochaine révision ${inTime(queue.nextDue)}.`, `Next review ${inTime(queue.nextDue)}.`)}</p>
           )}
         </header>
-        {!nothing && idle}
+        {!nothing && <Progress rows={rows} sources={sources} />}
         {/* Two ways on, always in the same place: Apprendre (left), Réviser (right). */}
         <div className="review-more">
           <button type="button" className="btn btn-lg review-learn-btn review-secondary" onClick={learnNewLines} disabled={queue.toLearn.length === 0}>
             {t('Apprendre', 'Learn')}
+            {/* Today's share done (or none here), more lines left: it learns ahead (said in small). */}
+            {toLearnToday === 0 && queue.toLearn.length > 0 && <small>{t('en avance', 'ahead')}</small>}
             {/* Blue (the colour of the moves not read): the new lines left to learn today. */}
             {toLearnToday > 0 && (
               <span className="btn-badge learn" aria-label={t(`${toLearnToday} à apprendre aujourd’hui`, `${toLearnToday} to learn today`)}>{toLearnToday}</span>

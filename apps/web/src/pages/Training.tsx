@@ -10,7 +10,6 @@ import { Button, EmptyState, PageHeader, plural } from '../ui';
 import { fmt, t } from '../i18n';
 import { lineText } from '../training/common';
 import { PlayMode, type PlayScore } from '../training/PlayMode';
-import { Progress } from '../training/Progress';
 import { ReviewMode } from '../training/ReviewMode';
 import { useOpponent } from '../opponent';
 import { useTrainingSources, type Source } from '../training/useTrainingSources';
@@ -62,6 +61,9 @@ export function Training({ me }: { me: Me }) {
     return color ? (all.data ?? []).filter((r) => r.active && r.color === color && r.id !== id).map((r) => r.id) : [];
   }, [id, all.data]);
   const { sources, elsewhere, loading, review } = useTrainingSources(ids, from, shorten, chapter, elsewhereIds);
+  // One repertoire trained: all the active ones too, for the day's plan of new lines (its share).
+  const activeIds = useMemo(() => (id ? (all.data ?? []).filter((r) => r.active).map((r) => r.id) : []), [id, all.data]);
+  const plan = useTrainingSources(activeIds, null, shorten);
   // The reach of a position at my level: the new lines (read in Apprendre) most likely first, the
   // reviews by value (reviewOrder). A position the statistics do not hold (too rare to be stored):
   // the reach of the rarest one they hold, never more.
@@ -154,7 +156,10 @@ export function Training({ me }: { me: Me }) {
 
       {mode === 'review' ? (
         <ReviewMode
+          // One per scope (all repertoires, one, a chapter, a part): its session, queue and badges its own.
+          key={sessionKey}
           sources={sources}
+          planSources={id ? plan.sources : undefined}
           elsewhere={elsewhere}
           onReview={onReview('review')}
           onCounts={onCounts}
@@ -162,7 +167,6 @@ export function Training({ me }: { me: Me }) {
           reachOf={reachOf}
           chanceOf={chanceOf}
           sessionKey={`review|${sessionKey}`}
-          idle={<Progress sources={sources} />}
         />
       ) : (
         <PlayMode
