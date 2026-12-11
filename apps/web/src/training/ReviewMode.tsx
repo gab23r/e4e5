@@ -1,9 +1,10 @@
-import { groupLines, isRelearning, moveBetween, recallOf, reviewLines, underShaky, type Repertoire, type RepMove, type TrainingPosition } from '@e4e5/core';
+import { groupLines, isRelearning, moveBetween, totalGames, recallOf, reviewLines, underShaky, type Repertoire, type RepMove, type TrainingPosition } from '@e4e5/core';
 import type { Key } from 'chessground/types';
 import type { DrawShape } from 'chessground/draw';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import type { Grade } from '../api';
+import { api, type Grade } from '../api';
+import { useQuery } from '@tanstack/react-query';
 import { Board } from '../components/Board';
 import { San } from '../components/Nag';
 import { OpeningName } from '../components/OpeningName';
@@ -208,6 +209,7 @@ export function ReviewMode({
   chanceOf,
   sessionKey,
   planSources,
+  ex,
 }: {
   sources: Source[];
   /**
@@ -236,6 +238,8 @@ export function ReviewMode({
   sessionKey?: string;
   /** All the active repertoires (the day's plan of new lines is shared among them); default: `sources`. */
   planSources?: Source[];
+  /** The statistics of my level (speeds, rating ranges). */
+  ex?: { speeds: string[]; ratings: number[] };
 }) {
   /** The session put aside when the page was left (e.g. for the explorer): back where it was. */
   const [saved] = useState(() => (sessionKey ? restore(savedSession<SavedReview>(sessionKey), [...sources, ...elsewhere]) : undefined));
@@ -988,6 +992,7 @@ export function ReviewMode({
       learnLeft={current.discover && !newLine ? learnLeft : null}
       newLine={current.discover ? newLine : null}
       stopped={lineStopped}
+      ex={ex}
     />
   );
 }
@@ -1034,6 +1039,7 @@ function Drill({
   learnLeft,
   newLine,
   stopped,
+  ex,
 }: {
   /** Changes with each question. Not used as a React key: the board must stay mounted. */
   round: number;
@@ -1060,6 +1066,8 @@ function Drill({
   newLine: { k: number } | null;
   /** The line was stopped by a mistake on a position not due (the next one comes). */
   stopped: boolean;
+  /** The statistics of my level (speeds, rating ranges): the games of a position learnt. */
+  ex?: { speeds: string[]; ratings: number[] };
   /** The line ends with the move just played (shown until the next line). */
   lineDone: boolean;
 }) {
@@ -1250,6 +1258,15 @@ function Drill({
   // New: not read in Apprendre (the same state as the repertoire's, reviewed or not: "Tout marquer
   // comme non lu" brings the dots back). Only the move itself, not what follows it.
   const unread = (m: Pick<RepMove, 'fromFen' | 'uci'>) => !source.isRead(m.fromFen, m.uci);
+  // Learning a new move: in how many games at my level its position comes up (Lichess statistics).
+  const posStats = useQuery({
+    queryKey: ['explorer', target.fen, ex?.speeds, ex?.ratings],
+    queryFn: () => api.explorer(target.fen, ex!.speeds, ex!.ratings),
+    enabled: !!ex && !!question.discover,
+    staleTime: Infinity,
+    retry: false,
+  });
+  const games = question.discover && posStats.data ? totalGames(posStats.data.data) : undefined;
   const onBoard = viewPly === null ? moves : moves.slice(0, viewPly);
   const last = onBoard.at(-1);
 
@@ -1400,12 +1417,15 @@ function Drill({
           ) : newLine ? (
             <span className="review-learn">
               <strong>{t('Nouvelle ligne', 'New line')}</strong>{' '}
-              {t('— suivez la flèche, ou passez (›).', '— follow the arrow, or skip (›).')}
+              {games !== undefined
+                ? t(`· ${plural(games, 'partie', 'parties')} à votre niveau`, `· ${plural(games, 'game', 'games')} at your level`)
+                : t('— suivez la flèche, ou passez (›).', '— follow the arrow, or skip (›).')}
             </span>
           ) : learnLeft !== null && learnLeft > 0 ? (
             // The line reviewed without a mistake goes on past the moves read: said so, › to stop.
             <span className="review-learn">
               <strong>{t('Sans faute !', 'No mistakes!')}</strong>{' '}
+              {games !== undefined && t(`(${plural(games, 'partie', 'parties')} à votre niveau) `, `(${plural(games, 'game', 'games')} at your level) `)}
               {learnLeft === LEARN_MORE
                 ? t(`Apprenez ${plural(LEARN_MORE, 'coup de plus', 'coups de plus')}, ou passez pour l’instant (›).`, `Learn ${plural(LEARN_MORE, 'more move', 'more moves')}, or skip for now (›).`)
                 : t(`Encore ${plural(learnLeft, 'coup', 'coups')} à apprendre, ou passez (›).`, `${plural(learnLeft, 'more move', 'more moves')} to learn, or skip (›).`)}

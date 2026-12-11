@@ -1,4 +1,4 @@
-import { positionFromFen, START_FEN, type Color } from '@e4e5/core';
+import { positionFromFen, START_FEN } from '@e4e5/core';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
@@ -41,20 +41,15 @@ export function Training({ me }: { me: Me }) {
   const all = useQuery({ queryKey: ['repertoires'], queryFn: api.repertoires });
   // All repertoires: the active ones only (paused ones are left out).
   const ids = useMemo(() => (id ? [id] : (all.data ?? []).filter((r) => r.active).map((r) => r.id)), [id, all.data]);
-  const { speed, range, lineDepth } = useSettings();
+  const { speed, range } = useSettings();
   // Reach probabilities at the user's level (gap finder): order of the new positions (when
   // learning by frequency), branch followed to finish a line, and shortened lines.
   const gaps = useGaps(me);
   // The probabilities for the heavy computations: they change at most once a minute while
   // statistics are fetched (the report itself changes at every poll).
   const { reach } = useGapReach(me);
-  // Depth of the lines (Paramètres), also when training a chosen part (?from=); whole lines
-  // without statistics.
-  const shortening = lineDepth > 0;
-  const shorten = useMemo(
-    () => (shortening && reach ? { minReach: lineDepth, probs: (color: Color) => reach[color] } : null),
-    [shortening, lineDepth, reach],
-  );
+  // Whole lines: nothing cut by frequency (a rare line simply comes last).
+  const shorten = null;
   // One repertoire trained: its line can go on in the other active ones of its colour (a transposition).
   const elsewhereIds = useMemo(() => {
     const color = id && all.data?.find((r) => r.id === id)?.color;
@@ -92,7 +87,7 @@ export function Training({ me }: { me: Me }) {
   const [playScore, setPlayScore] = useState<PlayScore>({ lines: 0, moves: 0, asked: 0, clean: 0 });
   const onReview = (as: TrainingMode) => (source: Source, fen: string, uci: string, grade: Grade, played?: string[]) => review.mutate({ source, fen, uci, grade, mode: as, played });
 
-  if (all.isLoading || loading || (shortening && gaps.isLoading)) return <p className="muted">{t('Chargement…', 'Loading…')}</p>;
+  if (all.isLoading || loading) return <p className="muted">{t('Chargement…', 'Loading…')}</p>;
   if (id && !sources.length) return <p className="error">{t('Impossible de charger le répertoire.', 'Could not load the repertoire.')}</p>;
   if (!id && all.data?.length === 0) {
     return (
@@ -160,6 +155,7 @@ export function Training({ me }: { me: Me }) {
           key={sessionKey}
           sources={sources}
           planSources={id ? plan.sources : undefined}
+          ex={ex}
           elsewhere={elsewhere}
           onReview={onReview('review')}
           onCounts={onCounts}
@@ -188,7 +184,7 @@ export function Training({ me }: { me: Me }) {
         />
       )}
       {/* Under the board: during a first session it must not push the board's buttons off the screen. */}
-      {shortening && sources.length > 0 && <ShortenNotice me={me} gaps={gaps} colors={[...new Set(sources.map((s) => s.color))]} />}
+      {sources.length > 0 && <StatsNotice me={me} gaps={gaps} />}
     </div>
   );
 }
@@ -200,27 +196,15 @@ const firstTryText = (n: number, asked: number) => {
 };
 
 /**
- * Lines shortened without statistics: nothing is cut. Statistics not on the device (every new
- * user): the download is offered here, not as an error; another failure says so.
+ * Statistics not on the device (every new user): their download offered here (they order the new
+ * lines by how often they come up, and give the games of a position learnt).
  */
-function ShortenNotice({ me, gaps, colors }: { me: Me; gaps: ReturnType<typeof useGaps>; colors: Color[] }) {
-  const reports = colors.map((c) => gaps.data?.[c]).filter((r) => !!r);
-  const settings = <Link to="/settings#training">{t('Paramètres', 'Settings')}</Link>;
+function StatsNotice({ me, gaps }: { me: Me; gaps: ReturnType<typeof useGaps> }) {
   if (gaps.error instanceof ApiError && gaps.error.status === 404) return <StatsOffer me={me} />;
-  if (gaps.isError || (gaps.data && !reports.length)) {
-    return (
-      <p className="notice error small-text">
-        {t(
-          <>Statistiques indisponibles : les lignes ne sont pas raccourcies, toutes les positions sont entraînées ({settings}).</>,
-          <>Statistics unavailable: the lines are not shortened, all the positions are trained ({settings}).</>,
-        )}
-      </p>
-    );
-  }
   return null;
 }
 
-/** The statistics of my rating ranges, downloaded in one tap (else every position is trained); "Not now" hides it. */
+/** The statistics of my rating ranges, downloaded in one tap; "Not now" hides it. */
 function StatsOffer({ me }: { me: Me }) {
   const { speed, range } = useSettings();
   const { ratings } = explorerParams(me, speed, range);
@@ -237,8 +221,8 @@ function StatsOffer({ me }: { me: Me }) {
     <div className="notice stats-offer small-text">
       <p>
         {t(
-          `Entraînez seulement ce que jouent vraiment les joueurs Lichess classés ${players} : leurs statistiques raccourcissent vos lignes.`,
-          `Train only what Lichess players rated ${players} actually play: their statistics shorten your lines.`,
+          `Apprenez d’abord ce que jouent vraiment les joueurs Lichess classés ${players} : téléchargez leurs statistiques.`,
+          `Learn first what Lichess players rated ${players} actually play: download their statistics.`,
         )}
         {stats.error && <span className="error"> {stats.error}</span>}
       </p>

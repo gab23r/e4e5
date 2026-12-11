@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { gapCutoffFor, LINE_DEPTHS } from '@e4e5/core';
-import type { Me, TrainingSummary } from '../api';
+import { LINE_DEPTHS } from '@e4e5/core';
+import type { Me } from '../api';
 import { RatingRange } from '../components/RatingRange';
 import { depthPct, explorerParams, SPEED_CHOICES, SPEED_NAMES, useSettings, type LearnOrder, type SpeedChoice } from '../settings';
 import { lang, setLang, t, type Lang } from '../i18n';
 import { Button, PageHeader, plural, Tabs } from '../ui';
-import { useTrainingSummary } from '../useTrainingSummary';
 import { bucketLabel, mo, useLocalStats } from '../useLocalStats';
 
 const PERIODS = [
@@ -215,7 +214,7 @@ export function Settings({ me }: { me: Me }) {
             ))}
           </select>
         </div>
-        <LineDepthSetting me={me} />
+        <GapCutoffSetting />
         <div className="setting">
           <div className="what">
             <strong>{t('Temps pour répondre', 'Time to answer')}</strong>
@@ -315,41 +314,27 @@ function LocalStatsSetting({ ratings }: { ratings: number[] }) {
 }
 
 /**
- * Depth of the lines: positions trained (and holes listed) from a share of the games at my level.
- * Each choice shows the positions it trains in the active repertoires, more telling than the share.
+ * Missing moves (gap finder): an opponent move not prepared is listed from this share of the games
+ * at my level (Accueil, the orange arrows of the reading, Mes parties).
  */
-function LineDepthSetting({ me }: { me: Me }) {
-  const { lineDepth, setLineDepth } = useSettings();
-  const summary = useTrainingSummary(me);
-  const active = (summary.data ?? []).filter((s) => s.active);
-  const sum = (f: (s: TrainingSummary) => number | undefined) => (summary.data ? active.reduce((n, s) => n + (f(s) ?? 0), 0) : undefined);
-  const withStats = active.every((s) => s.byDepth);
-  const choices = [
-    ...LINE_DEPTHS.map((d) => ({ depth: d as number, positions: withStats ? sum((s) => s.byDepth?.[String(d)]) : undefined, label: t(`au moins ${depthPct(d)} des parties`, `at least ${depthPct(d)} of games`) })),
-    { depth: 0, positions: sum((s) => s.positions), label: t('lignes entières', 'whole lines') },
-  ];
+function GapCutoffSetting() {
+  const { gapCutoff, setGapCutoff } = useSettings();
   return (
-    <div className="setting setting-block">
+    <div className="setting">
       <div className="what">
-        <strong>{t('Profondeur des lignes', 'Depth of lines')}</strong>
+        <strong>{t('Coups manquants', 'Missing moves')}</strong>
         <div className="hint">
           {t(
-            'Une position est entraînée si on la rencontre dans au moins cette part des parties à votre niveau (statistiques Lichess). Les coups manquants sont signalés à partir du même seuil',
-            'A position is trained if it occurs in at least this share of the games at your level (Lichess statistics). Missing moves are flagged from the same threshold',
+            'Un coup adverse que vos répertoires ne préparent pas est signalé s’il est joué dans au moins cette part des parties à votre niveau (statistiques Lichess).',
+            'An opponent move your repertoires do not prepare is flagged when it is played in at least this share of the games at your level (Lichess statistics).',
           )}
-          {lineDepth === 0 ? t(` (${depthPct(gapCutoffFor(0))} avec les lignes entières)`, ` (${depthPct(gapCutoffFor(0))} with whole lines)`) : ''}.{' '}
-          {t('Positions de vos répertoires en entraînement.', 'Positions of your repertoires in training.')}
         </div>
       </div>
-      <div className="depth-choices" role="radiogroup" aria-label={t('Profondeur des lignes', 'Depth of lines')}>
-        {choices.map((c) => (
-          <label key={c.depth} className={`depth-choice ${lineDepth === c.depth ? 'on' : ''}`}>
-            <input type="radio" name="line-depth" checked={lineDepth === c.depth} onChange={() => setLineDepth(c.depth)} />
-            <strong>{c.positions === undefined ? '…' : plural(c.positions, 'position', 'positions')}</strong>
-            <span className="muted">{c.label}</span>
-          </label>
+      <select value={gapCutoff} onChange={(e) => setGapCutoff(Number(e.target.value))} aria-label={t('Coups manquants signalés à partir de', 'Missing moves flagged from')}>
+        {LINE_DEPTHS.map((d) => (
+          <option key={d} value={d}>{t(`dès ${depthPct(d)} des parties`, `from ${depthPct(d)} of games`)}</option>
         ))}
-      </div>
+      </select>
     </div>
   );
 }
