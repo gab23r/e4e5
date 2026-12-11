@@ -563,12 +563,10 @@ button.badge:focus-visible { outline: 2px solid currentColor; outline-offset: 1p
 .progress-bar .learnt { background: color-mix(in srgb, var(--accent-text) 45%, var(--surface-3)); }
 .progress-bar .known { background: var(--accent-text); }
 .progress-numbers { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; font-size: 0.8rem; font-variant-numeric: tabular-nums; }
-.progress-numbers .progress-due { color: var(--warn); }
 .progress h4 { margin: 18px 0 4px; font-size: 0.88rem; font-weight: 700; color: var(--text-2); }
 .leeches ul { margin: 0; padding-left: 18px; font-size: 0.85rem; }
 /* The ways on: the big one (new lines), its words under it; reviewing ahead, quieter. */
 .review-more .review-learn-btn { flex-direction: column; gap: 2px; min-height: 64px; }
-.review-more .review-learn-btn small { font-size: 0.78rem; font-weight: 600; opacity: 0.85; }
 .review-more .review-ahead-btn { min-height: 44px; color: var(--text-2); }
 /* Phone: the screen filled, the ways on at its bottom (above the tab bar). */
 @media (max-width: 899px) {
@@ -1469,4 +1467,25 @@ a.card.study-line { position: relative; display: flex; align-items: center; gap:
 .review-status .review-learn strong { color: var(--accent-text); }
 @media (prefers-reduced-motion: reduce) { .review-status .review-learn { animation: none; } }
 /* Réviser, everything done: the way on, big (new lines learnt here), reviewing ahead under it. */
-.review-more { display: flex; flex-direction: column; gap: 8px; }
+.review-more { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.review-more .btn { width: 100%; }
+.review-more .btn:disabled { opacity: 0.45; }
+/* "Apprendre" under "Réviser" (lines to do): the same size, quieter. */
+.review-more .review-secondary { background: var(--surface-2); border-color: var(--border-strong); color: var(--text); }
+.review-more .review-secondary small { color: var(--text-2); }
+/* The badges of Apprendre / Réviser, in their top right corner: blue (lines to learn today, the
+   colour of the moves not read), green (lines to review). */
+.review-more .btn { position: relative; }
+.btn-badge { position: absolute; top: -7px; right: -7px; display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; font-size: 0.75rem; font-weight: 800; line-height: 1; color: #fff; box-shadow: 0 0 0 3px var(--bg); font-variant-numeric: tabular-nums; }
+.btn-badge.learn { background: #2f74d0; }
+.btn-badge.review { background: var(--accent); }
+/* Train tab: blue (new lines to learn today) then green (lines to review), side by side. */
+.tab-badges { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; }
+.tab-badges:empty { display: none; }
+.tab-badges .tab-badge { margin-left: 0; }
+.tab-badge.learn { background: #2f74d0; }
+/* Phone tab bar: blue on the left of the icon, green on its right. */
+.tabbar .tab-badges { position: static; margin: 0; }
+.tabbar .tab-badges .tab-badge { position: absolute; top: 6px; left: calc(50% + 6px); }
+.tabbar .tab-badges .tab-badge.learn { left: auto; right: calc(50% + 6px); }
+.review-more .review-learn-btn small { font-size: 0.75rem; font-weight: 600; opacity: 0.8; }

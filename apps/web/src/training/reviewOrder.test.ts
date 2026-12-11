@@ -55,15 +55,14 @@ describe('reach of a position the statistics do not hold', () => {
   });
 });
 
-describe('a line goes on only while it succeeds past the positions to do', () => {
-  it('stops at a mistake or a move shown on a position not due', () => {
-    expect(stopsLine(false, 'mistake')).toBe(true);
-    expect(stopsLine(false, 'shown')).toBe(true);
-    expect(stopsLine(false, 'correct')).toBe(false);
-    expect(stopsLine(false, 'alternative')).toBe(false);
+describe('a line goes on only while it succeeds', () => {
+  it('stops at a mistake or a move shown', () => {
+    expect(stopsLine('mistake')).toBe(true);
+    expect(stopsLine('shown')).toBe(true);
   });
-  it('goes on whatever the answer on a position to do', () => {
-    expect(stopsLine(true, 'mistake')).toBe(false);
-    expect(stopsLine(true, 'shown')).toBe(false);
+  it('goes on after a right answer, and while learning new moves', () => {
+    expect(stopsLine('correct')).toBe(false);
+    expect(stopsLine('alternative')).toBe(false);
+    expect(stopsLine('new')).toBe(false);
   });
 });

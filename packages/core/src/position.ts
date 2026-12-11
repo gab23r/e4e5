@@ -72,6 +72,28 @@ export function playSanOn(pos: Position, san: string): PlayedMove | null {
   return play(pos, move);
 }
 
+/**
+ * The move leading from position `from` to position `to` (keys; the same pieces, side to move and
+ * castling rights), if one legal move does: another move order reaching a position one move
+ * further than the board, its move played on the board as is (no moves taken back).
+ */
+export function moveBetween(from: string, to: string): PlayedMove | null {
+  const same = (a: string, b: string) => a.split(' ').slice(0, 3).join(' ') === b.split(' ').slice(0, 3).join(' ');
+  const pos = positionFromFen(from);
+  for (const [orig, dests] of pos.allDests()) {
+    for (const dest of dests) {
+      // A pawn reaching the last rank: each promotion (the position says which one).
+      const rank = squareRank(dest);
+      const promo = pos.board.getRole(orig) === 'pawn' && (rank === 0 || rank === 7) ? ['q', 'r', 'b', 'n'] : [''];
+      for (const p of promo) {
+        const m = playUci(from, `${makeSquare(orig)}${makeSquare(dest)}${p}`);
+        if (m && same(m.toFen, to)) return m;
+      }
+    }
+  }
+  return null;
+}
+
 /** Plays a UCI move from a position key, without mutating anything. */
 export function playUci(fen: string, uci: string): PlayedMove | null {
   return playUciOn(positionFromFen(fen), uci);

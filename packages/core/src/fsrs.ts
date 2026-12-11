@@ -6,7 +6,7 @@
  * answer scheduled on the device and on the server (with the device's review time) gives the same
  * card.
  */
-import { createEmptyCard, fsrs, Rating, type CardInput } from 'ts-fsrs';
+import { createEmptyCard, fsrs, Rating, State, type CardInput } from 'ts-fsrs';
 
 export type Grade = 'again' | 'hard' | 'good' | 'easy';
 
@@ -32,4 +32,12 @@ export function scheduleReview(card: FsrsCard | undefined, grade: Grade, at: Dat
 /** Estimated probability (0-1) of finding the move at `at` (0 for a card never reviewed). */
 export function recallOf(card: FsrsCard, reps: number, at: Date): number {
   return reps > 0 ? scheduler.retrievability(card as unknown as CardInput, at) : 0;
+}
+
+/**
+ * The card was last answered wrong after being learnt (FSRS "relearning", until a right answer):
+ * the positions after it on its line wait for it (core underShaky).
+ */
+export function isRelearning(card: FsrsCard): boolean {
+  return (card as { state?: unknown }).state === State.Relearning;
 }

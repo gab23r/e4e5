@@ -6,6 +6,8 @@ import {
   gameMovesFromPgn,
   lineStarts,
   reviewLines,
+  moveBetween,
+  underShaky,
   mergeChapterMoves,
   pathTo,
   trainingPositions,
@@ -278,6 +280,30 @@ describe('new lines to learn', () => {
     expect(lines).toHaveLength(3);
     expect(lines.flat()).toHaveLength(positions.length);
     expect(lineStarts(positions, (f) => positions.some((p) => p.fen === f))).toHaveLength(3);
+  });
+});
+
+describe('the move between two positions (another move order, one move further)', () => {
+  it('finds the move from the board to a position reached by another move order', () => {
+    const play = (ucis: string[]) => ucis.reduce((fen, u) => playUci(fen, u)!.toFen, START_FEN);
+    // On the board: 1. e4 e5 2. Nf3. The question: 1. Nf3 Nc6 2. e4 e5 (the same position, 2... Nc6 more).
+    const board = play(['e2e4', 'e7e5', 'g1f3']);
+    const target = play(['g1f3', 'b8c6', 'e2e4', 'e7e5']);
+    expect(moveBetween(board, target)?.san).toBe('Nc6');
+    // Two moves away: none.
+    expect(moveBetween(play(['e2e4']), target)).toBeNull();
+  });
+});
+
+describe('positions waiting for a move missed above them', () => {
+  it('waits while a position of mine before it on its line is shaky, not for one after it or elsewhere', () => {
+    const rep = new Repertoire('white', pgnToMoves('1. e4 e5 2. Nf3 Nc6 3. Bb5 *').moves);
+    const [e4, nf3, bb5] = trainingPositions(rep);
+    // 2. Nf3 missed: 3. Bb5 waits; 2. Nf3 itself and 1. e4 do not.
+    const shaky = (fen: string) => fen === nf3!.fen;
+    expect(underShaky(bb5!.path, shaky)).toBe(true);
+    expect(underShaky(nf3!.path, shaky)).toBe(false);
+    expect(underShaky(e4!.path, shaky)).toBe(false);
   });
 });
 

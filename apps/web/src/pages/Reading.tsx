@@ -11,7 +11,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { DrawShape } from 'chessground/draw';
 import type { Key } from 'chessground/types';
 import { api, type Gap, type Me, type StoredMove } from '../api';
-import { countedMoves, markRead, markReadIds, markUnread, readingOf } from '../readingProgress';
+import { countedMoves, markRead, markReadIds, markUnread, readingOf, refreshShare } from '../readingProgress';
 import { cardsQuery } from '../offline/reviews';
 import { chapterForLine, chapterForPosition, chapterRoot, playLine } from '../chapters';
 import { ChapterBar } from '../components/ChapterBar';
@@ -774,6 +774,17 @@ export function Reading({ me }: { me: Me }) {
   });
   // No answer recorded yet (first visit): a line read can be reviewed at once, not only at the chapter's end.
   const firstReview = useQuery(cardsQuery).data?.length === 0;
+  // Moves put in pause, per chapter (shown with the share read: they are not counted in it).
+  const pausedByChapter = useMemo(() => {
+    const n = new Map<string, number>();
+    for (const m of data?.moves ?? []) if (m.paused) n.set(m.chapterId, (n.get(m.chapterId) ?? 0) + 1);
+    return n;
+  }, [data?.moves]);
+  // The repertoire's moves changed (a move paused, resumed, deleted, added): its share read saved
+  // again (the list of repertoires and the home page show the saved one).
+  useEffect(() => {
+    if (data) refreshShare(id, data.moves);
+  }, [data?.moves]);
   // The moves the share read counts, per chapter: a walk of the whole repertoire, so only when it changes.
   const countedByChapter = useMemo(() => {
     const byChapter = new Map<string, StoredMove[]>();
@@ -1056,7 +1067,13 @@ export function Reading({ me }: { me: Me }) {
           onSelect={(c) => setParams({ chapter: c }, { replace: true })}
           organizing={organizing}
           onOrganize={setOrganizing}
-          label={(c) => t(`(${chapterPct(c.id)} %)`, `(${chapterPct(c.id)}%)`)}
+          // The share read, and the moves put in pause (not counted: 100 % is everything chosen).
+          label={(c) => {
+            const paused = pausedByChapter.get(c.id) ?? 0;
+            return paused
+              ? t(`(${chapterPct(c.id)} % · ${paused} en pause)`, `(${chapterPct(c.id)}% · ${paused} paused)`)
+              : t(`(${chapterPct(c.id)} %)`, `(${chapterPct(c.id)}%)`);
+          }}
           extra={
             chapters.length > 0 && (
               <>

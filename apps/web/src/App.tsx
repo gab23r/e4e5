@@ -10,6 +10,8 @@ import type { Me } from './api';
 import { Home } from './pages/Home';
 import { Reading } from './pages/Reading';
 import { useGamesReport } from './useGamesReport';
+import { useSettings } from './settings';
+import { useLearntToday } from './training/learntToday';
 
 // The other pages load on first visit (Home and Reading are the usual landings), and in the
 // background once the app is idle, so that opening a tab never waits.
@@ -95,10 +97,10 @@ function DatabaseBanner({ error }: { error: unknown }) {
   return error ? <p className="notice error offline-banner" role="status">{localProblem(error)}</p> : null;
 }
 
-function Badge({ n, label }: { n: number; label: string }) {
+function Badge({ n, label, blue = false }: { n: number; label: string; blue?: boolean }) {
   if (n <= 0) return null;
   return (
-    <span className="tab-badge" aria-label={label} title={label}>
+    <span className={`tab-badge${blue ? ' learn' : ''}`} aria-label={label} title={label}>
       {n > 99 ? '99+' : n}
     </span>
   );
@@ -136,9 +138,16 @@ export function App() {
   const toTrain =
     active.reduce((n, s) => n + s.dueLines, 0) +
     active.reduce((n, s) => n + s.availableLines, 0);
+  // Blue: new lines left to learn today (as on Réviser › Apprendre), the daily number counting down.
+  const learntToday = useLearntToday();
+  const { newPerDay } = useSettings();
+  const toLearn = Math.max(0, Math.min(newPerDay - learntToday, active.reduce((n, s) => n + s.learnableLines, 0)));
   const badge = (to: string) =>
     to === '/train' ? (
-      <Badge n={toTrain} label={t(`${toTrain} lignes à revoir aujourd’hui`, `${toTrain} lines to review today`)} />
+      <span className="tab-badges">
+        <Badge n={toLearn} blue label={t(`${toLearn} nouvelles lignes à apprendre aujourd’hui`, `${toLearn} new lines to learn today`)} />
+        <Badge n={toTrain} label={t(`${toTrain} lignes à revoir aujourd’hui`, `${toTrain} lines to review today`)} />
+      </span>
     ) : to === '/games' ? (
       <GamesBadge />
     ) : null;

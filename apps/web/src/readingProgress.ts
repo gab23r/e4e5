@@ -91,6 +91,20 @@ export function shareRead(reading: RepertoireReading, moves: StoredMove[]): numb
   return counted.filter((m) => read.has(m.id)).length / counted.length;
 }
 
+/**
+ * The share read saved again for the repertoire's moves as they are now (a move paused, resumed,
+ * deleted or added changes what is counted): the list of repertoires and the home page show it.
+ */
+export function refreshShare(repertoireId: string, moves: StoredMove[]) {
+  const all = load();
+  const r = all[repertoireId];
+  if (!r) return;
+  const share = shareRead(r, moves);
+  if (share === r.share) return;
+  all[repertoireId] = { ...r, share };
+  save(all);
+}
+
 /** A step of the reading shown: its moves are read, it is where the reading goes on. */
 export function markRead(repertoireId: string, moves: StoredMove[], chapterId: string, line: StoredMove[]) {
   const all = load();

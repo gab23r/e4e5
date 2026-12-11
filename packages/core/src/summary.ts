@@ -5,7 +5,7 @@
  */
 import type { Color } from './position.js';
 import { trainingRepertoire, type Repertoire, type RepMove } from './repertoire.js';
-import { groupLines, keptPositions, LINE_DEPTHS, lineStarts, positionReview, reviewLines, trainingPositions, type MoveCardTimes, type TrainingPosition } from './training.js';
+import { groupLines, keptPositions, LINE_DEPTHS, lineStarts, positionReview, reviewLines, trainingPositions, underShaky, type MoveCardTimes, type TrainingPosition } from './training.js';
 
 export interface SummaryRepertoire {
   id: string;
@@ -41,6 +41,11 @@ export interface RepertoireSummaryCounts {
   learntTodayLines: number;
   /** Whole lines not learnt yet. */
   availableLines: number;
+  /**
+   * New lines to learn (Réviser › Apprendre): the first position not read of each line, the move
+   * of mine before it read (or none). Counted only when `eligible` says what is read.
+   */
+  learnableLines: number;
   /** Share (0-1) of the positions trained seen at least once: a move of mine there learnt. */
   seen: number;
   /** Lines still to learn today, all repertoires together (same for every item). */
@@ -114,7 +119,13 @@ export function countSummary(
     const state = new Map(list.map((p) => [p.fen, positionReview(graph.movesAt(p.fen), (uci) => cardOf(p.fen, uci), now)]));
     const fresh = list.filter((p) => state.get(p.fen)!.status === 'new' && (!eligible || eligible(r.id, p.fen, graph.movesAt(p.fen))));
     const today = new Set(list.filter((p) => (state.get(p.fen)!.learntAt ?? 0) >= dayStart).map((p) => p.fen));
-    const dueSet = new Set(list.filter((p) => state.get(p.fen)!.status === 'due' && (!eligible || eligible(r.id, p.fen, graph.movesAt(p.fen)))).map((p) => p.fen));
+    // Under a position last answered wrong on its line: waits for it (not counted).
+    const shaky = (fen: string) => graph.movesAt(fen).some((m) => !!cardOf(fen, m.uci)?.relearning);
+    const dueSet = new Set(
+      list
+        .filter((p) => state.get(p.fen)!.status === 'due' && (!eligible || eligible(r.id, p.fen, graph.movesAt(p.fen))) && !underShaky(p.path, shaky))
+        .map((p) => p.fen),
+    );
     return {
       r,
       total: list.length,
@@ -131,6 +142,13 @@ export function countSummary(
         return true;
       }).length,
       availableLines: groupLines(fresh).length,
+      learnableLines: eligible
+        ? list.filter((p) => {
+            if (eligible(r.id, p.fen, graph.movesAt(p.fen))) return false;
+            const prev = p.path.length >= 2 ? p.path[p.path.length - 2]!.fromFen : null;
+            return prev === null || eligible(r.id, prev, graph.movesAt(prev));
+          }).length
+        : 0,
     };
   });
   const remaining = Math.max(0, newPerDay - rows.reduce((n, x) => n + x.learntTodayLines, 0));

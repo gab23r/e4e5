@@ -80,10 +80,10 @@ export function reachWithFloor(probs: Record<string, number> | undefined): ((fen
 }
 
 /**
- * A line goes on only while it succeeds past the positions to do: a mistake (or the move shown) on
- * a position neither due now or soon nor new ends it, the next line comes. On a position to do,
- * the line goes on whatever the answer.
+ * A line goes on only while it succeeds: a mistake (or the move shown) ends it, what follows the
+ * move missed waits for it (core underShaky) and the next line comes. Learning a new move (shown
+ * with its arrows) never ends it.
  */
-export function stopsLine(toDo: boolean, outcome: 'correct' | 'alternative' | 'mistake' | 'shown' | 'new'): boolean {
-  return !toDo && outcome !== 'correct' && outcome !== 'alternative';
+export function stopsLine(outcome: 'correct' | 'alternative' | 'mistake' | 'shown' | 'new'): boolean {
+  return outcome === 'mistake' || outcome === 'shown';
 }

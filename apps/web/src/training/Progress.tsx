@@ -8,7 +8,6 @@ import { t } from '../i18n';
  * numbers under it; then the positions often failed. Under "Tout est fait" (the review's end).
  */
 export function Progress({ sources }: { sources: Source[] }) {
-  const now = Date.now();
   return (
     <section className="progress" aria-label={t('Progrès', 'Progress')}>
       <ul className="progress-rows">
@@ -17,7 +16,6 @@ export function Progress({ sources }: { sources: Source[] }) {
           const total = s.positions.length;
           const learnt = cards.filter((c) => c.complete).length;
           const known = cards.filter((c) => c.interval >= MATURE_DAYS).length;
-          const due = cards.filter((c) => c.due <= now).length;
           const pct = (n: number) => (total ? `${(100 * n) / total}%` : '0%');
           return (
             <li key={s.id} className="progress-row">
@@ -37,7 +35,6 @@ export function Progress({ sources }: { sources: Source[] }) {
               <div className="progress-numbers muted">
                 <span>{t(`${learnt} apprises sur ${total}`, `${learnt} learnt of ${total}`)}</span>
                 <span title={t(`Prochaine révision dans ${MATURE_DAYS} jours ou plus`, `Next review in ${MATURE_DAYS} days or more`)}>{t(`${known} bien sues`, `${known} well known`)}</span>
-                {due > 0 && <span className="progress-due">{t(`${due} à revoir`, `${due} due`)}</span>}
               </div>
             </li>
           );

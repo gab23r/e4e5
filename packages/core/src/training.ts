@@ -184,6 +184,18 @@ export interface MoveCardTimes {
   createdAt: number;
   /** Estimated probability (0-1) of finding the move now (FSRS retrievability), when known. */
   recall?: number;
+  /** Last answered wrong (FSRS relearning): the positions after it on its line wait for it. */
+  relearning?: boolean;
+}
+
+/**
+ * A position under a shaky one on its line (a position of mine before it, `shaky`: last answered
+ * wrong): not to review until that one is answered right (no failing again and again on moves one
+ * cannot reach; their cards are kept as they are).
+ */
+export function underShaky(path: readonly RepMove[], shaky: (fen: string) => boolean): boolean {
+  for (let k = path.length - 2; k >= 0; k -= 2) if (shaky(path[k]!.fromFen)) return true;
+  return false;
 }
 
 /**

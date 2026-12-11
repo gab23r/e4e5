@@ -1,4 +1,4 @@
-import { countSummary, recallOf, type PreparedSummary, type RepertoireSummaryCounts } from '@e4e5/core';
+import { countSummary, isRelearning, recallOf, type PreparedSummary, type RepertoireSummaryCounts } from '@e4e5/core';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { api, type Me, type ReviewCard } from './api';
@@ -24,7 +24,7 @@ function useMinute(): number {
 }
 
 /** Each card's dates and recall, for the minute they were computed in (only the card answered is new). */
-const entries = new WeakMap<ReviewCard, { now: number; entry: { due: number; createdAt: number; recall: number } }>();
+const entries = new WeakMap<ReviewCard, { now: number; entry: { due: number; createdAt: number; recall: number; relearning: boolean } }>();
 
 /** The last summary counted, shared by the hooks (badge, pages) asking with the same inputs. */
 let last: { prepared: PreparedSummary[]; cards: unknown; key: string; value: RepertoireSummaryCounts[] } | null = null;
@@ -77,7 +77,7 @@ export function useTrainingSummary(me: Me | undefined): { data: RepertoireSummar
       cardList.map((c) => {
         let e = entries.get(c);
         if (e?.now !== now) {
-          e = { now, entry: { due: Date.parse(c.due), createdAt: Date.parse(c.createdAt), recall: c.fsrs ? recallOf(c.fsrs, c.reps, at) : c.recall } };
+          e = { now, entry: { due: Date.parse(c.due), createdAt: Date.parse(c.createdAt), recall: c.fsrs ? recallOf(c.fsrs, c.reps, at) : c.recall, relearning: !!c.fsrs && isRelearning(c.fsrs) } };
           entries.set(c, e);
         }
         return [`${c.fen} ${c.uci}`, e.entry];
