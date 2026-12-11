@@ -7,10 +7,11 @@ import { InstallPrompt } from './components/InstallPrompt';
 import { useTrainingSummary } from './useTrainingSummary';
 import { streakOf, useAnswers } from './activity';
 import type { Me } from './api';
-import { Home } from './pages/Home';
 import { Reading } from './pages/Reading';
 import { useGamesReport } from './useGamesReport';
 import { useSettings } from './settings';
+import { Extend } from './pages/Extend';
+import { Mistakes } from './pages/Mistakes';
 import { useLearntToday } from './training/learntToday';
 
 // The other pages load on first visit (Home and Reading are the usual landings), and in the
@@ -40,11 +41,13 @@ function prefetchPages() {
 import { t } from './i18n';
 import { AppbarSlot, Button, Icon, Menu, plural, type IconName } from './ui';
 
-/** The five sections: home, build, learn, explore, and what the games show. */
+/**
+ * The four sections: build, train (the app opens there: learn, review, the mistakes, the bot),
+ * explore, and what the games show.
+ */
 const SECTIONS: { to: string; label: string; icon: IconName; active: (path: string) => boolean }[] = [
-  { to: '/', label: t('Accueil', 'Home'), icon: 'home', active: (p) => p === '/' },
-  { to: '/repertoires', label: t('Répertoires', 'Repertoires'), icon: 'book', active: (p) => p.startsWith('/repertoires') || (p.startsWith('/r/') && !p.endsWith('/train')) },
-  { to: '/train', label: t('Entraîner', 'Train'), icon: 'target', active: (p) => p.endsWith('/train') },
+  { to: '/repertoires', label: t('Répertoires', 'Repertoires'), icon: 'book', active: (p) => p.startsWith('/repertoires') || p === '/extend' || (p.startsWith('/r/') && !p.endsWith('/train')) },
+  { to: '/train', label: t('Entraîner', 'Train'), icon: 'target', active: (p) => p.endsWith('/train') || p === '/mistakes' },
   { to: '/explorer', label: t('Explorer', 'Explore'), icon: 'compass', active: (p) => p.startsWith('/explorer') },
   { to: '/games', label: t('Mes parties', 'My games'), icon: 'games', active: (p) => p.startsWith('/games') },
 ];
@@ -126,12 +129,13 @@ export function App() {
   // reviewed yet (no daily quota).
   const summary = useTrainingSummary(me.data);
   // Home page: my series of days in a row, in the app bar.
-  const onHome = pathname === '/';
   // A repertoire and play mode: no tab bar on a phone, left with the back button.
   const editing = /^\/r\/[^/]+\/?$/.test(pathname);
   const playing = pathname.endsWith('/train') && new URLSearchParams(search).get('mode') === 'test';
   const noTabbar = editing || playing;
-  const streak = streakOf(useAnswers(onHome && !!me.data).answers.data);
+  // The streak, in the app bar: on the home page and the training's screen.
+  const withStreak = pathname === '/train';
+  const streak = streakOf(useAnswers(withStreak && !!me.data).answers.data);
   // Where the page header goes on a phone (ui.tsx PageHeader).
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const active = (summary.data ?? []).filter((s) => s.active);
@@ -157,7 +161,7 @@ export function App() {
   return (
     <div className={noTabbar ? 'shell no-tabbar' : 'shell'}>
       <header className="appbar">
-        <Link to="/" className="brand" title="e4e5">
+        <Link to="/train" className="brand" title="e4e5">
           <img className="brand-mark" src={`${import.meta.env.BASE_URL}icons/icon.svg`} alt="e4e5" />
         </Link>
         {/* Phone: the page's header (back, title, actions), instead of the app's name. */}
@@ -171,7 +175,7 @@ export function App() {
           ))}
         </nav>
         <div className="spacer" />
-        {onHome && streak > 0 && (
+        {withStreak && streak > 0 && (
           <span className="appbar-streak" title={t(plural(streak, 'jour d’affilée d’entraînement', 'jours d’affilée d’entraînement'), `${plural(streak, 'day', 'days')} of training in a row`)}>
             🔥 {streak}
           </span>
@@ -193,7 +197,8 @@ export function App() {
       <main className="page">
         <Suspense fallback={null}>
         <Routes>
-          <Route path="/" element={<Home me={me.data} />} />
+          {/* The home page is the training's screen now (old links kept working). */}
+          <Route path="/" element={<Redirect to="/train" />} />
           <Route path="/games" element={<Games />} />
           <Route path="/repertoires" element={<Repertoires me={me.data} />} />
           <Route path="/repertoires/new" element={<NewRepertoire me={me.data} />} />
@@ -202,6 +207,8 @@ export function App() {
           <Route path="/r/:id/read" element={<RedirectRead />} />
           <Route path="/r/:id/train" element={<Training me={me.data} />} />
           <Route path="/train" element={<Training me={me.data} />} />
+          <Route path="/extend" element={<Extend me={me.data} />} />
+          <Route path="/mistakes" element={<Mistakes />} />
           <Route path="/explorer" element={<Explorer me={me.data} />} />
           <Route path="/gaps" element={<Redirect to="/games" />} />
           <Route path="/settings" element={<Settings me={me.data} />} />
@@ -214,7 +221,7 @@ export function App() {
           <Route path="/repertoires/nouveau" element={<Redirect to="/repertoires/new" />} />
           <Route path="/bilan/*" element={<Redirect to="/games" />} />
           <Route path="/stats" element={<Redirect to="/games" />} />
-          <Route path="*" element={<Redirect to="/" />} />
+          <Route path="*" element={<Redirect to="/train" />} />
         </Routes>
         </Suspense>
       </main>

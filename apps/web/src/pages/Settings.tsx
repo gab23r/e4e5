@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { LINE_DEPTHS } from '@e4e5/core';
 import type { Me } from '../api';
 import { RatingRange } from '../components/RatingRange';
-import { depthPct, explorerParams, SPEED_CHOICES, SPEED_NAMES, useSettings, type LearnOrder, type SpeedChoice } from '../settings';
+import { explorerParams, SPEED_CHOICES, SPEED_NAMES, useSettings, type LearnOrder, type SpeedChoice } from '../settings';
 import { lang, setLang, t, type Lang } from '../i18n';
 import { Button, PageHeader, plural, Tabs } from '../ui';
 import { bucketLabel, mo, useLocalStats } from '../useLocalStats';
@@ -214,7 +213,6 @@ export function Settings({ me }: { me: Me }) {
             ))}
           </select>
         </div>
-        <GapCutoffSetting />
         <div className="setting">
           <div className="what">
             <strong>{t('Temps pour répondre', 'Time to answer')}</strong>
@@ -309,32 +307,6 @@ function LocalStatsSetting({ ratings }: { ratings: number[] }) {
           {t('Télécharger les tranches de mes réglages', 'Download the ranges of my settings')} ({mo(missing.reduce((n, f) => n + f.bytes, 0))})
         </button>
       )}
-    </div>
-  );
-}
-
-/**
- * Missing moves (gap finder): an opponent move not prepared is listed from this share of the games
- * at my level (Accueil, the orange arrows of the reading, Mes parties).
- */
-function GapCutoffSetting() {
-  const { gapCutoff, setGapCutoff } = useSettings();
-  return (
-    <div className="setting">
-      <div className="what">
-        <strong>{t('Coups manquants', 'Missing moves')}</strong>
-        <div className="hint">
-          {t(
-            'Un coup adverse que vos répertoires ne préparent pas est signalé s’il est joué dans au moins cette part des parties à votre niveau (statistiques Lichess).',
-            'An opponent move your repertoires do not prepare is flagged when it is played in at least this share of the games at your level (Lichess statistics).',
-          )}
-        </div>
-      </div>
-      <select value={gapCutoff} onChange={(e) => setGapCutoff(Number(e.target.value))} aria-label={t('Coups manquants signalés à partir de', 'Missing moves flagged from')}>
-        {LINE_DEPTHS.map((d) => (
-          <option key={d} value={d}>{t(`dès ${depthPct(d)} des parties`, `from ${depthPct(d)} of games`)}</option>
-        ))}
-      </select>
     </div>
   );
 }

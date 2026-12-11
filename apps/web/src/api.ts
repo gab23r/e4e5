@@ -212,6 +212,10 @@ export interface Gap {
   fen: string;
   move: { uci: string; san: string } | null;
   prob: number;
+  /** Its share of the games of its position (the opponent's choice there); null: unknown. */
+  share?: number | null;
+  /** My score after it (wins + draws / 2, from my side); null: unknown. */
+  score?: number | null;
   /** SAN moves from the initial position to `fen`. */
   line: string[];
   /** The same moves in UCI. */

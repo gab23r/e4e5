@@ -36,6 +36,10 @@ export interface Gap {
   move?: { uci: string; san: string };
   /** Probability of meeting this gap in a game (summed over the move orders reaching it). */
   prob: number;
+  /** missing-reply: its share of the games of its position (the opponent's choice there). */
+  share?: number;
+  /** missing-reply: my score after it (wins + draws / 2, from my side), in the statistics. */
+  score?: number;
   /** A line from the root to `fen` (the most likely one found). */
   path: RepMove[];
 }
@@ -112,7 +116,7 @@ type Node =
   | {
       kind: 'stats';
       edges: Edge[];
-      holes: { move: { uci: string; san: string }; share: number }[];
+      holes: { move: { uci: string; san: string }; share: number; score: number }[];
       rest: number;
       /** Replies of the repertoire missing from the statistics (too rare at this level): not followed. */
       unlisted: RepMove[];
@@ -137,7 +141,7 @@ export function findGaps(
     const total = stats ? totalGames(stats) : 0;
     if (!stats || !total) return { kind: 'no-stats', stats: !!stats, edges: [] };
     const edges: Edge[] = [];
-    const holes: { move: { uci: string; san: string }; share: number }[] = [];
+    const holes: { move: { uci: string; san: string }; share: number; score: number }[] = [];
     let seen = 0;
     for (const em of stats.moves) {
       const share = totalGames(em) / total;
@@ -149,7 +153,11 @@ export function findGaps(
       }
       const played = playUci(fen, em.uci);
       if (played && rep.movesAt(played.toFen).length) edges.push({ to: played.toFen, move: played, share }); // transposes back into the repertoire
-      else holes.push({ move: { uci: em.uci, san: em.san }, share });
+      else {
+        const n = Math.max(1, totalGames(em));
+        const score = ((rep.color === 'white' ? em.white : em.black) + em.draws / 2) / n;
+        holes.push({ move: { uci: em.uci, san: em.san }, share, score });
+      }
     }
     // Rare moves beyond the ones listed by the explorer: unprepared, too small to list.
     const unlisted = moves.filter((m) => !stats.moves.some((em) => em.uci === m.uci));
@@ -277,7 +285,7 @@ export function findGaps(
           const q = p * h.share;
           lost += q;
           stop(q, 'hole');
-          if (q >= cutoff) gaps.push({ kind: 'missing-reply', fen, move: h.move, prob: q, path: pathTo(fen) });
+          if (q >= cutoff) gaps.push({ kind: 'missing-reply', fen, move: h.move, prob: q, share: h.share, score: h.score, path: pathTo(fen) });
         }
         lost += p * node.rest;
         stop(p * node.rest, 'hole');

@@ -2,17 +2,18 @@ import { positionFromFen, START_FEN } from '@e4e5/core';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { api, ApiError, type Grade, type Me, type TrainingMode } from '../api';
+import { api, ApiError, type Grade, type Me, type RepertoireSummary, type TrainingMode } from '../api';
 import { explorerParams, useSettings } from '../settings';
 import { useGaps, useGapReach } from '../useGaps';
 import { mo, useLocalStats } from '../useLocalStats';
-import { Button, EmptyState, PageHeader, plural } from '../ui';
+import { Button, Icon, PageHeader, plural } from '../ui';
 import { fmt, t } from '../i18n';
 import { lineText } from '../training/common';
 import { PlayMode, type PlayScore } from '../training/PlayMode';
 import { ReviewMode } from '../training/ReviewMode';
 import { useOpponent } from '../opponent';
 import { useTrainingSources, type Source } from '../training/useTrainingSources';
+import { PlayCard, useTrainingErrors, Welcome } from './Home';
 import { reachWithFloor } from '../training/reviewOrder';
 
 type Mode = 'review' | 'play';
@@ -72,6 +73,7 @@ export function Training({ me }: { me: Me }) {
     return (source: Source, fen: string) => reach[source.color]?.[fen];
   }, [reach]);
   const ex = explorerParams(me, speed, range);
+  const repsById = useMemo(() => new Map((all.data ?? []).map((r) => [r.id, r])), [all.data]);
   // The session is kept while the page is left (explorer, other mode), per scope.
   const sessionKey = `${ids.join()}|${chapter ?? ''}|${from ?? ''}`;
   // The review, unless ?mode=test.
@@ -89,24 +91,8 @@ export function Training({ me }: { me: Me }) {
 
   if (all.isLoading || loading) return <p className="muted">{t('Chargement…', 'Loading…')}</p>;
   if (id && !sources.length) return <p className="error">{t('Impossible de charger le répertoire.', 'Could not load the repertoire.')}</p>;
-  if (!id && all.data?.length === 0) {
-    return (
-      <div className="training">
-        <PageHeader title={t('Entraînement', 'Training')} />
-        <EmptyState
-          title={t('Pas encore de répertoire', 'No repertoire yet')}
-          action={<Button variant="primary" icon="plus" to="/repertoires/new">{t('Créer un répertoire', 'Create a repertoire')}</Button>}
-        >
-          <p className="muted">
-            {t(
-              'Les révisions partent de vos répertoires : créez-en un ou importez une étude Lichess, lisez ses premières lignes, puis revenez ici les retenir.',
-              'Reviews start from your repertoires: create one or import a Lichess study, read its first lines, then come back here to make them stick.',
-            )}
-          </p>
-        </EmptyState>
-      </div>
-    );
-  }
+  // No repertoire yet (a new user, the app opening here): what the app does, and how to start.
+  if (!id && all.data?.length === 0) return <Welcome />;
 
   const fromPath = from && sources[0] ? sources[0].positions.find((p) => p.fen === from)?.path : undefined;
   const title = id ? (all.data?.find((r) => r.id === id)?.name ?? sources[0]?.name ?? '') : t('Tous les répertoires actifs', 'All active repertoires');
@@ -156,6 +142,20 @@ export function Training({ me }: { me: Me }) {
           sources={sources}
           planSources={id ? plan.sources : undefined}
           ex={ex}
+          // All repertoires: the mistakes to work on again, the game against the bot.
+          extras={
+            id
+              ? undefined
+              : {
+                  // At the bottom with the other ways on: the mistakes to review (a row, its page), the bot.
+                  play: (
+                    <>
+                      <MistakesRow reps={repsById} />
+                      <PlayCard me={me} compact />
+                    </>
+                  ),
+                }
+          }
           elsewhere={elsewhere}
           onReview={onReview('review')}
           onCounts={onCounts}
@@ -241,3 +241,22 @@ function StatsOffer({ me }: { me: Me }) {
   );
 }
 const STATS_OFFER_KEY = 'statsOfferDismissed';
+
+/** "Revoir vos erreurs": a row with their number (only when there are some), their page on a tap. */
+function MistakesRow({ reps }: { reps: Map<string, RepertoireSummary> }) {
+  const { errors } = useTrainingErrors(reps);
+  if (!errors.length) return null;
+  return (
+    <Link to="/mistakes" className="mistakes-row">
+      <span className="mistakes-icon" aria-hidden="true">
+        <Icon name="target" size={20} />
+      </span>
+      <span className="mistakes-text">
+        <strong>{t('Revoir vos erreurs', 'Review your mistakes')}</strong>
+        <span className="muted small-text">{t('ces 7 derniers jours', 'in the last 7 days')}</span>
+      </span>
+      <span className="row-badge mistakes" aria-label={t(`${errors.length} erreurs`, `${errors.length} mistakes`)}>{errors.length > 99 ? '99+' : errors.length}</span>
+      <Icon name="chevron" size={18} />
+    </Link>
+  );
+}

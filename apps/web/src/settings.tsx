@@ -33,9 +33,6 @@ interface Settings {
   /** null: automatic, from the user's own rating. */
   range: RatingRange | null;
   setRange: (r: RatingRange | null) => void;
-  /** Missing moves (gap finder): an opponent move not prepared is listed from this share of the games at my level. */
-  gapCutoff: number;
-  setGapCutoff: (n: number) => void;
   /** Played games analysed: last `gamesDays` days (0: all), of these speeds. */
   gamesDays: number;
   setGamesDays: (n: number) => void;
@@ -106,8 +103,6 @@ function usePersisted<T>(key: string, fallback: T): [T, (v: T) => void] {
 export function SettingsProvider({ children }: { children: ReactNode }) {
   const [speed, setSpeed] = usePersisted<SpeedChoice>('speed', 'both');
   const [range, setRange] = usePersisted<RatingRange | null>('ratingRange', null);
-  // (Formerly the depth of the lines, which also set it; whole lines: the usual 1 %.)
-  const [gapCutoff, setGapCutoff] = usePersisted('gapCutoff', stored('lineDepth', 0) || 0.01);
   const [gamesDays, setGamesDays] = usePersisted('gamesDays', 90);
   const [gamesSpeeds, setGamesSpeeds] = usePersisted<string[]>('gamesSpeeds', ['blitz', 'rapid', 'classical']);
   const [learnOrder, setLearnOrder] = usePersisted<LearnOrder>('learnOrder', 'frequency');
@@ -119,7 +114,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   const [newPerDay, setNewPerDay] = usePersisted('newPerDay', 5);
   return (
     <Ctx.Provider
-      value={{ speed, setSpeed, range, setRange, gapCutoff, setGapCutoff, gamesDays, setGamesDays, gamesSpeeds, setGamesSpeeds, learnOrder, setLearnOrder, mainMoveOnly, setMainMoveOnly, sound, setSound, haptics, setHaptics, answerSeconds, setAnswerSeconds, newPerDay, setNewPerDay, bot, setBot }}
+      value={{ speed, setSpeed, range, setRange, gamesDays, setGamesDays, gamesSpeeds, setGamesSpeeds, learnOrder, setLearnOrder, mainMoveOnly, setMainMoveOnly, sound, setSound, haptics, setHaptics, answerSeconds, setAnswerSeconds, newPerDay, setNewPerDay, bot, setBot }}
     >
       {children}
     </Ctx.Provider>

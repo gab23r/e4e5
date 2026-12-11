@@ -210,6 +210,7 @@ export function ReviewMode({
   sessionKey,
   planSources,
   ex,
+  extras,
 }: {
   sources: Source[];
   /**
@@ -240,6 +241,11 @@ export function ReviewMode({
   planSources?: Source[];
   /** The statistics of my level (speeds, rating ranges). */
   ex?: { speeds: string[]; ratings: number[] };
+  /**
+   * The training's screen, all repertoires: the mistakes to work on again (under the title), the
+   * game against the bot (above Apprendre / Réviser).
+   */
+  extras?: { work?: React.ReactNode; play?: React.ReactNode };
 }) {
   /** The session put aside when the page was left (e.g. for the explorer): back where it was. */
   const [saved] = useState(() => (sessionKey ? restore(savedSession<SavedReview>(sessionKey), [...sources, ...elsewhere]) : undefined));
@@ -942,7 +948,9 @@ export function ReviewMode({
             toDo === 0 && queue.nextDue && <p className="muted">{t(`Prochaine révision ${inTime(queue.nextDue)}.`, `Next review ${inTime(queue.nextDue)}.`)}</p>
           )}
         </header>
+        {extras?.work}
         {!nothing && <Progress rows={rows} sources={sources} />}
+        {extras?.play && <div className="review-play">{extras.play}</div>}
         {/* Two ways on, always in the same place: Apprendre (left), Réviser (right). */}
         <div className="review-more">
           <button type="button" className="btn btn-lg review-learn-btn review-secondary" onClick={learnNewLines} disabled={queue.toLearn.length === 0}>

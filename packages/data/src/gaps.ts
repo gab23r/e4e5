@@ -57,6 +57,10 @@ export interface GapsQuery {
 const exploreFor = (cutoff: number) => Math.min(cutoff, ...LINE_DEPTHS) / 4;
 /** Per colour (shared by its repertoires). */
 const MAX_GAPS = 200;
+/** A repertoire's missing moves: the most frequent ones making this share of the games leaving its preparation through one. */
+const COVERED = 0.9;
+/** What preparing a missing move is worth: its probability times what is lost there unprepared. */
+const gapValue = (g: { prob: number; score?: number }) => g.prob * (1 - (g.score ?? 0.5));
 
 /**
  * The gap finder report of a user, per colour. `prefetch`: queues positions to fetch in the
@@ -110,7 +114,6 @@ export async function gapsAnalysis(db: Db, userId: string, q: GapsQuery, storedS
       }),
     );
     const kept = listed.filter((g) => !obvious.has(g));
-    const shown = kept.filter((g) => !ignoredKeys.has(gapKey(g.fen, g.move!.uci)));
     /**
      * The repertoire a missing move belongs to: the best suited one past its trunk (core
      * rankRepertoires), else the only repertoire of the colour reaching its position (a long trunk:
@@ -125,6 +128,32 @@ export async function gapsAnalysis(db: Db, userId: string, q: GapsQuery, storedS
       if (best?.owns && (reaching.length !== 1 || reaching[0]!.key === best.key)) return best.key;
       return reaching.length === 1 ? reaching[0]!.key : null;
     };
+    /**
+     * How far each repertoire's missing moves go: the most frequent ones covering COVERED of the
+     * games that leave its preparation through a missing move. A simple repertoire (its few big
+     * holes make most of them) gets a few, a well covered one (what is left is spread over many
+     * small holes) goes deeper. The probability of its last one, the repertoire's cutoff.
+     */
+    const byRep = new Map<string, number[]>();
+    for (const g of kept) {
+      const o = ownerOf(g);
+      if (o) (byRep.get(o) ?? byRep.set(o, []).get(o)!).push(g.prob);
+    }
+    const cutoffs = new Map(
+      [...byRep].map(([id, probs]) => {
+        probs.sort((a, b) => b - a);
+        const total = probs.reduce((n, p) => n + p, 0);
+        let sum = 0;
+        let cut = probs[0] ?? 1;
+        for (const p of probs) {
+          cut = p;
+          sum += p;
+          if (sum >= COVERED * total) break;
+        }
+        return [id, cut] as const;
+      }),
+    );
+    const shown = kept.filter((g) => !ignoredKeys.has(gapKey(g.fen, g.move!.uci)) && g.prob >= (cutoffs.get(ownerOf(g) ?? '') ?? 1));
     /**
      * The line to a missing move: inside the repertoire owning it when it reaches the position
      * (its own move order, so the editor opens it in the right chapter with only the missing move
@@ -161,7 +190,12 @@ export async function gapsAnalysis(db: Db, userId: string, q: GapsQuery, storedS
       ignored: byOwner(kept.filter((g) => ignoredKeys.has(gapKey(g.fen, g.move!.uci)))),
       /** Number of missing moves above the cutoff left out as obvious (easy reply, or won), per repertoire owning them. */
       obvious: byOwner([...obvious]),
-      gaps: shown
+      // Most worth preparing first: how often it comes up times what I lose there unprepared
+      // (1 − my score after it; a weak opponent move comes later, a dangerous one sooner).
+      /** How far each repertoire's missing moves go (the probability of its last one listed). */
+      cutoffs: Object.fromEntries(cutoffs),
+      gaps: [...shown]
+        .sort((a, b) => gapValue(b) - gapValue(a))
         .slice(0, MAX_GAPS)
         .map((g) => {
           const ranking = rankRepertoires(g, candidates);
@@ -172,6 +206,8 @@ export async function gapsAnalysis(db: Db, userId: string, q: GapsQuery, storedS
             fen: g.fen,
             move: g.move ?? null,
             prob: Math.min(1, g.prob),
+            share: g.share ?? null,
+            score: g.score ?? null,
             line: path.map((m) => m.san),
             ucis: path.map((m) => m.uci),
             /** null: a deviation inside the trunks of several repertoires (belongs to none of them). */

@@ -320,7 +320,7 @@ function Progress({ due, fresh, answers, loading }: { due: number; fresh: number
  * the most frequent moves of its level, on what I have learnt, without help. A tap on the player
  * opens the others, to choose one (or the one of my level again).
  */
-function PlayCard({ me }: { me: Me }) {
+export function PlayCard({ me, compact = false }: { me: Me; compact?: boolean }) {
   const { name, elo, chosen } = useOpponent(me);
   const { setBot } = useSettings();
   const [picking, setPicking] = useState(false);
@@ -329,10 +329,11 @@ function PlayCard({ me }: { me: Me }) {
     setPicking(false);
   };
   return (
-    <div className="play-card" style={{ '--bot': botColor(name) } as CSSProperties}>
+    // Compact (the training's screen): one row, the avatar smaller, "Défier" on the right.
+    <div className={`play-card${compact ? ' compact' : ''}`} style={{ '--bot': botColor(name) } as CSSProperties}>
       <div className="play-card-main">
         <button type="button" className="play-card-who" onClick={() => setPicking(!picking)} aria-expanded={picking} title={t('Changer d’adversaire', 'Change opponent')}>
-          <BotAvatar name={name} size={72} />
+          <BotAvatar name={name} size={compact ? 44 : 72} />
           <span className="play-card-text">
             <strong className="play-card-name">
               {name} <span className="opponent-elo">{elo}</span>
@@ -343,7 +344,7 @@ function PlayCard({ me }: { me: Me }) {
         </button>
         <Link to="/train?mode=test" className="btn btn-primary btn-lg play-card-cta">
           <Icon name="play" size={18} />
-          {t(`Défier ${name}`, `Challenge ${name}`)}
+          {compact ? t('Défier', 'Play') : t(`Défier ${name}`, `Challenge ${name}`)}
         </Link>
       </div>
       {picking && (
@@ -441,6 +442,7 @@ function Deck<T>({
   dismiss = { label: t('Ignorer', 'Ignore'), side: 'right' },
   render,
   empty,
+  below,
 }: {
   title: string;
   /** Shown when there is nothing at all (none put off either). */
@@ -455,6 +457,8 @@ function Deck<T>({
   dismiss?: { label: string; side: 'left' | 'right' };
   /** `dismiss`: the item done with (as swiped to the dismissing side). */
   render: (item: T, dismiss: () => void) => ReactNode;
+  /** Under the card shown and its buttons (e.g. the analysis of its position). */
+  below?: (item: T) => ReactNode;
 }) {
   const [later, setLater] = useState<string[]>(() => (laterKey ? laterSaved(laterKey) : []));
   /** Ignored here, hidden at once (until the list is computed again). */
@@ -500,6 +504,7 @@ function Deck<T>({
               <Button size="sm" variant="ghost" onClick={() => void ignore(item)}>{dismiss.label}</Button>
             </span>
           </div>
+          {below?.(item)}
         </>
       ) : !left.length && empty ? (
         empty
@@ -517,6 +522,13 @@ function Deck<T>({
   );
 }
 
+/** A probability as a percentage: one decimal under 10 %, "< 0,1 %" under that. */
+const pctOf = (p: number) => {
+  const v = 100 * p;
+  if (v < 0.1) return t('< 0,1 %', '< 0.1%');
+  return t(`${fmt(v, { maximumFractionDigits: v < 10 ? 1 : 0 })} %`, `${fmt(v, { maximumFractionDigits: v < 10 ? 1 : 0 })}%`);
+};
+
 /** Key of a missing move (its position and the opponent move). */
 const gapId = (g: Gap) => `${g.fen}|${g.move!.uci}`;
 
@@ -524,11 +536,11 @@ const gapId = (g: Gap) => `${g.fen}|${g.move!.uci}`;
  * "Agrandissez votre répertoire !": the missing moves one at a time, most frequent first. Ignored,
  * the move is not worth preparing. A tap opens it in the editor to prepare the reply.
  */
-function GapDeck({ gaps, reps }: { gaps: Gap[]; reps: Map<string, RepertoireSummary> }) {
+export function GapDeck({ gaps, reps, title, below }: { gaps: Gap[]; reps: Map<string, RepertoireSummary>; title?: string; below?: (g: Gap) => ReactNode }) {
   const qc = useQueryClient();
   return (
     <Deck
-      title={t('Agrandissez votre répertoire !', 'Grow your repertoire!')}
+      title={title ?? t('Agrandissez votre répertoire !', 'Grow your repertoire!')}
       items={gaps}
       id={gapId}
       laterKey="e4e5.gapsLater"
@@ -537,6 +549,7 @@ function GapDeck({ gaps, reps }: { gaps: Gap[]; reps: Map<string, RepertoireSumm
         void qc.invalidateQueries({ queryKey: ['gaps'] });
       }}
       render={(g) => <GapCard gap={g} rep={reps.get(g.repertoireId!)} />}
+      below={below}
     />
   );
 }
@@ -559,7 +572,11 @@ const errorId = (e: ReviewError) => `${e.fen}|${e.uci}|${e.reviewedAt}`;
  * answered right since, active repertoires, the latest first, one at a time. Ignored, a mistake
  * is forgotten (it comes back if missed again). A tap trains the position again.
  */
-function ErrorDeck({ reps }: { reps: Map<string, RepertoireSummary> }) {
+/**
+ * My training mistakes of the last days to review again (not put aside, active repertoires): the
+ * list ErrorDeck shows; `loaded` once known.
+ */
+export function useTrainingErrors(reps: Map<string, RepertoireSummary>) {
   // From midnight TRAINING_DAYS days ago (a stable query key through the day).
   const since = dayOf(Date.now()) - TRAINING_DAYS * DAY;
   const training = useQuery({ queryKey: ['training-errors', since], queryFn: () => api.trainingErrors(since), staleTime: 0 });
@@ -570,6 +587,11 @@ function ErrorDeck({ reps }: { reps: Map<string, RepertoireSummary> }) {
       (e) => e.played.some((u) => u !== e.uci) && reps.get(e.repertoireId)?.active !== false && !ignored.has(errorId(e)),
     );
   }, [training.data, reps]);
+  return { errors, loaded: !!training.data };
+}
+
+export function ErrorDeck({ reps, compact = false }: { reps: Map<string, RepertoireSummary>; compact?: boolean }) {
+  const { errors, loaded } = useTrainingErrors(reps);
   // "Tout afficher": every mistake as a list, instead of one card at a time.
   const [all, setAll] = useState(false);
   /** Done with (the right move played, or "C'est compris"): kept aside, hidden at once. */
@@ -578,7 +600,7 @@ function ErrorDeck({ reps }: { reps: Map<string, RepertoireSummary> }) {
     localStorage.setItem(IGNORED_KEY, JSON.stringify([...ignoredSaved(), errorId(e)].slice(-500)));
     setDone((d) => [...d, errorId(e)]);
   };
-  if (!training.data) return null;
+  if (!loaded) return null;
   const toggle = errors.length > 1 && (
     <button type="button" className="home-head-more" onClick={() => setAll(!all)}>
       {all ? t('Réduire', 'Show less') : t('Tout afficher', 'Show all')}
@@ -617,7 +639,7 @@ function ErrorDeck({ reps }: { reps: Map<string, RepertoireSummary> }) {
           <Button size="sm" to="/train?mode=test">{t('Jouer une partie', 'Play a game')}</Button>
         </div>
       }
-      render={(e, dismiss) => <TrainingErrorCard error={e} rep={reps.get(e.repertoireId)} onSolved={dismiss} />}
+      render={(e, dismiss) => <TrainingErrorCard error={e} rep={reps.get(e.repertoireId)} compact={compact} onSolved={dismiss} />}
     />
   );
 }
@@ -717,8 +739,9 @@ function TrainingErrorCard({ error, rep, compact, onSolved }: { error: ReviewErr
  * when several reach it); a tap opens it in the editor to prepare the reply.
  */
 function GapCard({ gap, rep }: { gap: Gap; rep: RepertoireSummary | undefined }) {
-  // Apprendre on the position where it is played (its orange arrow there).
-  const to = `/r/${gap.repertoireId}?${new URLSearchParams({ fen: gap.fen })}`;
+  // The repertoire on the position where it is played (its orange arrow there), in edit mode: the
+  // reply is added there.
+  const to = `/r/${gap.repertoireId}?${new URLSearchParams({ fen: gap.fen, edit: '1' })}`;
   const detail = useQuery({ queryKey: ['repertoire', gap.repertoireId], queryFn: () => api.repertoire(gap.repertoireId!), enabled: !!gap.repertoireId });
   const d = detail.data;
   const chapter = d ? chapterForPosition(d.color, d.chapters, d.moves, gap.fen)?.chapter.name : undefined;
@@ -731,13 +754,24 @@ function GapCard({ gap, rep }: { gap: Gap; rep: RepertoireSummary | undefined })
         {where
           ? t(<>Dans <strong>{where}</strong>, préparez votre réponse contre <strong className="hole-move">{move}</strong></>, <>In <strong>{where}</strong>, prepare your reply to <strong className="hole-move">{move}</strong></>)
           : t(<>Préparez votre réponse contre <strong className="hole-move">{move}</strong></>, <>Prepare your reply to <strong className="hole-move">{move}</strong></>)}
+        {/* How often it comes up (in all my games, and here), and what it means for me. */}
+        <span className="gap-facts">
+          <span>{t(`dans ${pctOf(gap.prob)} de vos parties`, `in ${pctOf(gap.prob)} of your games`)}</span>
+          {gap.share != null && <span>{t(`${pctOf(gap.share)} ici`, `${pctOf(gap.share)} here`)}</span>}
+          {gap.score != null && (
+            <span className={gap.score < 0.45 ? 'gap-danger' : gap.score > 0.6 ? 'gap-weak' : ''}>
+              {t(`vous marquez ${Math.round(100 * gap.score)} %`, `you score ${Math.round(100 * gap.score)}%`)}
+              {gap.score < 0.45 ? t(' · dangereux', ' · dangerous') : gap.score > 0.6 ? t(' · faible pour l’adversaire', ' · weak for the opponent') : ''}
+            </span>
+          )}
+        </span>
       </span>
     </Link>
   );
 }
 
 /** Answers per day over the last weeks (one column per week, Monday on top), and this week. */
-function Activity({ answers, since }: { answers: { at: number; ok: boolean }[]; since: number }) {
+export function Activity({ answers, since }: { answers: { at: number; ok: boolean }[]; since: number }) {
   const [hover, setHover] = useState<string | null>(null);
   const perDay = new Map<number, { n: number; ok: number }>();
   for (const a of answers) {
@@ -782,7 +816,7 @@ function Activity({ answers, since }: { answers: { at: number; ok: boolean }[]; 
 }
 
 /** No repertoire yet: what the app does, and how to start. */
-function Welcome() {
+export function Welcome() {
   const features: { icon: 'book' | 'target' | 'games'; title: string; text: string }[] = [
     { icon: 'book', title: t('Construisez', 'Build'), text: t('Vos ouvertures, coup par coup, ou importées d’une étude Lichess.', 'Your openings, move by move, or imported from a Lichess study.') },
     { icon: 'target', title: t('Retenez', 'Remember'), text: t('La répétition espacée vous fait revoir chaque ligne au bon moment.', 'Spaced repetition has you review each line at the right time.') },

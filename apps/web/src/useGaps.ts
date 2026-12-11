@@ -7,8 +7,16 @@ import { explorerParams, useSettings } from './settings';
  * Gap finder report (both colours) for the user's statistics settings: depth per repertoire and
  * holes, on the stored statistics (nothing is fetched).
  */
+/**
+ * How deep the gap finder explores (a floor, not the threshold): each repertoire's missing moves
+ * then go as far as its own coverage says (data gapsAnalysis: the most frequent ones making 90 %
+ * of the games leaving its preparation).
+ */
+export const GAP_CUTOFF = 0.0005;
+
 export function useGaps(me: Me | undefined, enabled = true) {
-  const { speed, range, gapCutoff } = useSettings();
+  const { speed, range } = useSettings();
+  const gapCutoff = GAP_CUTOFF;
   const ex = me ? explorerParams(me, speed, range) : { speeds: [], ratings: [] };
   return useQuery({
     queryKey: ['gaps', ex.speeds, ex.ratings, gapCutoff],

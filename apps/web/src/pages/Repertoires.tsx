@@ -5,8 +5,9 @@ import { readingOf } from '../readingProgress';
 import { api, type Me, type RepertoireSummary, type TrainingSummary } from '../api';
 import { locale, t } from '../i18n';
 import { useTrainingSummary } from '../useTrainingSummary';
-import { Button, EmptyState, Icon, PageHeader, Switch, Tabs, plural } from '../ui';
+import { Button, EmptyState, Icon, Menu, PageHeader, Switch, Tabs, plural } from '../ui';
 import { useGaps } from '../useGaps';
+
 import { lineText } from '../chessText';
 import { useLongPress } from '../components/useLongPress';
 import { MiniBoard } from '../components/MiniBoard';
@@ -32,6 +33,7 @@ export function Repertoires({ me }: { me: Me }) {
   const missing = new Map<string, number>();
   const firstGap = new Map<string, string>();
   for (const g of [...(gaps.data?.white?.gaps ?? []), ...(gaps.data?.black?.gaps ?? [])]) {
+    // (As many as its queue "Étendre" holds.)
     if (!g.repertoireId) continue;
     missing.set(g.repertoireId, (missing.get(g.repertoireId) ?? 0) + 1);
     if (!firstGap.has(g.repertoireId)) firstGap.set(g.repertoireId, g.fen);
@@ -74,7 +76,17 @@ export function Repertoires({ me }: { me: Me }) {
       <PageHeader
         title={t('Répertoires', 'Repertoires')}
         subtitle={list.length ? t(plural(list.length, 'répertoire', 'répertoires'), plural(list.length, 'repertoire', 'repertoires')) : undefined}
-        actions={list.length > 0 && <Button variant="primary" icon="plus" to="/repertoires/new">{t('Nouveau', 'New')}</Button>}
+        actions={
+          list.length > 0 && (
+            <>
+              {/* The opponent moves not prepared, one at a time (all repertoires). */}
+              <Button variant="ghost" icon="compass" to="/extend" title={t('Étendre mon répertoire : les coups adverses non préparés, un par un', 'Extend my repertoire: the opponent moves not prepared, one at a time')}>
+                {t('Étendre', 'Extend')}
+              </Button>
+              <Button variant="primary" icon="plus" to="/repertoires/new">{t('Nouveau', 'New')}</Button>
+            </>
+          )
+        }
       />
 
       {reps.isLoading && <p className="muted">{t('Chargement…', 'Loading…')}</p>}
@@ -205,6 +217,19 @@ function RepertoireRow({ rep, counts, missing, firstGap }: {
         )}
       </div>
       <div className="info">
+        {/* Its other actions, out of the way: pause / resume the training, delete. */}
+        <div className="rep-menu" onClick={stop}>
+          <Menu
+            title={t(`Actions sur ${rep.name}`, `Actions on ${rep.name}`)}
+            items={[
+              {
+                label: rep.active ? t('Mettre en pause', 'Pause') : t('Reprendre l’entraînement', 'Resume training'),
+                onClick: () => toggle.mutate(),
+              },
+              { label: t('Supprimer le répertoire', 'Delete the repertoire'), danger: true, onClick: askDelete },
+            ]}
+          />
+        </div>
         <Link className="name" to={open} onClick={stop}>{rep.name}</Link>
         <div className="meta">
           {(rep.chapters?.length ?? 0) !== 1 && `${t(plural(rep.chapters?.length ?? 0, 'chapitre', 'chapitres'), plural(rep.chapters?.length ?? 0, 'chapter', 'chapters'))} · `}
@@ -217,44 +242,31 @@ function RepertoireRow({ rep, counts, missing, firstGap }: {
               type="button"
               className="badge hole"
               title={t('Coups adverses fréquents que ce répertoire ne prévoit pas encore : ouvrir le plus fréquent', 'Frequent opponent moves this repertoire does not cover yet: open the most frequent')}
-              onClick={go(firstGap ? `/r/${rep.id}?${new URLSearchParams({ fen: firstGap })}` : `/r/${rep.id}`)}
+              onClick={go(`/extend?rep=${rep.id}`)}
             >
               {t(plural(missing, 'coup manquant', 'coups manquants'), plural(missing, 'missing move', 'missing moves'))}
             </button>
           )}
         </div>
+        {/* One action: the reading, where it was left (the button filled as far as it is read). */}
         <div className="rep-actions" onClick={stop}>
-          <Switch
-            on={rep.active}
-            disabled={toggle.isPending}
-            onChange={() => toggle.mutate()}
-            label={rep.active ? t(`Mettre ${rep.name} en pause`, `Pause ${rep.name}`) : t(`Reprendre l’entraînement de ${rep.name}`, `Resume training ${rep.name}`)}
-          />
-          {/* Together: they go under the switch when the card is narrow (phone). */}
-          <span className="rep-buttons">
-            {/* Lire: its chapters read with the coach (before training them, e.g. a study just imported). */}
-            {/* Started: "Continuer" where the reading was left, with the share read (all chapters). */}
-            <button
-              type="button"
-              className="btn btn-sm rep-read"
-              // Started: on the next move not read yet.
-              onClick={() => navigate(read > 0 && read < 1 ? `/r/${rep.id}?unread=1` : `/r/${rep.id}`)}
-              title={
-                read >= 1
-                  ? t('Tout est lu (100 %) : relire le répertoire', 'Everything is read (100%): read the repertoire again')
-                  : read > 0
-                    ? t(`Reprendre au prochain coup non lu (${pctRead} % lu)`, `Go on at the next move not read yet (${pctRead}% read)`)
-                    : t('Apprendre ce répertoire (0 % lu)', 'Learn this repertoire (0% read)')
-              }
-              aria-label={t(`Étudier le répertoire, ${pctRead} % lu`, `Study the repertoire, ${pctRead}% read`)}
-              // The icon alone, the button filled in green as far as it is read (grey at 0 %, green at 100 %).
-              style={{ '--read': `${100 * read}%` } as React.CSSProperties}
-            >
-              <Icon name="nextUnread" size={18} />
-              {t('Étudier', 'Study')}
-            </button>
-            <Button size="sm" icon="play" onClick={() => navigate(`/r/${rep.id}/train?mode=test`)}>{t('Jouer', 'Play')}</Button>
-          </span>
+          <button
+            type="button"
+            className="btn btn-sm rep-read"
+            // Started: on the next move not read yet.
+            onClick={() => navigate(read > 0 && read < 1 ? `/r/${rep.id}?unread=1` : `/r/${rep.id}`)}
+            title={
+              read >= 1
+                ? t('Tout est lu (100 %) : relire le répertoire', 'Everything is read (100%): read the repertoire again')
+                : read > 0
+                  ? t(`Reprendre au prochain coup non lu (${pctRead} % lu)`, `Go on at the next move not read yet (${pctRead}% read)`)
+                  : t('Commencer la lecture (0 % lu)', 'Start reading (0% read)')
+            }
+            style={{ '--read': `${100 * read}%` } as React.CSSProperties}
+          >
+            <Icon name="nextUnread" size={18} />
+            {read >= 1 ? t('Relire', 'Read again') : read > 0 ? t('Continuer la lecture', 'Go on reading') : t('Commencer la lecture', 'Start reading')}
+          </button>
         </div>
       </div>
     </div>

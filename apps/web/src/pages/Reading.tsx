@@ -10,12 +10,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { DrawShape } from 'chessground/draw';
 import type { Key } from 'chessground/types';
-import { api, type Gap, type Me, type StoredMove } from '../api';
+import { api, type Me, type StoredMove } from '../api';
 import { countedMoves, markRead, markReadIds, markUnread, readingOf, refreshShare } from '../readingProgress';
 import { cardsQuery } from '../offline/reviews';
 import { chapterForLine, chapterForPosition, chapterRoot, playLine } from '../chapters';
 import { ChapterBar } from '../components/ChapterBar';
-import { Suggestions } from '../components/Suggestions';
 import { ContinuesElsewhere } from '../components/ContinuesElsewhere';
 import { Board } from '../components/Board';
 import { EvalBar } from '../components/EnginePanel';
@@ -410,7 +409,8 @@ export function Reading({ me }: { me: Me }) {
    * chapter (✓). Off: the moves played off the repertoire are only an exploration (greyed, not
    * saved).
    */
-  const [editMode, setEditMode] = useState(() => localStorage.getItem('readingEdit') === '1');
+  // ?edit=1 (Étendre › a missing move to prepare): opened in edit mode.
+  const [editMode, setEditMode] = useState(() => params.get('edit') === '1' || localStorage.getItem('readingEdit') === '1');
   const toggleEditMode = () => {
     localStorage.setItem('readingEdit', editMode ? '0' : '1');
     setEditMode(!editMode);
@@ -729,14 +729,7 @@ export function Reading({ me }: { me: Me }) {
 
   // The repertoire's ⋯ menu (components/RepertoireMenu), after the
   // reading's own entry.
-  // Missing moves (gap finder) ignored here: hidden at once, until the report is computed again.
   const qc = useQueryClient();
-  const [ignoredNow, setIgnoredNow] = useState<ReadonlySet<string>>(new Set());
-  const ignoreGap = useMutation({
-    mutationFn: (g: Gap) => api.ignoreGap(g.fen, g.move!.uci),
-    onMutate: (g) => setIgnoredNow((x) => new Set(x).add(`${g.fen} ${g.move!.uci}`)),
-    onSettled: () => qc.invalidateQueries({ queryKey: ['gaps'] }),
-  });
   /**
    * A move (and what follows it) moved to another chapter: its reading progress follows it, and
    * the reading goes on there, on its position.
@@ -889,18 +882,8 @@ export function Reading({ me }: { me: Me }) {
   const moveShapes: DrawShape[] = drafting
     ? []
     : openAlts !== null ? altMoves.map((m) => ({ ...arrow(m), modifiers: { lineWidth: Math.max(4, Math.round(4 + 12 * altShare(m.uci))) } })) : answerMove ? (cur!.misses >= 2 ? [arrow(answerMove)] : cur!.hinted ? [{ orig: answerMove.uci.slice(0, 2) as Key, brush: 'repertoire' }] : []) : ahead && !quiz ? [arrow(ahead)] : [];
-  /**
-   * The missing moves of the position on the board (gap finder, as in the editor): frequent
-   * opponent moves this repertoire does not answer yet, in orange; tapping one plays it (a new
-   * variation, my answer to add). Not in a quiz.
-   */
-  const holesHere: Gap[] = quiz
-    ? []
-    : (gaps.data?.[data.color]?.gaps ?? []).filter(
-        (g) => g.repertoireId === id && g.fen === fen && !!g.move && !ignoredNow.has(`${g.fen} ${g.move.uci}`) && !rep.has(fen, g.move.uci),
-      );
-  const holeShapes: DrawShape[] = holesHere.map((g) => ucis(g.move!.uci, 'popular', Math.max(5, Math.round(5 + 11 * g.prob))));
-  const shapes = [...moveShapes, ...holeShapes, ...analysisShapes];
+  // (No missing moves while reading: they are in Répertoires › Étendre, one at a time.)
+  const shapes = [...moveShapes, ...analysisShapes];
   const quizWords = cur
     ? cur.other
       ? onRetry
@@ -1398,8 +1381,6 @@ export function Reading({ me }: { me: Me }) {
             </div>
           )}
         </div>
-        {/* "Coups manquants" of the position (the orange arrows): a tap plays it, × ignores it. */}
-        <Suggestions gaps={holesHere} onOpen={(u) => void freePlay(u.at(-1)!)} onIgnore={(g) => ignoreGap.mutate(g)} />
         {/* The statistics: the Lichess moves at my level (Stockfish on: its best move's row marked). */}
         {statsOn && !quiz && (
           <div className="reading-analysis">
