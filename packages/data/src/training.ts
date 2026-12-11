@@ -53,6 +53,9 @@ export interface Answer {
   played?: string[];
 }
 
+/** A move due within this delay counts as due when answered (the review takes them with the line). */
+const DUE_SOON_MS = 10 * 60_000;
+
 /** My moves in a position, in the chapters of a repertoire (first chapter first). */
 async function movesInRepertoire(db: Db, repertoireId: string, fen: string) {
   return db
@@ -83,7 +86,21 @@ export async function recordAnswer(db: Db, userId: string, repertoireId: string,
   // Recorded once per id: the same answer recorded again leaves the card as it is.
   const logged = await db
     .insert(reviewLog)
-    .values({ chapterId: chapter, fen, uci, grade, isNew: !existing, reviewedAt: at, clientId: id ?? null, mode: mode ?? null, played: played?.length ? played : null })
+    .values({
+      chapterId: chapter,
+      fen,
+      uci,
+      grade,
+      isNew: !existing,
+      reviewedAt: at,
+      clientId: id ?? null,
+      mode: mode ?? null,
+      played: played?.length ? played : null,
+      // Due (or within DUE_SOON_MS, as the review takes them) when answered: a mistake there is one
+      // to review again; one on a position asked only to finish a line is not.
+      // (Never answered before: a position to do too, the review asks it as such.)
+      wasDue: !existing || existing.due.getTime() <= at.getTime() + DUE_SOON_MS,
+    })
     .onConflictDoNothing({ target: reviewLog.clientId })
     .returning({ id: reviewLog.id });
   if (!logged.length && existing) return publicCard(existing, now);
@@ -141,6 +158,7 @@ export async function trainingErrors(db: Db, userId: string, since: number) {
       reviewedAt: reviewLog.reviewedAt,
       mode: reviewLog.mode,
       played: reviewLog.played,
+      wasDue: reviewLog.wasDue,
     })
     .from(reviewLog)
     .innerJoin(chapters, eq(chapters.id, reviewLog.chapterId))
@@ -159,9 +177,10 @@ export async function trainingErrors(db: Db, userId: string, since: number) {
     played.set(key, all);
   }
   return [...last.entries()]
-    .filter(([, r]) => r.grade === 'again')
+    // Missed on a position that was due (unknown before it was recorded: kept).
+    .filter(([, r]) => r.grade === 'again' && r.wasDue !== false)
     .reverse()
-    .map(([key, { grade: _, ...r }]) => ({ ...r, mode: r.mode ?? 'review', played: played.get(key) ?? [], reviewedAt: r.reviewedAt.getTime() }));
+    .map(([key, { grade: _, wasDue: __, ...r }]) => ({ ...r, mode: r.mode ?? 'review', played: played.get(key) ?? [], reviewedAt: r.reviewedAt.getTime() }));
 }
 
 /** My answers since a time (ms), any mode: when, and right or not (the activity of the home page). */

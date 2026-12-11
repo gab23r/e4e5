@@ -565,7 +565,11 @@ const ignoredSaved = (): string[] => {
     return [];
   }
 };
-const errorId = (e: ReviewError) => `${e.fen}|${e.uci}|${e.reviewedAt}`;
+export const errorId = (e: ReviewError) => `${e.fen}|${e.uci}|${e.reviewedAt}`;
+/** A training mistake put right (or put aside): not listed again (until missed again). */
+export function putAsideError(e: ReviewError) {
+  localStorage.setItem(IGNORED_KEY, JSON.stringify([...ignoredSaved(), errorId(e)].slice(-500)));
+}
 
 /**
  * "Revoir vos erreurs": my training mistakes (Réviser and Se tester) of the last days not
@@ -648,7 +652,7 @@ export function ErrorDeck({ reps, compact = false }: { reps: Map<string, Reperto
 const arrowShape = (uci: string, brush: string): DrawShape => ({ orig: uci.slice(0, 2) as Key, dest: uci.slice(2, 4) as Key, brush });
 
 /** "aujourd'hui", "hier", else the date. */
-const whenText = (at: number) => {
+export const whenText = (at: number) => {
   const diff = Math.round((dayOf(Date.now()) - dayOf(at)) / DAY);
   return diff === 0 ? t('aujourd’hui', 'today') : diff === 1 ? t('hier', 'yesterday') : new Date(at).toLocaleDateString(lang, { weekday: 'long', day: 'numeric', month: 'long' });
 };

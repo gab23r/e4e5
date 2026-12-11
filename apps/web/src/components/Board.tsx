@@ -28,6 +28,11 @@ interface Props {
    * square instead of the error signs (not a mistake, another move is asked).
    */
   onMove?: (uci: string) => boolean | 'retry' | void;
+  /**
+   * My colour, premoves allowed (a game against the bot): while the opponent is to play, a move of
+   * mine is kept (its squares marked), then played as soon as it is my turn (if still legal).
+   */
+  premove?: 'white' | 'black';
 }
 
 const NO_SHAPES: DrawShape[] = [];
@@ -61,7 +66,7 @@ function nagBadge(square: Key, orientation: 'white' | 'black', nags: readonly nu
 /** How long a rejected move stays on the board. */
 const REJECTED_MS = 600;
 
-export function Board({ fen, orientation, lastMove, lastMoveNags, shapes = NO_SHAPES, onMove }: Props) {
+export function Board({ fen, orientation, lastMove, lastMoveNags, shapes = NO_SHAPES, onMove, premove }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const cg = useRef<Api | null>(null);
   const onMoveRef = useRef(onMove);
@@ -99,9 +104,11 @@ export function Board({ fen, orientation, lastMove, lastMoveNags, shapes = NO_SH
       turnColor: pos.turn,
       check: pos.isCheck(),
       lastMove: lastMove ? [lastMove.slice(0, 2) as Key, lastMove.slice(2, 4) as Key] : undefined,
+      // Premoves: my pieces stay movable on the opponent's turn (the move is kept, played after).
+      premovable: { enabled: !!premove, showDests: true },
       movable: {
         free: false,
-        color: onMove ? pos.turn : undefined,
+        color: onMove ? pos.turn : premove && pos.turn !== premove ? premove : undefined,
         dests: chessgroundDests(pos) as Map<Key, Key[]>,
         showDests: true,
         events: {
@@ -122,7 +129,9 @@ export function Board({ fen, orientation, lastMove, lastMoveNags, shapes = NO_SH
       highlight: { custom: new Map() },
     });
     setRejected(null);
-  }, [fen, orientation, lastMove, !!onMove, restore]);
+    // My turn now, a premove kept: played (chessground checks it is still legal).
+    if (premove && onMove && pos.turn === premove) cg.current?.playPremove();
+  }, [fen, orientation, lastMove, !!onMove, restore, premove]);
 
   // Separate from the position: new arrows (e.g. the answer shown after a wrong move) do not
   // put the pieces back.

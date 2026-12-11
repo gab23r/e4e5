@@ -38,8 +38,11 @@ interface Side {
   cardOf: Source['cardOf'];
   /** The repertoire a move of mine is recorded in (the first having it). */
   sourceOf: (fen: string, uci: string) => Source;
-  /** The repertoire a position is in (the first having moves there), to open it in the editor. */
-  sourceAt: (fen: string) => Source;
+  /**
+   * The repertoire a position is in, to open it in the editor: the one the game followed (the most
+   * moves of `line` in it), then one having moves there.
+   */
+  sourceAt: (fen: string, line?: readonly RepMove[]) => Source;
 }
 
 function sideOf(color: Color, group: Source[], rep: Repertoire): Side {
@@ -53,7 +56,10 @@ function sideOf(color: Color, group: Source[], rep: Repertoire): Side {
     pausedAt: (fen) => group.flatMap((s) => s.pausedAt(fen)),
     cardOf: (fen, uci) => group[0]!.cardOf(fen, uci),
     sourceOf: (fen, uci) => group.find((s) => s.rep.has(fen, uci)) ?? group[0]!,
-    sourceAt: (fen) => group.find((s) => s.rep.movesAt(fen).length > 0) ?? group[0]!,
+    sourceAt: (fen, line = []) => {
+      const score = (s: Source) => 2 * line.filter((m) => s.rep.has(m.fromFen, m.uci)).length + (s.rep.movesAt(fen).length > 0 ? 1 : 0);
+      return group.reduce((best, s) => (score(s) > score(best) ? s : best), group[0]!);
+    },
   };
 }
 
@@ -309,7 +315,7 @@ export function PlayMode({
   /** Répertoire: the position in the editor of the repertoire it is in. */
   const toRepertoire = () => {
     if (!line) return;
-    const source = line.side.sourceAt(line.fen);
+    const source = line.side.sourceAt(line.fen, line.history);
     const moves = pathTo(source.rep, line.fen) ?? [...(root === START_FEN ? [] : (pathTo(line.side.rep, root) ?? [])), ...line.history];
     navigate(`/r/${source.id}?${new URLSearchParams({ line: moves.map((m) => m.uci).join(',') })}`);
   };
@@ -358,6 +364,8 @@ export function PlayMode({
           lastMove={line?.history.at(-1)?.uci}
           shapes={shapes}
           onMove={line?.phase === 'ask' && !clock.paused ? (uci) => play(uci) : undefined}
+          // A move played while the bot is to play: kept, played as soon as it is my turn.
+          premove={line && !clock.paused ? line.side.color : undefined}
         />
         {clock.paused && (
           <button className="pause-overlay" onClick={() => clock.setPaused(false)}>

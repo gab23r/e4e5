@@ -155,6 +155,8 @@ export const reviewLog = sqliteTable(
     mode: text('mode', { enum: ['review', 'test'] }),
     /** Wrong moves played before (UCI, in order; null: none, or before they were recorded). */
     played: text('played', { mode: 'json' }).$type<string[]>(),
+    /** The move was due (or within minutes) when answered; null: before it was recorded. */
+    wasDue: integer('was_due', { mode: 'boolean' }),
   },
   (t) => [index('review_log_chapter_time').on(t.chapterId, t.reviewedAt), uniqueIndex('review_log_client_id').on(t.clientId)],
 );

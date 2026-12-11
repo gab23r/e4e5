@@ -43,6 +43,16 @@ describe('training', () => {
     expect(await trainingErrors(db, 'u1', t0 - 1000)).toMatchObject([{ mode: 'review', reviewedAt: t0 + 2000 }]);
   });
 
+  it('lists only the mistakes on positions that were due (not the ones asked to finish a line)', async () => {
+    const t0 = Date.now() - 20_000;
+    // Learnt (twice right): its next review is days away.
+    await recordAnswer(db, 'u1', repId, { fen, uci: 'g1f3', grade: 'good', id: 'answer-d1', reviewedAt: t0 });
+    await recordAnswer(db, 'u1', repId, { fen, uci: 'g1f3', grade: 'good', id: 'answer-d2', reviewedAt: t0 + 1000 });
+    // Missed before it is due (asked on the way to finish a line): not a mistake to review again.
+    await recordAnswer(db, 'u1', repId, { fen, uci: 'g1f3', grade: 'again', id: 'answer-d3', reviewedAt: t0 + 2000, played: ['d2d4'] });
+    expect(await trainingErrors(db, 'u1', t0 - 1000)).toEqual([]);
+  });
+
   it('keeps the wrong moves played with a training mistake', async () => {
     const t0 = Date.now() - 10_000;
     await recordAnswer(db, 'u1', repId, { fen, uci: 'g1f3', grade: 'again', id: 'answer-p1', reviewedAt: t0, played: ['f1c4', 'd2d4'] });
