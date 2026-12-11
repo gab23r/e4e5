@@ -1574,13 +1574,8 @@ a.card.study-line { position: relative; display: flex; align-items: center; gap:
 .editor-board:has(> .board-games) > .board-rep { padding-right: 140px; }
 .editor-board > .board-games { position: absolute; top: 0; right: var(--page-pad); font-size: 0.85rem; font-weight: 700; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 @media (min-width: 900px) { .editor-board > .board-games { right: 0; } }
-/* Jouer (its own tab): the opponent big, then the repertoire to test as choices. */
+/* Jouer (its own tab): the repertoire to test, then the opponent big. */
 .play-page { display: flex; flex-direction: column; gap: 18px; }
-.play-reps h3 { margin: 0 0 8px; font-size: 0.95rem; color: var(--text-2); }
-.play-rep-choices { display: flex; flex-wrap: wrap; gap: 8px; }
-.play-rep { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text-2); font-weight: 600; }
-.play-rep:hover { background: var(--surface-2); color: var(--text); }
-.play-rep.on { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
-.play-rep-color { width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--border-strong); }
-.play-rep-color.white { background: #f2efe4; }
-.play-rep-color.black { background: #111; }
+/* The repertoire tested: a label and one list. */
+.play-rep-select { display: flex; flex-direction: column; gap: 6px; font-weight: 700; color: var(--text-2); font-size: 0.9rem; }
+.play-rep-select select { width: 100%; }

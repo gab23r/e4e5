@@ -27,21 +27,24 @@ export function Play({ me }: { me: Me }) {
   return (
     <div className="narrow-page play-page">
       <PageHeader title={t('Jouer', 'Play')} subtitle={t('Une partie contre un adversaire qui joue comme les joueurs de son niveau', 'A game against an opponent playing like players of its level')} />
+      {/* The repertoire tested: one list, by colour (as many repertoires as one has, on one line). */}
       {active.length > 1 && (
-        <section className="play-reps">
-          <h3>{t('Quel répertoire tester ?', 'Which repertoire to test?')}</h3>
-          <div className="play-rep-choices" role="radiogroup" aria-label={t('Répertoire testé', 'Repertoire tested')}>
-            <button type="button" role="radio" aria-checked={!chosen} className={`play-rep ${!chosen ? 'on' : ''}`} onClick={() => pick(null)}>
-              {t('Tous', 'All')}
-            </button>
-            {active.map((r) => (
-              <button key={r.id} type="button" role="radio" aria-checked={chosen?.id === r.id} className={`play-rep ${chosen?.id === r.id ? 'on' : ''}`} onClick={() => pick(r.id)}>
-                <span className={`play-rep-color ${r.color}`} aria-hidden="true" />
-                {r.name}
-              </button>
-            ))}
-          </div>
-        </section>
+        <label className="play-rep-select">
+          <span>{t('Répertoire testé', 'Repertoire tested')}</span>
+          <select value={chosen?.id ?? ''} onChange={(e) => pick(e.target.value || null)}>
+            <option value="">{t('Tous les répertoires', 'All repertoires')}</option>
+            {(['white', 'black'] as const).map((c) => {
+              const list = active.filter((r) => r.color === c);
+              return list.length ? (
+                <optgroup key={c} label={c === 'white' ? t('Avec les Blancs', 'With White') : t('Avec les Noirs', 'With Black')}>
+                  {list.map((r) => (
+                    <option key={r.id} value={r.id}>{r.name}</option>
+                  ))}
+                </optgroup>
+              ) : null;
+            })}
+          </select>
+        </label>
       )}
       {/* The opponent (the list of bots to change it), then Défier. */}
       <PlayCard me={me} to={to} />
