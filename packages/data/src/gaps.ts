@@ -79,7 +79,12 @@ export async function gapsAnalysis(db: Db, userId: string, q: GapsQuery, storedS
     const colorMoves = own.flatMap((r) => r.moves);
     // A move in several repertoires comes once, paused only if paused in all of them (findGaps
     // does not explore past a paused move).
-    const merged = new Repertoire(color, mergeChapterMoves(colorMoves));
+    // Only my main move where I have several: the others are side lines (or mistakes kept to
+    // remember not to play them), no missing move is looked for behind them.
+    const all = mergeChapterMoves(colorMoves);
+    const mainAt = new Map<string, string>();
+    for (const m of all) if (turnOf(m.fromFen) === color && !m.paused && (m.isMain || !mainAt.has(m.fromFen))) mainAt.set(m.fromFen, m.uci);
+    const merged = new Repertoire(color, all.filter((m) => turnOf(m.fromFen) !== color || m.paused || mainAt.get(m.fromFen) === m.uci));
     // Only opponent positions of the repertoire need statistics.
     const opponentFens = [...new Set(colorMoves.map((m) => m.fromFen))].filter((f) => turnOf(f) !== color);
     const stored = await storedStats(opponentFens);
@@ -99,7 +104,7 @@ export async function gapsAnalysis(db: Db, userId: string, q: GapsQuery, storedS
     // missing moves ignored.
     // Nor the ones behind a paused move, or only in paused repertoires: the position must be
     // trained, i.e. reached from the start without a paused move in an active repertoire.
-    const trained = new Set(own.filter((r) => r.active).flatMap((r) => [...trainingRepertoire(color, r.moves).reachable()]));
+    const trained = new Set(own.filter((r) => r.active).flatMap((r) => [...trainingRepertoire(color, r.moves, { mainOnly: true }).reachable()]));
     const listed = report.gaps.filter((g) => g.kind === 'missing-reply' && g.prob >= q.cutoff && trained.has(g.fen));
     // Nor the missing moves not worth preparing, judged on the statistics of the position they
     // lead to (core obviousReply): players of my level find a good reply by themselves, or I

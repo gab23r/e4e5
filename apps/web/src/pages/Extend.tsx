@@ -145,7 +145,7 @@ export function Extend({ me }: { me: Me }) {
   const where = gap ? [byId.get(gap.repertoireId!)?.name, chapter].filter(Boolean).join(' › ') : undefined;
   // The missing move in orange, the opponent's moves already prepared there in green.
   const arrow = (uci: string, brush: string): DrawShape => ({ orig: uci.slice(0, 2) as Key, dest: uci.slice(2, 4) as Key, brush });
-  const prepared = gap && detail.data ? [...new Set(detail.data.moves.filter((m) => m.fromFen === gap.fen).map((m) => m.uci))] : [];
+  const prepared = gap && detail.data ? [...new Set(detail.data.moves.filter((m) => m.fromFen === gap.fen && !m.paused).map((m) => m.uci))] : [];
   const shapes: DrawShape[] = gap ? [...prepared.map((u) => arrow(u, 'repertoire')), arrow(gap.move!.uci, 'popular')] : [];
 
   return (
@@ -185,13 +185,7 @@ export function Extend({ me }: { me: Me }) {
           <p className="extend-facts">
             <strong className="hole-move">{moveText(gap.line, gap.move!.san, true)}</strong>
             <span>{t(`dans ${pctOf(gap.prob)} de vos parties`, `in ${pctOf(gap.prob)} of your games`)}</span>
-            {gap.share != null && <span>{t(`${pctOf(gap.share)} ici`, `${pctOf(gap.share)} here`)}</span>}
-            {gap.score != null && (
-              <span className={gap.score < 0.45 ? 'gap-danger' : gap.score > 0.6 ? 'gap-weak' : ''}>
-                {t(`vous marquez ${Math.round(100 * gap.score)} %`, `you score ${Math.round(100 * gap.score)}%`)}
-                {gap.score < 0.45 ? t(' · dangereux', ' · dangerous') : gap.score > 0.6 ? t(' · faible pour l’adversaire', ' · weak for the opponent') : ''}
-              </span>
-            )}
+            {/* (Its share here and my score after it: in the table under it.) */}
           </p>
           <GapAnalysis key={gapKey(gap)} gap={gap} color={color} me={me} />
           {/* Always in the same place, under the thumb: Ignorer, Plus tard, Préparer. */}

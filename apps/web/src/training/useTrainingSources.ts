@@ -5,7 +5,6 @@ import { api, type Grade, type ReviewCard, type TrainingMode } from '../api';
 import { cardsQuery, recordReview } from '../offline/reviews';
 import { chapterGraph, chapterRoot } from '../chapters';
 import { markReadIds, readKeys } from '../readingProgress';
-import { useSettings } from '../settings';
 import { graphOf, keptOf, movesOf, positionsFrom, positionsOf } from './graphCache';
 
 /** Summary of the cards of my moves in a position (several moves: the weakest). */
@@ -82,8 +81,6 @@ function timesOf(c: ReviewCard) {
 
 export function useTrainingSources(ids: string[], from: string | null, shorten?: Shorten | null, chapter?: string | null, elsewhere: string[] = []) {
   const qc = useQueryClient();
-  // Only my main move where I have several (Paramètres).
-  const { mainMoveOnly } = useSettings();
   // The repertoires trained, then those where a line can go on (whole, from any position).
   const specs = useMemo(
     () => [
@@ -111,7 +108,9 @@ export function useTrainingSources(ids: string[], from: string | null, shorten?:
         const data = repQueries[i]?.data;
         if (!data) return [];
         const info = chapter ? data.chapters.find((c) => c.id === chapter) : undefined;
-        const rep = graphOf(data, info?.id, mainMoveOnly);
+        // Only my main move where I have several: the others are side lines (or mistakes kept to
+        // remember not to play them), not learnt by heart.
+        const rep = graphOf(data, info?.id, true);
         const root = info ? chapterRoot(info) : START_FEN;
         const probs = shorten && shorten.minReach > 0 ? shorten.probs(data.color) : undefined;
         const kept = probs ? keptOf(positionsOf(rep), probs, shorten!.minReach) : null;
@@ -135,7 +134,7 @@ export function useTrainingSources(ids: string[], from: string | null, shorten?:
         return [{ id, chapterId: info?.id, more, data, name, root, rep, paused, read, chapterOf, positions: kept ? positions.filter((p) => kept.has(p.fen)) : positions }];
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [specs, version, from, shorten, mainMoveOnly],
+    [specs, version, from, shorten],
   );
 
   // The review state, after every answer: only small functions reading the cards.

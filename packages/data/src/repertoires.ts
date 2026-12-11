@@ -119,9 +119,12 @@ async function pruneOrphans(db: Db, chapter: OwnChapter): Promise<number> {
   return orphans.length;
 }
 
-/** The trunk of some moves (thumbnail: the moves from the start while there is only one). */
+/**
+ * The trunk of some moves (thumbnail: the moves from the start while there is only one), paused
+ * moves left out (no arrow for a variation put on pause, nor a split of the trunk there).
+ */
 function thumbnail(moves: Parameters<typeof trunkOf>[0], start: string) {
-  const t = trunkOf(moves, start);
+  const t = trunkOf([...moves].filter((m) => !(m as { paused?: boolean | null }).paused), start);
   return { trunkFen: t.fen, trunk: t.sans, branches: t.branches };
 }
 

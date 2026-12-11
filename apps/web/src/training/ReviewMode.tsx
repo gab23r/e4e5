@@ -2,7 +2,7 @@ import { groupLines, isRelearning, moveBetween, totalGames, recallOf, reviewLine
 import type { Key } from 'chessground/types';
 import type { DrawShape } from 'chessground/draw';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, type Grade } from '../api';
 import { useQuery } from '@tanstack/react-query';
 import { Board } from '../components/Board';
@@ -301,6 +301,28 @@ export function ReviewMode({
    * taken up again.
    */
   const [started, setStarted] = useState(() => !!saved?.current);
+  /**
+   * The session is a step of the history (?session=1, added when it starts): going back (the
+   * header's arrow, the phone's gesture) leaves it, back to the training's screen; ended by itself,
+   * its step goes too.
+   */
+  const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
+  const inSession = params.get('session') === '1';
+  const pushedStep = useRef(false);
+  const withSession = (on: boolean) => (p: URLSearchParams) => {
+    const next = new URLSearchParams(p);
+    if (on) next.set('session', '1');
+    else next.delete('session');
+    return next;
+  };
+  const beginSession = () => {
+    setStarted(true);
+    if (!inSession) {
+      pushedStep.current = true;
+      setParams(withSession(true));
+    }
+  };
   const [round, setRound] = useState(0);
   const jumpTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   /** The line just ended with the last answer (a badge until the next one). */
@@ -537,6 +559,32 @@ export function ReviewMode({
     const source = latest(current.source);
     if (!source.isRead(current.target.fen, current.expected.uci)) ask(null);
   }, [sources]);
+  // Back out of the session (its step left): the training's screen, the session put aside.
+  const wasInSession = useRef(inSession);
+  useEffect(() => {
+    if (wasInSession.current && !inSession && (started || current)) {
+      pushedStep.current = false;
+      stopPending();
+      newLines.current = [];
+      setNewLine(null);
+      ask(null);
+    }
+    wasInSession.current = inSession;
+  }, [inSession]);
+  // Ended by itself (nothing left): its step goes (back over it when it was added here).
+  useEffect(() => {
+    if (started || !inSession) return;
+    if (pushedStep.current) {
+      pushedStep.current = false;
+      navigate(-1);
+    } else setParams(withSession(false), { replace: true });
+  }, [started]);
+  // A session taken up again (left mid-question): its step, so that back leaves it.
+  useEffect(() => {
+    if (!started || inSession) return;
+    pushedStep.current = true;
+    setParams(withSession(true));
+  }, []);
   // The first question of a session started (Réviser), and the next one when a line ends with
   // nothing left right then but more coming due during the session.
   useEffect(() => {
@@ -777,7 +825,7 @@ export function ReviewMode({
   const learnNewLines = () => {
     newLines.current = [];
     setNewLine(null);
-    setStarted(true);
+    beginSession();
     setNow(Date.now());
     ask(nextNewLine());
   };
@@ -949,7 +997,7 @@ export function ReviewMode({
           )}
         </header>
         {extras?.work}
-        {!nothing && <Progress rows={rows} sources={sources} />}
+        {!nothing && <Progress rows={rows} />}
         {extras?.play && <div className="review-play">{extras.play}</div>}
         {/* Two ways on, always in the same place: Apprendre (left), Réviser (right). */}
         <div className="review-more">
@@ -969,7 +1017,7 @@ export function ReviewMode({
             onClick={() => {
               if (toDo === 0) setAhead(true);
               setNow(Date.now());
-              setStarted(true);
+              beginSession();
             }}
           >
             {t('Réviser', 'Review')}

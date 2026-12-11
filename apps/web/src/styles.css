@@ -1557,3 +1557,9 @@ a.card.study-line { position: relative; display: flex; align-items: center; gap:
 .rep-row .rep-menu .btn-icon { color: var(--muted); }
 .rep-row .rep-actions .btn.rep-read { width: 100%; justify-content: center; }
 @media (min-width: 640px) { .rep-row .rep-actions .btn.rep-read { width: auto; } }
+/* Apprendre / Réviser always in view: stuck at the bottom while the screen scrolls (phone: just
+   above the tab bar), over the end of what scrolls under them. */
+.review-home > .review-more { position: sticky; bottom: 0; z-index: 5; padding: 10px 0; background: linear-gradient(transparent, var(--bg) 22%); }
+@media (max-width: 899px) {
+  .review-home > .review-more { bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); }
+}

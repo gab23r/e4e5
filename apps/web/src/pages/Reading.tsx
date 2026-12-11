@@ -881,7 +881,7 @@ export function Reading({ me }: { me: Me }) {
   const analysisShapes: DrawShape[] = quiz || !engineBest ? [] : [ucis(engineBest, 'engine', 4)];
   const moveShapes: DrawShape[] = drafting
     ? []
-    : openAlts !== null ? altMoves.map((m) => ({ ...arrow(m), modifiers: { lineWidth: Math.max(4, Math.round(4 + 12 * altShare(m.uci))) } })) : answerMove ? (cur!.misses >= 2 ? [arrow(answerMove)] : cur!.hinted ? [{ orig: answerMove.uci.slice(0, 2) as Key, brush: 'repertoire' }] : []) : ahead && !quiz ? [arrow(ahead)] : [];
+    : openAlts !== null ? altMoves.filter((m) => !(m as StoredMove).paused).map((m) => ({ ...arrow(m), modifiers: { lineWidth: Math.max(4, Math.round(4 + 12 * altShare(m.uci))) } })) : answerMove ? (cur!.misses >= 2 ? [arrow(answerMove)] : cur!.hinted ? [{ orig: answerMove.uci.slice(0, 2) as Key, brush: 'repertoire' }] : []) : ahead && !quiz ? [arrow(ahead)] : [];
   // (No missing moves while reading: they are in Répertoires › Étendre, one at a time.)
   const shapes = [...moveShapes, ...analysisShapes];
   const quizWords = cur

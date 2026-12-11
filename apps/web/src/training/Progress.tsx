@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { lineText, LEECH_LAPSES, MATURE_DAYS } from './common';
+import { MATURE_DAYS } from './common';
 import type { TrainingPosition } from '@e4e5/core';
 import type { Source } from './useTrainingSources';
 import { t } from '../i18n';
@@ -22,9 +22,9 @@ export interface ProgressRow {
 /**
  * One row per repertoire, or per chapter (one repertoire trained): its name with what there is to
  * do (blue, green), a bar (well known, learnt, out of its positions) and the numbers under it; a
- * tap opens its own training. Then the positions often failed.
+ * tap opens its own training.
  */
-export function Progress({ rows, sources }: { rows: ProgressRow[]; sources: Source[] }) {
+export function Progress({ rows }: { rows: ProgressRow[] }) {
   return (
     <section className="progress" aria-label={t('Progrès', 'Progress')}>
       <ul className="progress-rows">
@@ -85,34 +85,6 @@ export function Progress({ rows, sources }: { rows: ProgressRow[]; sources: Sour
         })}
       </ul>
 
-      {sources.map((s) => {
-        const leeches = s.positions
-          .map((p) => ({ p, card: s.positionCard(p.fen) }))
-          .filter(({ card }) => card && card.lapses >= LEECH_LAPSES)
-          .sort((a, b) => b.card!.lapses - a.card!.lapses);
-        if (!leeches.length) return null;
-        return (
-          <div key={s.id} className="leeches">
-            <h4>
-              {t(<>Souvent ratées dans {s.name}</>, <>Often missed in {s.name}</>)}{' '}
-              <span className="muted small-text">
-                {t(
-                  `(oubliées ${LEECH_LAPSES} fois ou plus après avoir été apprises)`,
-                  `(forgotten ${LEECH_LAPSES} times or more after being learnt)`,
-                )}
-              </span>
-            </h4>
-            <ul>
-              {leeches.map(({ p, card }) => (
-                <li key={p.fen}>
-                  <Link to={`/r/${s.id}?fen=${encodeURIComponent(p.fen)}`}>{lineText(p.path) || t('Position initiale', 'Starting position')}</Link>
-                  <span className="muted"> · {t(`${card!.lapses} fois`, `${card!.lapses} times`)} · {s.rep.movesAt(p.fen).map((m) => m.san).join(', ')}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        );
-      })}
     </section>
   );
 }

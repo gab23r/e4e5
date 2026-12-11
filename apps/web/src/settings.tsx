@@ -39,8 +39,6 @@ interface Settings {
   gamesSpeeds: string[];
   setGamesSpeeds: (s: string[]) => void;
   /** Where I have several moves in a position: only the main one (the first) is trained. */
-  mainMoveOnly: boolean;
-  setMainMoveOnly: (on: boolean) => void;
   /** Order of the lines to study (Accueil): most played at my level first, or the repertoire's (PGN) order. */
   learnOrder: LearnOrder;
   setLearnOrder: (o: LearnOrder) => void;
@@ -106,7 +104,6 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   const [gamesDays, setGamesDays] = usePersisted('gamesDays', 90);
   const [gamesSpeeds, setGamesSpeeds] = usePersisted<string[]>('gamesSpeeds', ['blitz', 'rapid', 'classical']);
   const [learnOrder, setLearnOrder] = usePersisted<LearnOrder>('learnOrder', 'frequency');
-  const [mainMoveOnly, setMainMoveOnly] = usePersisted('mainMoveOnly', false);
   const [sound, setSound] = usePersisted(SOUND_KEY, true);
   const [haptics, setHaptics] = usePersisted(HAPTICS_KEY, true);
   const [answerSeconds, setAnswerSeconds] = usePersisted('answerSeconds', 15);
@@ -114,7 +111,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   const [newPerDay, setNewPerDay] = usePersisted('newPerDay', 5);
   return (
     <Ctx.Provider
-      value={{ speed, setSpeed, range, setRange, gamesDays, setGamesDays, gamesSpeeds, setGamesSpeeds, learnOrder, setLearnOrder, mainMoveOnly, setMainMoveOnly, sound, setSound, haptics, setHaptics, answerSeconds, setAnswerSeconds, newPerDay, setNewPerDay, bot, setBot }}
+      value={{ speed, setSpeed, range, setRange, gamesDays, setGamesDays, gamesSpeeds, setGamesSpeeds, learnOrder, setLearnOrder, sound, setSound, haptics, setHaptics, answerSeconds, setAnswerSeconds, newPerDay, setNewPerDay, bot, setBot }}
     >
       {children}
     </Ctx.Provider>
