@@ -57,6 +57,18 @@ export interface GapsQuery {
 const exploreFor = (cutoff: number) => Math.min(cutoff, ...LINE_DEPTHS) / 4;
 /** Per colour (shared by its repertoires). */
 const MAX_GAPS = 200;
+/**
+ * An opponent move scoring me this much more than its position does on average (all the moves
+ * played there) is a mistake of the opponent's at my level: not worth preparing, not listed.
+ */
+const MISTAKE_MARGIN = 0.05;
+function opponentMistake(g: { score?: number }, here: { white: number; draws: number; black: number } | undefined, me: Color): boolean {
+  if (g.score === undefined || !here) return false;
+  const n = here.white + here.draws + here.black;
+  if (!n) return false;
+  const average = ((me === 'white' ? here.white : here.black) + here.draws / 2) / n;
+  return g.score >= average + MISTAKE_MARGIN;
+}
 /** A repertoire's missing moves: the most frequent ones making this share of the games leaving its preparation through one. */
 const COVERED = 0.9;
 /** What preparing a missing move is worth: its probability times what is lost there unprepared. */
@@ -108,14 +120,15 @@ export async function gapsAnalysis(db: Db, userId: string, q: GapsQuery, storedS
     const listed = report.gaps.filter((g) => g.kind === 'missing-reply' && g.prob >= q.cutoff && trained.has(g.fen));
     // Nor the missing moves not worth preparing, judged on the statistics of the position they
     // lead to (core obviousReply): players of my level find a good reply by themselves, or I
-    // already win most games there. A position without statistics (too rare at my level to be in
-    // them) is not listed either.
+    // already win most games there; nor the opponent's mistakes (scoring me clearly more than its
+    // position on average). A position without statistics (too rare at my level to be in them) is
+    // not listed either.
     const after = new Map(listed.map((g) => [g, playUci(g.fen, g.move!.uci)?.toFen]));
     const afterStats = await storedStats([...new Set([...after.values()].filter((f): f is string => !!f))]);
     const obvious = new Set(
       listed.filter((g) => {
         const there = afterStats.get(after.get(g) ?? '');
-        return !there || obviousReply(there.data, color) !== null;
+        return !there || obviousReply(there.data, color) !== null || opponentMistake(g, statsAt(g.fen), color);
       }),
     );
     const kept = listed.filter((g) => !obvious.has(g));

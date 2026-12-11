@@ -628,6 +628,15 @@ export function Reading({ me }: { me: Me }) {
     const l = (via && lines.find((x) => fits(x) && via.every((u, k) => x.path[k]?.uci === u))) || lines.find(fits);
     if (l) goToMove(l, line.length);
   };
+  // The repertoire's moves arrived (or changed) while a new variation is shown: what is in the
+  // repertoire now is not new any more (e.g. ?line= played on a stale copy, then the fresh one).
+  useEffect(() => {
+    if (!draft) return;
+    const from = draft.line.findIndex((m) => !rep.has(m.fromFen, m.uci));
+    if (from === draft.from) return;
+    if (from < 0) playLineOf(draft.line);
+    else setDraft({ ...draft, from });
+  }, [rep]);
   // The line asked by ?line= (above), once the chapter is open.
   useEffect(() => {
     if (!lineAsked) return;
@@ -653,6 +662,14 @@ export function Reading({ me }: { me: Me }) {
     if (!m) return false;
     playLineOf([...here, m]);
     return true;
+  };
+  /**
+   * ✕ (or Échap): the new variation dropped, the board back on its last move already in the
+   * repertoire (where it left it: e.g. the opponent's missing move, from Étendre), not the start.
+   */
+  const dropDraft = () => {
+    if (!draft) return;
+    playLineOf(draft.line.slice(0, draft.from));
   };
   /** Enregistrer: the variation saved; the board stays at its end (once the chapter is reloaded). */
   const pendingLine = useRef<string[] | null>(null);
@@ -720,7 +737,7 @@ export function Reading({ me }: { me: Me }) {
       if (e.key === 'ArrowLeft') (e.preventDefault(), back());
       if (e.key === 'e' && !quiz) toggleEngine(!engineOn);
       if ((e.key === 's' || e.key === 'a') && !quiz) toggleStats(!statsOn);
-      if (e.key === 'Escape' && drafting) setDraft(null);
+      if (e.key === 'Escape' && drafting) dropDraft();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -851,6 +868,20 @@ export function Reading({ me }: { me: Me }) {
         label: t('Voir dans l’Explorer', 'See in the Explorer'),
         to: `/explorer?${new URLSearchParams({ line: [...lead, ...boardLine].map((x) => x.uci).join(','), ...(data.color === 'black' ? { color: 'black' } : {}) })}`,
       });
+    // The position after this move on Lichess's analysis board (a new tab): the line from the
+    // initial position when known (its moves listed there), else the position alone.
+    items.push({
+      label: t('Analyser sur Lichess', 'Analyse on Lichess'),
+      onClick: () => {
+        const line = lead ? [...lead, ...boardLine] : null;
+        const pgn = line?.map((x, i) => `${i % 2 === 0 ? `${i / 2 + 1}. ` : ''}${x.san}`).join(' ');
+        const fullFen = m.toFen.split(' ').length < 6 ? `${m.toFen} 0 1` : m.toFen;
+        const url = pgn
+          ? `https://lichess.org/analysis/pgn/${encodeURIComponent(pgn)}?color=${data.color}`
+          : `https://lichess.org/analysis/standard/${fullFen.replace(/ /g, '_')}?color=${data.color}`;
+        window.open(url, '_blank', 'noopener');
+      },
+    });
     return items;
   };
   /**
@@ -1217,7 +1248,7 @@ export function Reading({ me }: { me: Me }) {
                   icon="close"
                   className="line-edit"
                   title={editMode ? t('Annuler la variante (Échap)', 'Drop the variation (Esc)') : t('Revenir au répertoire (Échap)', 'Back to the repertoire (Esc)')}
-                  onClick={() => setDraft(null)}
+                  onClick={dropDraft}
                 />
                 {/* Saved in edit mode only: off, the moves played are an exploration. */}
                 {editMode && <Button size="sm" variant="primary" icon="check" className="line-edit" title={t('Enregistrer la variante', 'Save the variation')} onClick={saveDraft} disabled={saveLine.isPending} />}

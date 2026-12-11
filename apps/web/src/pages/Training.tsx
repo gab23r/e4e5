@@ -13,7 +13,7 @@ import { PlayMode, type PlayScore } from '../training/PlayMode';
 import { ReviewMode } from '../training/ReviewMode';
 import { useOpponent } from '../opponent';
 import { useTrainingSources, type Source } from '../training/useTrainingSources';
-import { PlayCard, useTrainingErrors, Welcome } from './Home';
+import { useTrainingErrors, Welcome } from './Home';
 import { reachWithFloor } from '../training/reviewOrder';
 
 type Mode = 'review' | 'play';
@@ -103,7 +103,7 @@ export function Training({ me }: { me: Me }) {
         // Back in the history (to the editor, the home page… where it was opened from), so that the
         // editor's own back does not come here again; the link when opened first (reload, link).
         backInHistory
-        back={id ? `/r/${id}${chapter ? `?chapter=${chapter}` : ''}` : mode === 'play' ? '/' : undefined}
+        back={id ? `/r/${id}${chapter ? `?chapter=${chapter}` : ''}` : mode === 'play' ? '/play' : undefined}
         title={mode === 'review' ? t('Réviser', 'Review') : t(`Contre ${opponent.name} (${opponent.elo})`, `Against ${opponent.name} (${opponent.elo})`)}
         subtitle={
           mode === 'review'
@@ -142,18 +142,14 @@ export function Training({ me }: { me: Me }) {
           sources={sources}
           planSources={id ? plan.sources : undefined}
           ex={ex}
-          // All repertoires: the mistakes to work on again, the game against the bot.
+          // All repertoires: the mistakes to work on again.
           extras={
             id
               ? undefined
               : {
                   // At the bottom with the other ways on: the mistakes to review (a row, its page), the bot.
-                  play: (
-                    <>
-                      <MistakesRow reps={repsById} />
-                      <PlayCard me={me} compact />
-                    </>
-                  ),
+                  // (The game against the bot: its own tab, Jouer.)
+                  play: <MistakesRow reps={repsById} />,
                 }
           }
           elsewhere={elsewhere}

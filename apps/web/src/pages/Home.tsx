@@ -320,7 +320,7 @@ function Progress({ due, fresh, answers, loading }: { due: number; fresh: number
  * the most frequent moves of its level, on what I have learnt, without help. A tap on the player
  * opens the others, to choose one (or the one of my level again).
  */
-export function PlayCard({ me, compact = false }: { me: Me; compact?: boolean }) {
+export function PlayCard({ me, compact = false, to = '/train?mode=test' }: { me: Me; compact?: boolean; /** Where Défier goes (a repertoire chosen: its game). */ to?: string }) {
   const { name, elo, chosen } = useOpponent(me);
   const { setBot } = useSettings();
   const [picking, setPicking] = useState(false);
@@ -342,7 +342,7 @@ export function PlayCard({ me, compact = false }: { me: Me; compact?: boolean })
             <span className="play-card-sub">{chosen ? t('Choisi par vous', 'Your pick') : t('À votre niveau', 'At your level')}</span>
           </span>
         </button>
-        <Link to="/train?mode=test" className="btn btn-primary btn-lg play-card-cta">
+        <Link to={to} className="btn btn-primary btn-lg play-card-cta">
           <Icon name="play" size={18} />
           {compact ? t('Défier', 'Play') : t(`Défier ${name}`, `Challenge ${name}`)}
         </Link>

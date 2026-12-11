@@ -1376,6 +1376,12 @@ function Drill({
           {/* Come here from another repertoire by another move order. */}
           {question.transposed && <span className="board-rep-transpo">{t('par transposition', 'by transposition')}</span>}
         </Link>
+        {/* Learning a new move: in how many games at my level its position comes up (top right of the board). */}
+        {games !== undefined && (
+          <span className="board-games" title={t('Parties à votre niveau passant par cette position (statistiques Lichess)', 'Games at your level through this position (Lichess statistics)')}>
+            {t(plural(games, 'partie', 'parties'), plural(games, 'game', 'games'))}
+          </span>
+        )}
         <OpeningName ucis={onBoard.map((m) => m.uci)} />
         <Board
           fen={last?.toFen ?? source.root}
@@ -1473,15 +1479,12 @@ function Drill({
           ) : newLine ? (
             <span className="review-learn">
               <strong>{t('Nouvelle ligne', 'New line')}</strong>{' '}
-              {games !== undefined
-                ? t(`· ${plural(games, 'partie', 'parties')} à votre niveau`, `· ${plural(games, 'game', 'games')} at your level`)
-                : t('— suivez la flèche, ou passez (›).', '— follow the arrow, or skip (›).')}
+              {t('— suivez la flèche, ou passez (›).', '— follow the arrow, or skip (›).')}
             </span>
           ) : learnLeft !== null && learnLeft > 0 ? (
             // The line reviewed without a mistake goes on past the moves read: said so, › to stop.
             <span className="review-learn">
               <strong>{t('Sans faute !', 'No mistakes!')}</strong>{' '}
-              {games !== undefined && t(`(${plural(games, 'partie', 'parties')} à votre niveau) `, `(${plural(games, 'game', 'games')} at your level) `)}
               {learnLeft === LEARN_MORE
                 ? t(`Apprenez ${plural(LEARN_MORE, 'coup de plus', 'coups de plus')}, ou passez pour l’instant (›).`, `Learn ${plural(LEARN_MORE, 'more move', 'more moves')}, or skip for now (›).`)
                 : t(`Encore ${plural(learnLeft, 'coup', 'coups')} à apprendre, ou passez (›).`, `${plural(learnLeft, 'more move', 'more moves')} to learn, or skip (›).`)}

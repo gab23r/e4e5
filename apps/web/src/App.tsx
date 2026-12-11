@@ -12,6 +12,7 @@ import { useGamesReport } from './useGamesReport';
 import { useSettings } from './settings';
 import { Extend } from './pages/Extend';
 import { Mistakes } from './pages/Mistakes';
+import { Play } from './pages/Play';
 import { useLearntToday } from './training/learntToday';
 
 // The other pages load on first visit (Home and Reading are the usual landings), and in the
@@ -42,12 +43,13 @@ import { t } from './i18n';
 import { AppbarSlot, Button, Icon, Menu, plural, type IconName } from './ui';
 
 /**
- * The four sections: build, train (the app opens there: learn, review, the mistakes, the bot),
- * explore, and what the games show.
+ * The five sections: build, train (the app opens there: learn, review, the mistakes), play (a
+ * game against the bot), explore, and what the games show.
  */
 const SECTIONS: { to: string; label: string; icon: IconName; active: (path: string) => boolean }[] = [
   { to: '/repertoires', label: t('Répertoires', 'Repertoires'), icon: 'book', active: (p) => p.startsWith('/repertoires') || p === '/extend' || (p.startsWith('/r/') && !p.endsWith('/train')) },
   { to: '/train', label: t('Entraîner', 'Train'), icon: 'target', active: (p) => p.endsWith('/train') || p === '/mistakes' },
+  { to: '/play', label: t('Jouer', 'Play'), icon: 'play', active: (p) => p === '/play' },
   { to: '/explorer', label: t('Explorer', 'Explore'), icon: 'compass', active: (p) => p.startsWith('/explorer') },
   { to: '/games', label: t('Mes parties', 'My games'), icon: 'games', active: (p) => p.startsWith('/games') },
 ];
@@ -209,6 +211,7 @@ export function App() {
           <Route path="/train" element={<Training me={me.data} />} />
           <Route path="/extend" element={<Extend me={me.data} />} />
           <Route path="/mistakes" element={<Mistakes />} />
+          <Route path="/play" element={<Play me={me.data} />} />
           <Route path="/explorer" element={<Explorer me={me.data} />} />
           <Route path="/gaps" element={<Redirect to="/games" />} />
           <Route path="/settings" element={<Settings me={me.data} />} />
