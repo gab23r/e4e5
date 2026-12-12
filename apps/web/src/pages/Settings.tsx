@@ -6,6 +6,9 @@ import { explorerParams, SPEED_CHOICES, SPEED_NAMES, useSettings, type LearnOrde
 import { lang, setLang, t, type Lang } from '../i18n';
 import { Button, PageHeader, plural, Tabs } from '../ui';
 import { bucketLabel, mo, useLocalStats } from '../useLocalStats';
+import { useQueryClient } from '@tanstack/react-query';
+import { downloadBackup, parseBackup, restoreBackup } from '../local/backup';
+import { persister } from '../offline/persist';
 
 const PERIODS = [
   { days: 30, label: t('30 derniers jours', 'Last 30 days') },
@@ -213,6 +216,8 @@ export function Settings({ me }: { me: Me }) {
 
       <LocalModeSetting ratings={ex.ratings} />
 
+      <BackupSetting />
+
       {/* Absolute address: in the mobile app, it opens in the system browser. */}
       <p className="muted small-text">
         <a href="https://gab23r.github.io/e4e5/privacy.html" target="_blank" rel="noreferrer">
@@ -220,6 +225,80 @@ export function Settings({ me }: { me: Me }) {
         </a>
       </p>
     </div>
+  );
+}
+
+/**
+ * Sauvegarde: everything on this device in one file (local/backup.ts), and back. The browser keeps
+ * the data per address and per device: this is how it moves to another one.
+ */
+function BackupSetting() {
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState<'export' | 'restore' | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const save = async () => {
+    setBusy('export');
+    setError(null);
+    try {
+      await downloadBackup();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+  const restore = async (file: File) => {
+    setError(null);
+    try {
+      const backup = parseBackup(await file.text());
+      const when = new Date(backup.exportedAt).toLocaleString();
+      if (!confirm(t(`Remplacer toutes les données de cet appareil par la sauvegarde du ${when} ?`, `Replace all the data on this device with the backup of ${when}?`))) return;
+      setBusy('restore');
+      await restoreBackup(backup);
+      // The cached answers describe the data replaced: dropped, the app reopened on the backup.
+      qc.clear();
+      await persister.removeClient();
+      location.assign(`${import.meta.env.BASE_URL}repertoires`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setBusy(null);
+    }
+  };
+  return (
+    <section className="card" id="backup">
+      <h3>{t('Sauvegarde', 'Backup')}</h3>
+      <div className="setting setting-block">
+        <div className="what">
+          <strong>{t('Vos données dans un fichier', 'Your data in a file')}</strong>
+          <div className="hint">
+            {t(
+              'Répertoires, progression d’entraînement, parties et réglages restent sur cet appareil. Exportez-les pour les retrouver sur un autre appareil ou un autre navigateur (les statistiques se téléchargent à nouveau).',
+              'Repertoires, training progress, games and settings stay on this device. Export them to find them on another device or browser (the statistics are downloaded again).',
+            )}
+          </div>
+          {error && <div className="hint error">{error}</div>}
+        </div>
+        <div className="row">
+          <Button size="sm" variant="primary" onClick={() => void save()} disabled={busy !== null}>
+            {busy === 'export' ? t('Export…', 'Exporting…') : t('Exporter mes données', 'Export my data')}
+          </Button>
+          <label className={`btn btn-sm${busy !== null ? ' disabled' : ''}`} aria-disabled={busy !== null}>
+            {busy === 'restore' ? t('Restauration…', 'Restoring…') : t('Restaurer une sauvegarde', 'Restore a backup')}
+            <input
+              type="file"
+              accept="application/json,.json"
+              hidden
+              disabled={busy !== null}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (file) void restore(file);
+              }}
+            />
+          </label>
+        </div>
+      </div>
+    </section>
   );
 }
 

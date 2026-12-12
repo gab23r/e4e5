@@ -21,6 +21,8 @@ export interface LocalDb {
   persistent: boolean;
   /** An operation on the statistics files (sqlite.worker.ts); `onProgress` for downloads. */
   stats: (op: StatsOp, onProgress?: (p: { loaded: number; total: number }) => void) => Promise<unknown[]>;
+  /** A raw statement on the app's database (the backup, local/backup.ts). */
+  sql: (sql: string, params: unknown[], method: Method) => Promise<unknown[] | undefined>;
 }
 
 let opening: Promise<LocalDb> | null = null;
@@ -96,5 +98,5 @@ async function open(): Promise<LocalDb> {
       pending.set(id, { resolve: (rows) => resolve(rows ?? []), reject, progress });
       worker.postMessage({ id, stats: op } satisfies StatsRequest);
     });
-  return { db, persistent: ready.persistent, stats };
+  return { db, persistent: ready.persistent, stats, sql: query };
 }
