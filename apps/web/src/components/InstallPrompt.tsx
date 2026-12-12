@@ -18,7 +18,7 @@ export function InstallPrompt() {
 
   return (
     <div className="install-prompt" role="dialog" aria-label={t('Installer l’application', 'Install the app')}>
-      <strong>{t('Installer e4e5', 'Install e4e5')}</strong>
+      <strong>{t('Installer mansuba', 'Install mansuba')}</strong>
       <p className="small-text">{t('Une icône sur l’écran d’accueil, en plein écran, sans barre de navigateur.', 'An icon on the home screen, full screen, without a browser bar.')}</p>
       {!install.canPrompt && (
         <p className="small-text muted">

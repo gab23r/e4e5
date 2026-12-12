@@ -3,7 +3,7 @@
  * each chapter would gain and lose, the chapters added or deleted on Lichess, then the chosen
  * changes applied. The training progress stays (the cards belong to the positions).
  */
-import { lichessStudyRef, type Color } from '@e4e5/core';
+import { lichessStudyRef, type Color } from '@mansuba/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, type LichessStudy, type StudySyncPlan, type StudySyncResult } from '../api';

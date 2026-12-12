@@ -83,14 +83,14 @@ function Unreachable({ retry, retrying, error }: { retry: () => void; retrying: 
 
 /**
  * The database of this device could not be opened: most often
- * e4e5 is open in another tab (the browser lets one tab at a time hold it). The app asks again
+ * mansuba is open in another tab (the browser lets one tab at a time hold it). The app asks again
  * every 30 s, so closing the other tab is enough.
  */
 function localProblem(error: unknown): string {
   const why = error instanceof Error ? error.message : String(error);
   // The worker's message (local/sqlite.worker.ts) is always in French.
   return why.includes('autre onglet')
-    ? t('e4e5 est déjà ouvert dans un autre onglet : fermez-le, cette page reprend d’elle-même (ou rechargez-la).', 'e4e5 is already open in another tab: close it, this page resumes by itself (or reload it).')
+    ? t('mansuba est déjà ouvert dans un autre onglet : fermez-le, cette page reprend d’elle-même (ou rechargez-la).', 'mansuba is already open in another tab: close it, this page resumes by itself (or reload it).')
     : t(`Les données de cet appareil n’ont pas pu être ouvertes (${why}). Rechargez la page.`, `The data of this device could not be opened (${why}). Reload the page.`);
 }
 
@@ -121,7 +121,7 @@ export function App() {
   const qc = useQueryClient();
   const { pathname, search } = useLocation();
   const restoring = useIsRestoring();
-  // Asked again every 30 s while the database cannot be opened (e4e5 open in another tab).
+  // Asked again every 30 s while the database cannot be opened (mansuba open in another tab).
   const me = useQuery({ queryKey: ['me'], queryFn: api.me, retry: false, refetchInterval: (q) => (q.state.error ? 30_000 : false) });
   const userId = me.data?.id;
   // Training answers waiting in the queue are recorded from here.
@@ -163,8 +163,8 @@ export function App() {
   return (
     <div className={noTabbar ? 'shell no-tabbar' : 'shell'}>
       <header className="appbar">
-        <Link to="/train" className="brand" title="e4e5">
-          <img className="brand-mark" src={`${import.meta.env.BASE_URL}icons/icon.svg`} alt="e4e5" />
+        <Link to="/train" className="brand" title="mansuba">
+          <img className="brand-mark" src={`${import.meta.env.BASE_URL}icons/icon.svg`} alt="mansuba" />
         </Link>
         {/* Phone: the page's header (back, title, actions), instead of the app's name. */}
         <div className="appbar-slot" ref={setSlot} />

@@ -1,5 +1,5 @@
 /**
- * The app was called Tabiya: what it kept on the device under that name moves to e4e5's names,
+ * The app was called Tabiya: what it kept on the device under that name moves to the current names,
  * once. The browser storages belong to the site, so only the names change:
  * - localStorage / sessionStorage keys: here, at once (imported before anything reads them);
  * - IndexedDB stores (query cache, training answers not sent yet): `movedStore`, whose `ready`

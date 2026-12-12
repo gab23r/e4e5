@@ -1,5 +1,5 @@
 import { t } from '../i18n';
-import type { RepMove } from '@e4e5/core';
+import type { RepMove } from '@mansuba/core';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { San } from './Nag';
 

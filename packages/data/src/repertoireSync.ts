@@ -13,7 +13,7 @@
  * removed (added by hand or from games included), comments, annotations and main moves are the
  * source's. The progress of the positions still there is kept all the same.
  */
-import { pgnToMoves, Repertoire, START_FEN, type Color, type RepMove } from '@e4e5/core';
+import { pgnToMoves, Repertoire, START_FEN, type Color, type RepMove } from '@mansuba/core';
 
 export interface ExistingMove extends RepMove {
   id: number;

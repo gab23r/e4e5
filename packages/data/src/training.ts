@@ -6,7 +6,7 @@
  * here, possibly later: with its own id (an answer recorded twice counts once) and the time it was
  * given, so the same card is computed again.
  */
-import { recallOf, scheduleReview, turnOf, type Grade } from '@e4e5/core';
+import { recallOf, scheduleReview, turnOf, type Grade } from '@mansuba/core';
 import { and, asc, eq, gte, inArray } from 'drizzle-orm';
 import { DataError, type Db } from './db.js';
 import { ownRepertoire } from './repertoires.js';

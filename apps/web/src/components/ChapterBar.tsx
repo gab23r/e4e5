@@ -3,7 +3,7 @@
  * is open at a time (its moves are on the board), picked in a select. "Organiser les chapitres" (menu
  * of the page) opens the dialog organising them (order, pause, rename, move, delete, new chapter).
  */
-import type { Color } from '@e4e5/core';
+import type { Color } from '@mansuba/core';
 import type { ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, type ChapterInfo, type StoredMove } from '../api';

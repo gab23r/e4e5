@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { playUci, Repertoire, START_FEN, type RepMove } from '@e4e5/core';
+import { playUci, Repertoire, START_FEN, type RepMove } from '@mansuba/core';
 import { chapterLines, ordered, readingScript } from './readingScript';
 
 /** The moves of lines (UCI from the start), as a repertoire of `color`; `main` marks main moves. */

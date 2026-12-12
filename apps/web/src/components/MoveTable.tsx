@@ -1,4 +1,4 @@
-import { totalGames, type Color, type ExplorerResponse } from '@e4e5/core';
+import { totalGames, type Color, type ExplorerResponse } from '@mansuba/core';
 import { Fragment, useState, type ReactNode } from 'react';
 import { fmt, t } from '../i18n';
 import { Icon } from '../ui';

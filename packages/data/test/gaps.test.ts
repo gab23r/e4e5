@@ -3,7 +3,7 @@ import { createClient } from '@libsql/client';
 import { drizzle } from 'drizzle-orm/libsql';
 import { migrate } from 'drizzle-orm/libsql/migrator';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { playUci, START_FEN, type ExplorerResponse } from '@e4e5/core';
+import { playUci, START_FEN, type ExplorerResponse } from '@mansuba/core';
 import { createChapter, createRepertoire, gapsAnalysis, getChapter, saveLine, updateChapter, updateMove, type Db } from '../src/index.js';
 import * as schema from '../src/schema.js';
 import { users } from '../src/schema.js';

@@ -1,4 +1,4 @@
-import { countSummary, isRelearning, recallOf, type PreparedSummary, type RepertoireSummaryCounts } from '@e4e5/core';
+import { countSummary, isRelearning, recallOf, type PreparedSummary, type RepertoireSummaryCounts } from '@mansuba/core';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { api, type Me, type ReviewCard } from './api';

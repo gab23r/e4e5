@@ -1,6 +1,6 @@
 /**
  * The app's API, answered on this device by the local database with the shared data functions
- * (@e4e5/data). Answers go through JSON (dates as ISO strings).
+ * (@mansuba/data). Answers go through JSON (dates as ISO strings).
  *
  * One user, without login: its accounts on Lichess (linked by OAuth from the app, lichessLogin.ts)
  * and Chess.com are kept in the local database; its games are synced from the device, straight
@@ -9,7 +9,7 @@
  * The statistics (explorer, search at my level, missing moves) are read in the files downloaded
  * on the device (stats.ts) for the rating buckets of the settings.
  */
-import { fenKey, fullSearch, positionFromFen, REACH_STEPS, turnOf, type FullMove, type TotalsReader } from '@e4e5/core';
+import { fenKey, fullSearch, positionFromFen, REACH_STEPS, turnOf, type FullMove, type TotalsReader } from '@mansuba/core';
 import { keptSearch, KEEP_FROM_NODES } from './keptSearch';
 import {
   chapterMovesAt,
@@ -59,8 +59,8 @@ import {
   updateChapter,
   updateMove,
   updateRepertoire,
-} from '@e4e5/data';
-import { users } from '@e4e5/data/schema';
+} from '@mansuba/data';
+import { users } from '@mansuba/data/schema';
 import { eq } from 'drizzle-orm';
 import { ApiError, type Api, type Me } from '../api';
 import { LOCAL_USER, localDb } from './db';

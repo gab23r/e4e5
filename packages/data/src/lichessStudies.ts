@@ -8,7 +8,7 @@
  * With the user's Lichess token (scope study:read), Lichess also answers their private studies:
  * the answers are then kept apart, under that token.
  */
-import { pgnChapters, type Color, type PgnChapter } from '@e4e5/core';
+import { pgnChapters, type Color, type PgnChapter } from '@mansuba/core';
 import type { GameSources } from './gameSources.js';
 
 /** A study in a player's list (the API gives no likes, topics nor side). */

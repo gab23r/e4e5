@@ -21,10 +21,10 @@ importers:
       '@capacitor/core':
         specifier: ^8.6.2
         version: 8.6.2
-      '@e4e5/core':
+      '@mansuba/core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@e4e5/data':
+      '@mansuba/data':
         specifier: workspace:*
         version: link:../../packages/data
       '@sqlite.org/sqlite-wasm':
@@ -110,7 +110,7 @@ importers:
 
   packages/data:
     dependencies:
-      '@e4e5/core':
+      '@mansuba/core':
         specifier: workspace:*
         version: link:../core
       drizzle-orm:
@@ -132,7 +132,7 @@ importers:
 
   tools/stats:
     dependencies:
-      '@e4e5/core':
+      '@mansuba/core':
         specifier: workspace:*
         version: link:../../packages/core
       tsx:

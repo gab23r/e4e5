@@ -1,4 +1,4 @@
-package com.e4e5;
+package app.mansuba;
 
 import android.os.Bundle;
 import com.getcapacitor.BridgeActivity;

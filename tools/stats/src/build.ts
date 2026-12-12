@@ -35,7 +35,7 @@ import {
   zobristHalves,
   zobristOfFen,
   type CellCounts,
-} from '@e4e5/core';
+} from '@mansuba/core';
 import { bucketOf, monthEnd, monthUrl, readGames, sanMoves, speedOf } from './lichessGames.js';
 
 type Position = ReturnType<typeof positionFromFen>;

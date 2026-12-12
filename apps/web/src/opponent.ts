@@ -3,7 +3,7 @@
  * statistics it plays from (the most frequent moves there). By default the player of my level
  * (the level of the opening statistics, Paramètres); else the one chosen (settings `bot`).
  */
-import { RATING_BUCKETS } from '@e4e5/core';
+import { RATING_BUCKETS } from '@mansuba/core';
 import type { Me } from './api';
 import { bucketTop, explorerParams, useSettings } from './settings';
 

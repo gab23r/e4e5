@@ -1,4 +1,4 @@
-import { lichessStudyRef, pgnToMoves, trunkOf, type ChapterKind, type Color, type Thumbnail } from '@e4e5/core';
+import { lichessStudyRef, pgnToMoves, trunkOf, type ChapterKind, type Color, type Thumbnail } from '@mansuba/core';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -337,7 +337,7 @@ function MyStudies({ username, name, onOpen }: { username: string; name: string;
         <p className="muted small-text catalogue-note">
           {t('Vos études privées n’apparaissent pas ?', 'Your private studies are missing?')}{' '}
           <button type="button" className="link" onClick={relinkLichess}>
-            {t('Autoriser e4e5 à les lire sur Lichess', 'Let e4e5 read them on Lichess')}
+            {t('Autoriser mansuba à les lire sur Lichess', 'Let mansuba read them on Lichess')}
           </button>
         </p>
       )}

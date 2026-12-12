@@ -13,7 +13,7 @@ const assetList = (): Plugin => ({
 });
 
 export default defineConfig({
-  // Where the app is served: / (dev, mobile app), /e4e5/ on GitHub Pages (VITE_BASE).
+  // Where the app is served: / (dev, mobile app), / on mansuba.app too (VITE_BASE).
   base: process.env.VITE_BASE ?? '/',
   plugins: [react(), assetList()],
   // SQLite (local mode) loads its own .wasm file: left out of Vite's dependency pre-bundling.

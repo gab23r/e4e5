@@ -8,7 +8,7 @@
  * Answers still queued are replayed on the cards read from the server, so a refetch never brings
  * back a card answered offline.
  */
-import { recallOf, scheduleReview, type Grade } from '@e4e5/core';
+import { recallOf, scheduleReview, type Grade } from '@mansuba/core';
 import type { QueryClient } from '@tanstack/react-query';
 import { get, set } from 'idb-keyval';
 import { movedStore } from '../legacyNames';

@@ -1,4 +1,4 @@
-import { Repertoire, type Color } from '@e4e5/core';
+import { Repertoire, type Color } from '@mansuba/core';
 import type { RepertoireDetail, StoredMove } from './api';
 import { chapterRoot } from './chapters';
 import { readingScript } from './training/readingScript';

@@ -1,4 +1,4 @@
-import type { Color } from '@e4e5/core';
+import type { Color } from '@mansuba/core';
 
 /** A public Lichess study offered as a first repertoire (New repertoire, before anything is typed). */
 export interface StarterStudy {

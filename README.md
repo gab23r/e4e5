@@ -1,8 +1,8 @@
-# e4e5
+# mansuba
 
 Build and learn chess opening repertoires, with Lichess statistics at your level.
 
-**https://gab23r.github.io/e4e5/** — runs entirely in the browser (no account, no server): the
+**https://mansuba.app/** — runs entirely in the browser (no account, no server): the
 data stays on the device.
 
 - Repertoires made of chapters, like Lichess studies (a study becomes a repertoire, each chapter
@@ -68,15 +68,15 @@ Application explains it to users (with an install button where the browser offer
   `apps/web/public/icons/` (committed).
 
 Installing needs HTTPS (or localhost). To try it: `just build-pages`, then
-`VITE_BASE=/e4e5/ pnpm --filter web exec vite preview` and open it in Chrome. DevTools → Application shows the manifest and the service worker.
+`VITE_BASE=/ pnpm --filter web exec vite preview` and open it in Chrome. DevTools → Application shows the manifest and the service worker.
 
 ## Mobile app (Capacitor)
 
 The same web app, packaged with Capacitor (`apps/web/android`, `apps/web/ios`, app id
-`com.e4e5`). Data in SQLite on the device,
+`app.mansuba`). Data in SQLite on the device,
 games straight from Lichess and Chess.com (native HTTP, no CORS), statistics from the files per
 rating bucket downloaded in Paramètres, Lichess linked by OAuth through
-`com.e4e5://lichess-callback`. iOS 16.4 at least; Android 7 (API 24).
+`app.mansuba://lichess-callback`. iOS 16.4 at least; Android 7 (API 24).
 
 ```bash
 pnpm --filter web build:native   # web build, copied into android/ and ios/
@@ -105,7 +105,7 @@ pnpm --filter stats split --in stats.db --out stats-files [--min 50]
 
 `.github/workflows/pages.yml` builds the app (base `/<repository>/`) on every push to `main` that touches the app, adds the statistics files of the
 latest `stats-YYYY-MM` release under `/stats/`, and publishes it at
-https://gab23r.github.io/e4e5/. Locally: `just build-pages`.
+https://mansuba.app/. Locally: `just build-pages`.
 
 ## License
 

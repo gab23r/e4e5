@@ -1,5 +1,5 @@
 /** Chapters on the device: their names, and where a line or a position belongs. */
-import { fenKey, pathTo, playUci, positionFromFen, Repertoire, START_FEN, type Color, type PlayedMove } from '@e4e5/core';
+import { fenKey, pathTo, playUci, positionFromFen, Repertoire, START_FEN, type Color, type PlayedMove } from '@mansuba/core';
 import type { ChapterInfo, StoredMove } from './api';
 
 /** "Repertoire › Chapter", or the repertoire's name alone for its chapter of the same name. */

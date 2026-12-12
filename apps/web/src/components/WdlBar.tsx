@@ -1,4 +1,4 @@
-import type { Color } from '@e4e5/core';
+import type { Color } from '@mansuba/core';
 import { t } from '../i18n';
 
 const pct = (n: number, total: number) => (total ? (100 * n) / total : 0);

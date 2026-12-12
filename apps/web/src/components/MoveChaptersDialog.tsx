@@ -3,7 +3,7 @@
  * repertoires (like the chapters of a Lichess study). The training progress stays (the cards
  * belong to the positions, not to the repertoires).
  */
-import type { Color } from '@e4e5/core';
+import type { Color } from '@mansuba/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';

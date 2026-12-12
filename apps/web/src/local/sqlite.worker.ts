@@ -105,7 +105,7 @@ const opened = (async (): Promise<Ready> => {
   } catch (e) {
     // Another tab holds the database: refused rather than working on an empty copy.
     if (String(e).includes('NoModificationAllowedError') || String(e).includes('Access Handles')) {
-      return { ready: false, error: 'e4e5 est déjà ouvert dans un autre onglet.' };
+      return { ready: false, error: 'mansuba est déjà ouvert dans un autre onglet.' };
     }
     pool = null;
     db = new sqlite3.oo1.DB(':memory:', 'c');

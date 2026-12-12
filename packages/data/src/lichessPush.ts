@@ -10,7 +10,7 @@
  * Nothing is deleted on Lichess but that empty chapter; the chapters of the study the
  * repertoire does not have stay as they are. Lichess cannot rename a chapter through its API.
  */
-import { pgnToMoves, Repertoire, repertoireToPgn, type Color } from '@e4e5/core';
+import { pgnToMoves, Repertoire, repertoireToPgn, type Color } from '@mansuba/core';
 import type { Db } from './db.js';
 import type { GameSources } from './gameSources.js';
 import { getStudy, StudyError, type StudyDetail } from './lichessStudies.js';

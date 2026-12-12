@@ -1,4 +1,4 @@
-import { pgnToMoves } from '@e4e5/core';
+import { pgnToMoves } from '@mansuba/core';
 import { describe, expect, it } from 'vitest';
 import { planSync, type ExistingMove } from '../src/repertoireSync.js';
 

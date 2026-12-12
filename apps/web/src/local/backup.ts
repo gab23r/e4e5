@@ -7,6 +7,8 @@
  */
 import { localDb } from './db';
 
+// Storage names (this format, localStorage keys, databases) keep the app's former name e4e5:
+// invisible, and backups made before the rename restore as they are.
 const FORMAT = 'e4e5-backup';
 const VERSION = 1;
 
@@ -58,13 +60,13 @@ export async function exportBackup(): Promise<Backup> {
   return { format: FORMAT, version: VERSION, exportedAt: new Date().toISOString(), migrations, tables, localStorage: storage };
 }
 
-/** The backup as a file downloaded by the browser (e4e5-sauvegarde-2026-12-12.json). */
+/** The backup as a file downloaded by the browser (mansuba-sauvegarde-2026-12-12.json). */
 export async function downloadBackup(): Promise<void> {
   const backup = await exportBackup();
   const url = URL.createObjectURL(new Blob([JSON.stringify(backup)], { type: 'application/json' }));
   const a = document.createElement('a');
   a.href = url;
-  a.download = `e4e5-sauvegarde-${backup.exportedAt.slice(0, 10)}.json`;
+  a.download = `mansuba-sauvegarde-${backup.exportedAt.slice(0, 10)}.json`;
   document.body.append(a);
   a.click();
   a.remove();
@@ -77,9 +79,9 @@ export function parseBackup(text: string): Backup {
   try {
     data = JSON.parse(text) as Backup;
   } catch {
-    throw new Error('Ce fichier n’est pas une sauvegarde e4e5.');
+    throw new Error('Ce fichier n’est pas une sauvegarde mansuba.');
   }
-  if (data?.format !== FORMAT || typeof data.tables !== 'object') throw new Error('Ce fichier n’est pas une sauvegarde e4e5.');
+  if (data?.format !== FORMAT || typeof data.tables !== 'object') throw new Error('Ce fichier n’est pas une sauvegarde mansuba.');
   if (data.version > VERSION) throw new Error('Sauvegarde faite par une version plus récente de l’app : mettez l’app à jour.');
   return data;
 }

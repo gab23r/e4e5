@@ -1,4 +1,4 @@
-import { bucketsFor, RATING_BUCKETS, type Speed } from '@e4e5/core';
+import { bucketsFor, RATING_BUCKETS, type Speed } from '@mansuba/core';
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import type { Me } from './api';
 import { fmt, t } from './i18n';

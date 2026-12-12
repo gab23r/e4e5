@@ -3,7 +3,7 @@
  * prepared ones (green), actions (review now, ignore, Explorer), and a detail with the games.
  * Swipe on touch screens: right to review, left to ignore.
  */
-import { playSanOn, positionFromFen } from '@e4e5/core';
+import { playSanOn, positionFromFen } from '@mansuba/core';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { api, ApiError, type GamesReport, type InboxItem, type RepertoireSummary, type Results } from '../api';

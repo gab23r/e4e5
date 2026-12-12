@@ -4,7 +4,7 @@
  * mouse) on a row offers to rename, move to another repertoire or delete it. A tap opens it.
  * Under the list, a new chapter is named.
  */
-import type { Color } from '@e4e5/core';
+import type { Color } from '@mansuba/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { api, type ChapterInfo, type RepertoireDetail } from '../api';

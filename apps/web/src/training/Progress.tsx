@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { MATURE_DAYS } from './common';
-import type { TrainingPosition } from '@e4e5/core';
+import type { TrainingPosition } from '@mansuba/core';
 import type { Source } from './useTrainingSources';
 import { t } from '../i18n';
 import { Icon } from '../ui';

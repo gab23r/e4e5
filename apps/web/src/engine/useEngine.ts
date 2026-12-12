@@ -1,4 +1,4 @@
-import type { EngineLine } from '@e4e5/core';
+import type { EngineLine } from '@mansuba/core';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getEngine, stopEngine } from './stockfish';
 

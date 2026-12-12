@@ -19,7 +19,7 @@ import { cardsQuery } from '../offline/reviews';
 import { chapterForPosition, chapterRoot, playLine } from '../chapters';
 import { lastReading, readingOf } from '../readingProgress';
 import { lineMoves, lineProgress, linesInOrder, linesToStudy, nextUnread, todaysLines, type ChosenLine, type StudyLine } from '../newLine';
-import { pathTo, playUci, Repertoire, START_FEN } from '@e4e5/core';
+import { pathTo, playUci, Repertoire, START_FEN } from '@mansuba/core';
 import { moveText } from '../chessText';
 import { fmt, lang, t } from '../i18n';
 import { useTrainingSummary } from '../useTrainingSummary';

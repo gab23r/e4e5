@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the e4e5 logo (SVG + every PNG size) from one drawing.
+"""Generate the mansuba logo (SVG + every PNG size) from one drawing.
 
 A 4x4 board (files c-f, ranks 3-6) with two arrows on the e-file meeting in
 the center: e3->e4 for White, e6->e5 for Black.

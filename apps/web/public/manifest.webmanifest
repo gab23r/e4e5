@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "e4e5",
-  "short_name": "e4e5",
+  "name": "mansuba",
+  "short_name": "mansuba",
   "description": "Répertoires d’ouvertures aux échecs : préparation, statistiques Lichess à votre niveau, entraînement.",
   "lang": "fr",
   "start_url": "./",

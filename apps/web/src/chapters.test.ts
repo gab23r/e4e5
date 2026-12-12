@@ -1,8 +1,8 @@
-import { pgnToMoves } from '@e4e5/core';
+import { pgnToMoves } from '@mansuba/core';
 import { describe, expect, it } from 'vitest';
 import type { ChapterInfo, StoredMove } from './api';
 import { chapterForLine, playLine } from './chapters';
-import { START_FEN } from '@e4e5/core';
+import { START_FEN } from '@mansuba/core';
 
 const chapter = (id: string, name: string): ChapterInfo => ({ id, repertoireId: 'r', name, position: 0, startFen: null, active: true, lichessChapterId: null, createdAt: '' });
 const movesOf = (chapterId: string, pgn: string, from = 0): StoredMove[] =>

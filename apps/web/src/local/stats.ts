@@ -6,7 +6,7 @@
  * The files are listed in `index.json` at STATS_URL: next to the app on GitHub Pages, the project's
  * Pages elsewhere (mobile app, dev; VITE_STATS_URL at build time to change it).
  */
-import { countsFromRows, statsFromRows, zobristOfFen, type ExplorerResponse, type PositionTotals, type StoredStats, type TotalsReader } from '@e4e5/core';
+import { countsFromRows, statsFromRows, zobristOfFen, type ExplorerResponse, type PositionTotals, type StoredStats, type TotalsReader } from '@mansuba/core';
 import { isNative } from '../native';
 import { t } from '../i18n';
 import { localDb } from './db';

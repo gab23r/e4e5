@@ -3,7 +3,7 @@ import { createClient } from '@libsql/client';
 import { drizzle } from 'drizzle-orm/libsql';
 import { migrate } from 'drizzle-orm/libsql/migrator';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { Repertoire, repertoireToPgn } from '@e4e5/core';
+import { Repertoire, repertoireToPgn } from '@mansuba/core';
 import {
   addMove,
   createChapter,

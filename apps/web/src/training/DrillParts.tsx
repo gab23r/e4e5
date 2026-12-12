@@ -2,7 +2,7 @@
  * What sits under the board in both training modes ("Réviser" and "Se tester"), so that they
  * look and work the same: the line of the quiz, the end-of-line badge; the review's buttons.
  */
-import type { Color, RepMove } from '@e4e5/core';
+import type { Color, RepMove } from '@mansuba/core';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api';
 import { useLayoutEffect, useRef } from 'react';

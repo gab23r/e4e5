@@ -1,11 +1,11 @@
 /**
  * The app's database: SQLite in a worker (sqlite.worker.ts), seen
- * through Drizzle's sqlite-proxy driver, so the shared data functions (@e4e5/data) run on it
- * here. The schema comes from the migrations of @e4e5/data (packages/data/drizzle), replayed in order.
+ * through Drizzle's sqlite-proxy driver, so the shared data functions (@mansuba/data) run on it
+ * here. The schema comes from the migrations of @mansuba/data (packages/data/drizzle), replayed in order.
  * One user only: LOCAL_USER.
  */
-import * as schema from '@e4e5/data/schema';
-import type { Db } from '@e4e5/data';
+import * as schema from '@mansuba/data/schema';
+import type { Db } from '@mansuba/data';
 import { drizzle } from 'drizzle-orm/sqlite-proxy';
 import journal from '../../../../packages/data/drizzle/meta/_journal.json';
 import type { Method, Ready, Request, Response, StatsOp, StatsRequest } from './sqlite.worker';

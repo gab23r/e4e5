@@ -12,7 +12,7 @@
 import { rmSync, statSync } from 'node:fs';
 import { DatabaseSync, type StatementSync } from 'node:sqlite';
 import { parseArgs } from 'node:util';
-import { decodePositionCounts, encodePositionStats, type CellCounts, type PositionCounts } from '@e4e5/core';
+import { decodePositionCounts, encodePositionStats, type CellCounts, type PositionCounts } from '@mansuba/core';
 
 const { values: opts, positionals: inputs } = parseArgs({
   allowPositionals: true,

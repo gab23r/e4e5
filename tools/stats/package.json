@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@e4e5/core": "workspace:*",
+    "@mansuba/core": "workspace:*",
     "tsx": "^4.19.0"
   },
   "devDependencies": {

@@ -1,4 +1,4 @@
-import { START_FEN, type Color } from '@e4e5/core';
+import { START_FEN, type Color } from '@mansuba/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { readingOf } from '../readingProgress';

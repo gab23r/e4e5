@@ -1,4 +1,4 @@
-import type { ExplorerResponse } from '@e4e5/core';
+import type { ExplorerResponse } from '@mansuba/core';
 import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 const createdAt = () =>

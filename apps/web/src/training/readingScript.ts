@@ -7,7 +7,7 @@
  * A move reaching a position already read (a transposition) is shown, then the reading goes on
  * with the next variation: nothing is read twice, and a cycle cannot loop.
  */
-import type { Repertoire, RepMove } from '@e4e5/core';
+import type { Repertoire, RepMove } from '@mansuba/core';
 
 /** What the coach says at a step (the words are chosen by the page). */
 export type Say =

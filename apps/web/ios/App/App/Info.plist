@@ -2,15 +2,15 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- Back from Lichess OAuth (com.e4e5://lichess-callback, src/native.ts). -->
+	<!-- Back from Lichess OAuth (app.mansuba://lichess-callback, src/native.ts). -->
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>com.e4e5</string>
+			<string>app.mansuba</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>com.e4e5</string>
+				<string>app.mansuba</string>
 			</array>
 		</dict>
 	</array>
@@ -19,7 +19,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-        <string>e4e5</string>
+        <string>mansuba</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

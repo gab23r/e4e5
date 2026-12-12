@@ -1,5 +1,5 @@
 /*
- * Service worker of e4e5: makes the app installable and opens it without network.
+ * Service worker of mansuba: makes the app installable and opens it without network.
  *
  * - Pages (navigations): network first, the cached app shell (index.html) when offline.
  * - /assets/ (content-hashed names) and /stockfish/: cache first, fetched once.
@@ -10,10 +10,10 @@
  * request for one simply goes to the network). Bump VERSION to drop every cache.
  *
  * Paths are relative to the worker's scope: the app is served at / or under a base path
- * (GitHub Pages: /e4e5/).
+ * (e.g. /e4e5/ on gab23r.github.io).
  */
 const VERSION = 'v1';
-const CACHE = `e4e5-${VERSION}`;
+const CACHE = `mansuba-${VERSION}`;
 const BASE = new URL(self.registration.scope).pathname;
 const SHELL = `${BASE}index.html`;
 const under = (path, dir) => path.startsWith(BASE + dir);
@@ -26,8 +26,8 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      // Also the caches of the app's former name (tabiya-…).
-      .then((keys) => Promise.all(keys.filter((k) => (k.startsWith('e4e5-') || k.startsWith('tabiya-')) && k !== CACHE).map((k) => caches.delete(k))))
+      // Also the caches of the app's former names (e4e5-…, tabiya-…).
+      .then((keys) => Promise.all(keys.filter((k) => (k.startsWith('mansuba-') || k.startsWith('e4e5-') || k.startsWith('tabiya-')) && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });

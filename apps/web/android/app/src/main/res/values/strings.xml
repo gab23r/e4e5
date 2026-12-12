@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">e4e5</string>
-    <string name="title_activity_main">e4e5</string>
-    <string name="package_name">com.e4e5</string>
-    <string name="custom_url_scheme">com.e4e5</string>
+    <string name="app_name">mansuba</string>
+    <string name="title_activity_main">mansuba</string>
+    <string name="package_name">app.mansuba</string>
+    <string name="custom_url_scheme">app.mansuba</string>
 </resources>

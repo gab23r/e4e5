@@ -6,7 +6,7 @@
  * searches are kept, a few dozen positions). The key holds the statistics' build and the version of
  * the search: new statistics or another search, the old entries are dropped.
  */
-import type { Color, FullMove } from '@e4e5/core';
+import type { Color, FullMove } from '@mansuba/core';
 
 /** Change when the search's results change (its options, its model). */
 const VERSION = 1;

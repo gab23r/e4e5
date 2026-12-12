@@ -1,4 +1,4 @@
-import type { Color, EngineLine, PlayedMove } from '@e4e5/core';
+import type { Color, EngineLine, PlayedMove } from '@mansuba/core';
 import { ApiError, type BestMovesResponse, type Stats, type StatsMeta } from '../api';
 import { locale, t } from '../i18n';
 import { rangeLabel, speedsLabel } from '../settings';

@@ -1,4 +1,4 @@
-import { formatScore, totalGames, type Color, type EngineLine, type ExplorerResponse, type PlayedMove } from '@e4e5/core';
+import { formatScore, totalGames, type Color, type EngineLine, type ExplorerResponse, type PlayedMove } from '@mansuba/core';
 import { San } from './Nag';
 import { WdlBar } from './WdlBar';
 import { Fragment, useEffect, useState } from 'react';

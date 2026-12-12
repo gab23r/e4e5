@@ -1,4 +1,4 @@
-import type { RepMove } from '@e4e5/core';
+import type { RepMove } from '@mansuba/core';
 import { createElement } from 'react';
 import type { DrawShape } from 'chessground/draw';
 import type { Key } from 'chessground/types';

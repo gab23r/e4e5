@@ -10,7 +10,7 @@ Mobile web first. The same React app ships as an installable PWA (GitHub Pages) 
 
 ## Users
 
-Club players rated roughly 1200–2000 who play online on Lichess and/or Chess.com. They know the rules and a few openings, and want to stop losing early because they forget their lines or meet moves they never prepared. They use e4e5 mostly on a phone, in short sessions (commute, before a game, a few minutes a day), often one-handed.
+Club players rated roughly 1200–2000 who play online on Lichess and/or Chess.com. They know the rules and a few openings, and want to stop losing early because they forget their lines or meet moves they never prepared. They use mansuba mostly on a phone, in short sessions (commute, before a game, a few minutes a day), often one-handed.
 
 ## Product Purpose
 
@@ -41,7 +41,7 @@ Preparation at your real level. Lines, bot replies, and gap findings are driven 
 
 ## Brand Commitments
 
-- Name: e4e5. Licence GPL-3.0.
+- Name: mansuba. Licence GPL-3.0.
 - Statistics are always labelled as Lichess data for a stated rating range (e.g. "Lichess players rated X–Y"); no automatic Chess.com→Lichess rating conversion.
 
 ## Evidence on Hand

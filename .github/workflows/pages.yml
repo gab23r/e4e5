@@ -41,7 +41,8 @@ jobs:
       - run: pnpm install --frozen-lockfile --filter web...
       - name: Build the app (static)
         env:
-          VITE_BASE: /${{ github.event.repository.name }}/
+          # Served at the root of its own domain (mansuba.app, set in Settings › Pages).
+          VITE_BASE: /
         run: |
           pnpm --filter web --fail-if-no-match build
           mkdir -p site

@@ -8,7 +8,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import type { DrawShape } from 'chessground/draw';
 import type { Key } from 'chessground/types';
-import { playUci } from '@e4e5/core';
+import { playUci } from '@mansuba/core';
 import { api, type ReviewError } from '../api';
 import { Board } from '../components/Board';
 import { San } from '../components/Nag';

@@ -5,7 +5,7 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import type { Color } from '@e4e5/core';
+import type { Color } from '@mansuba/core';
 import { api, type ChapterMoveHere } from '../api';
 import { chapterLabel } from '../chapters';
 import { lang, t } from '../i18n';

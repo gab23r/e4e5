@@ -1,5 +1,5 @@
 import { translateError } from './i18n';
-import type { Color, ExplorerResponse, FsrsCard, Grade, RepertoireSummaryCounts, PgnChapter, RepMove, SuggestedMove } from '@e4e5/core';
+import type { Color, ExplorerResponse, FsrsCard, Grade, RepertoireSummaryCounts, PgnChapter, RepMove, SuggestedMove } from '@mansuba/core';
 
 /** Training mode of an answer: Réviser or Se tester. */
 export type TrainingMode = 'review' | 'test';
@@ -42,7 +42,7 @@ export class ApiError extends Error {
     message: string,
     public body: Record<string, unknown> = {},
   ) {
-    // Messages of @e4e5/data are in French.
+    // Messages of @mansuba/data are in French.
     super(translateError(message));
   }
 }
@@ -129,7 +129,7 @@ export interface ImportResult {
   games: number; added: number; duplicates: number; unreachable: number; errors: string[];
 }
 
-/** A study in a Lichess player's list (@e4e5/data lichessStudies.ts; no likes, topics nor side). */
+/** A study in a Lichess player's list (@mansuba/data lichessStudies.ts; no likes, topics nor side). */
 export interface LichessStudyListItem {
   id: string;
   name: string;
@@ -145,7 +145,7 @@ export interface LichessStudy {
   chapters: (PgnChapter & { id?: string })[];
 }
 
-/** A sync of a repertoire from its Lichess study, chapter by chapter (@e4e5/data studySync.ts). */
+/** A sync of a repertoire from its Lichess study, chapter by chapter (@mansuba/data studySync.ts). */
 export interface StudySyncPlan {
   /** Chapters of the app with their chapter of the study, and what updating them changes. */
   matched: {
@@ -181,7 +181,7 @@ export interface StudySyncResult {
   chaptersRemoved: number;
 }
 
-/** A push of a repertoire to its Lichess study (@e4e5/data lichessPush.ts). */
+/** A push of a repertoire to its Lichess study (@mansuba/data lichessPush.ts). */
 export interface PushPlan {
   studyId: string | null;
   studyName: string | null;

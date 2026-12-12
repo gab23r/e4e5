@@ -15,7 +15,7 @@ import {
   trainingPositionsFrom,
   type PreparedSummary,
   type TrainingPosition,
-} from '@e4e5/core';
+} from '@mansuba/core';
 import type { RepertoireDetail, StoredMove } from '../api';
 
 const trained = new WeakMap<RepertoireDetail, Map<string, { moves: StoredMove[]; graph: Repertoire }>>();

@@ -4,7 +4,7 @@
  * back to each variation (training/readingScript.ts); the line as a strip of moves, the options
  * of the next move, the repertoire's own comment of each move; a quiz; editing as in the editor.
  */
-import { pathTo, playUci, Repertoire, START_FEN, type PlayedMove, type RepMove } from '@e4e5/core';
+import { pathTo, playUci, Repertoire, START_FEN, type PlayedMove, type RepMove } from '@mansuba/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';

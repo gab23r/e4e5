@@ -25,4 +25,4 @@ export const analyseInLichessApp = async (pgn: string): Promise<boolean> => {
 };
 
 /** The app's address Lichess sends back to after OAuth (declared in the Android and iOS projects). */
-export const NATIVE_CALLBACK = 'com.e4e5://lichess-callback';
+export const NATIVE_CALLBACK = 'app.mansuba://lichess-callback';

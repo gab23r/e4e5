@@ -1,4 +1,4 @@
-import { positionFromFen, START_FEN } from '@e4e5/core';
+import { positionFromFen, START_FEN } from '@mansuba/core';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';

@@ -1,4 +1,4 @@
-import type { Color } from '@e4e5/core';
+import type { Color } from '@mansuba/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';

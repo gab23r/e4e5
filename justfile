@@ -34,4 +34,4 @@ db-generate:
 
 # The GitHub Pages version in apps/web/dist, as the Pages workflow builds it
 build-pages:
-    VITE_BASE=/e4e5/ pnpm --filter web build
+    VITE_BASE=/ pnpm --filter web build

@@ -1,4 +1,4 @@
-import { groupLines, isRelearning, moveBetween, totalGames, recallOf, reviewLines, underShaky, type Repertoire, type RepMove, type TrainingPosition } from '@e4e5/core';
+import { groupLines, isRelearning, moveBetween, totalGames, recallOf, reviewLines, underShaky, type Repertoire, type RepMove, type TrainingPosition } from '@mansuba/core';
 import type { Key } from 'chessground/types';
 import type { DrawShape } from 'chessground/draw';
 import { useEffect, useMemo, useRef, useState } from 'react';

@@ -1,4 +1,4 @@
-import { formatScore, type Color, type EngineLine } from '@e4e5/core';
+import { formatScore, type Color, type EngineLine } from '@mansuba/core';
 import { useRef } from 'react';
 import { t } from '../i18n';
 

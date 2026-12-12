@@ -4,17 +4,17 @@
  *
  * The page goes to Lichess and comes back to /lichess-callback (LichessCallback page) with a
  * code, exchanged here for the token. In the mobile app, Lichess opens in the system browser and
- * comes back to the app's own address (com.e4e5://lichess-callback), handed to the same page by
+ * comes back to the app's own address (app.mansuba://lichess-callback), handed to the same page by
  * listenForLichessCallback.
  */
-import { exchangeCode, linkLichess, PUBLIC_SOURCES } from '@e4e5/data';
+import { exchangeCode, linkLichess, PUBLIC_SOURCES } from '@mansuba/data';
 import { Browser } from '@capacitor/browser';
 import { App } from '@capacitor/app';
 import { isNative, NATIVE_CALLBACK } from '../native';
 import { LOCAL_USER, localDb } from './db';
 import { t } from '../i18n';
 
-const CLIENT_ID = 'e4e5';
+const CLIENT_ID = 'mansuba';
 const KEY = 'e4e5.lichess-oauth';
 
 const b64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');

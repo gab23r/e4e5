@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ExplorerResponse } from '@e4e5/core';
+import type { ExplorerResponse } from '@mansuba/core';
 import { listedMoves } from './LevelTable';
 
 /** [uci, white wins, draws, black wins] */

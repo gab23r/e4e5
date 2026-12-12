@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { FullMove } from '@e4e5/core';
+import type { FullMove } from '@mansuba/core';
 import { keptSearch } from './keptSearch';
 
 const move = (san: string, line = 30): FullMove => ({ uci: 'e2e4', san, games: 100, direct: 0.5, score: 0.6, line: Array.from({ length: line }, () => ({ uci: 'e2e4', san })) });

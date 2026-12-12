@@ -1,5 +1,5 @@
 /* ============================================================================================
-   e4e5 — design tokens and base styles. Mobile first: base rules are for phones, the
+   mansuba — design tokens and base styles. Mobile first: base rules are for phones, the
    `min-width: 900px` blocks widen the layout for laptops.
    ============================================================================================ */
 :root {
@@ -171,7 +171,7 @@ button.link:hover { background: var(--surface-3); }
   :root { --rail-w: 224px; }
   .appbar { padding: 18px 12px 14px; }
   .brand { justify-content: flex-start; padding: 0 10px 20px; }
-  .brand::after { content: 'e4e5'; font-size: 1.15rem; font-weight: 800; letter-spacing: -0.01em; }
+  .brand::after { content: 'mansuba'; font-size: 1.15rem; font-weight: 800; letter-spacing: -0.01em; }
   .appnav a, .appbar-settings { flex-direction: row; gap: 12px; padding: 0 12px; min-height: 44px; font-size: 0.95rem; text-align: left; }
   .appnav .tab-badges { position: static; margin-left: auto; }
   .appbar-settings .appnav-label { display: inline; }

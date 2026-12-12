@@ -13,7 +13,7 @@ import {
   type GameAnalysis,
   type GapCandidate,
   type PlayedMove,
-} from '@e4e5/core';
+} from '@mansuba/core';
 import type { Db } from './db.js';
 import { repertoireGraphs } from './repertoires.js';
 import { games } from './schema.js';

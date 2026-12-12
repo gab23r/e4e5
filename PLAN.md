@@ -1,4 +1,4 @@
-# e4e5: plan
+# mansuba: plan
 
 A web app to build and learn chess opening repertoires. It runs on the device, without a server
 (since 2026-11-25): accounts, sessions and the server's explorer proxy below are history.
@@ -113,7 +113,7 @@ Planned: `review_cards` (FSRS state per user move), `game_syncs`, `inbox_items`.
   and, with my games only, my recent games in the position (a click replays the game on the board).
 - [ ] **6. Polish**: search/jump to position, mobile
   layout, PWA, sharing a repertoire with a friend (read-only link / copy).
-- [x] **7. Hosting**: GitHub Pages (https://gab23r.github.io/e4e5/), the app without a server
+- [x] **7. Hosting**: GitHub Pages (https://mansuba.app/), the app without a server
   (local mode: data on the device), with the statistics files under `/stats/`; the Android and iOS
   apps (Capacitor) the same way. The server (`apps/server`, Docker) was removed on 2026-11-25.
 

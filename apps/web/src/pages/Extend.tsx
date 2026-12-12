@@ -14,7 +14,7 @@ import type { Key } from 'chessground/types';
 import { Board } from '../components/Board';
 import { chapterForPosition } from '../chapters';
 import { moveText } from '../chessText';
-import type { Color } from '@e4e5/core';
+import type { Color } from '@mansuba/core';
 import { api, ApiError, type Gap, type Me } from '../api';
 import { LEVEL_STEPS, useBestMoves, useLevelDepth } from '../components/BestMoves';
 import { ExplorerPanel } from '../components/ExplorerPanel';

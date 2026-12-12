@@ -1,4 +1,4 @@
-import { RATING_BUCKETS } from '@e4e5/core';
+import { RATING_BUCKETS } from '@mansuba/core';
 import { t } from '../i18n';
 import { rangeLabel, useSettings } from '../settings';
 
