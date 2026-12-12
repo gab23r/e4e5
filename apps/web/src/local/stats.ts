@@ -15,7 +15,7 @@ import type { StatsFile } from './sqlite.worker';
 export type { StatsFile };
 
 /** GitHub Pages of the project (workflows stats.yml and pages.yml). */
-const PAGES_STATS = 'https://gab23r.github.io/e4e5/stats';
+const PAGES_STATS = 'https://mansuba.app/stats';
 const STATS_URL =
   (import.meta.env.VITE_STATS_URL as string | undefined)?.replace(/\/$/, '') ??
   // The mobile app and dev: the project's Pages; the build for Pages: next to the app.

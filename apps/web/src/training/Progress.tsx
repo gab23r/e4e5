@@ -51,8 +51,9 @@ export function Progress({ rows }: { rows: ProgressRow[] }) {
                     </span>
                   )}
                 </span>
-                <span className="progress-pct">
-                  {total ? Math.round((100 * learnt) / total) : 0} %
+                {/* The number that says how ready it is: well known (FSRS), not merely learnt once. */}
+                <span className={`progress-pct${known === 0 ? ' none' : ''}`} title={t(`Bien sue : prochaine révision dans ${MATURE_DAYS} jours ou plus`, `Well known: next review in ${MATURE_DAYS} days or more`)}>
+                  {t(`${total ? Math.round((100 * known) / total) : 0} % bien sues`, `${total ? Math.round((100 * known) / total) : 0}% well known`)}
                   {r.to && <Icon name="chevron" size={16} />}
                 </span>
               </div>
@@ -66,8 +67,7 @@ export function Progress({ rows }: { rows: ProgressRow[] }) {
                 <span className="known" style={{ width: pct(known) }} />
               </div>
               <div className="progress-numbers muted">
-                <span>{t(`${learnt} apprises sur ${total}`, `${learnt} learnt of ${total}`)}</span>
-                <span title={t(`Prochaine révision dans ${MATURE_DAYS} jours ou plus`, `Next review in ${MATURE_DAYS} days or more`)}>{t(`${known} bien sues`, `${known} well known`)}</span>
+                <span>{t(`${learnt} positions apprises sur ${total}`, `${learnt} of ${total} positions learnt`)}</span>
               </div>
             </>
           );

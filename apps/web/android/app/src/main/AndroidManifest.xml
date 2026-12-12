@@ -46,4 +46,9 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- The Lichess app, sent PGNs to analyse (LichessAppPlugin). -->
+    <queries>
+        <package android:name="org.lichess.mobileV2" />
+    </queries>
 </manifest>

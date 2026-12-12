@@ -127,13 +127,56 @@ button.link:hover { background: var(--surface-3); }
 .tabbar a.active { color: var(--accent-text); }
 /* Repertoire editor: no tab bar (left with the back button). */
 .shell.no-tabbar { --tabbar-h: 0px; }
+.appbar-settings { display: none; }
+/*
+ * Laptop: the app bar becomes a rail down the left edge, always in view. Narrow laptops: a slim
+ * rail, the icon over its label (the phone's tab bar standing up); wide screens: icon and label
+ * side by side, the badges at the end of the row. The page takes the rest of the width.
+ */
 @media (min-width: 900px) {
-  .appnav { display: flex; gap: 4px; margin-left: 24px; }
-  .appnav a { color: var(--text-2); font-weight: 600; padding: 7px 12px; border-radius: var(--radius-sm); }
-  .appnav a:hover { background: var(--surface-2); text-decoration: none; color: var(--text); }
-  .appnav a.active { color: var(--text); background: var(--surface-2); }
+  :root { --rail-w: 92px; --appbar-h: 0px; }
+  .shell { display: grid; grid-template-columns: var(--rail-w) minmax(0, 1fr); grid-template-rows: auto 1fr; align-items: start; }
+  .shell > :not(.appbar) { grid-column: 2; }
+  .shell > .page { grid-row: 2; align-self: stretch; }
+  .appbar {
+    grid-column: 1; grid-row: 1 / span 3; position: sticky; top: 0; height: 100dvh;
+    flex-direction: column; align-items: stretch; gap: 4px; padding: 14px 8px 12px;
+    border-bottom: 0; border-right: 1px solid rgba(255, 255, 255, 0.06);
+  }
+  .appbar-slot { display: none; }
+  .brand { justify-content: center; padding: 2px 0 14px; }
+  .brand-mark { width: 36px; height: 36px; border-radius: 9px; }
+  .appnav { display: flex; flex-direction: column; gap: 2px; }
+  .appnav a, .appbar-settings {
+    position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px;
+    padding: 10px 2px 9px; border-radius: var(--radius); color: var(--muted); font-size: 0.72rem; font-weight: 650; text-align: center;
+    transition: background 0.12s, color 0.12s;
+  }
+  .appnav a:hover, .appbar-settings:hover { background: var(--surface-2); color: var(--text); text-decoration: none; }
+  .appnav a.active, .appbar-settings.active { background: var(--surface-2); color: var(--text); }
+  .appnav a.active svg, .appbar-settings.active svg { color: var(--accent-text); }
+  .appnav .tab-badges { position: absolute; top: 4px; left: calc(50% + 6px); display: flex; gap: 2px; }
+  .appnav .tab-badge { margin: 0; }
+  .appbar-streak { align-self: center; font-weight: 700; font-size: 0.85rem; padding: 4px 0; }
+  .appbar-settings { display: flex; }
+  .appbar > .menu { align-self: center; margin-top: 6px; position: static; }
+  /* The account's menu opens beside the rail (its containing block), from its foot upwards. */
+  .appbar > .menu .menu-list { top: auto; bottom: 12px; right: auto; left: calc(100% + 8px); }
+  /* Slim rail: the settings by their icon alone (the word does not fit). */
+  .appbar-settings .appnav-label { display: none; }
   .tabbar { display: none; }
-  .page { padding-bottom: 48px; }
+  .page { padding: 24px var(--page-pad) 48px; }
+}
+@media (min-width: 1280px) {
+  :root { --rail-w: 224px; }
+  .appbar { padding: 18px 12px 14px; }
+  .brand { justify-content: flex-start; padding: 0 10px 20px; }
+  .brand::after { content: 'e4e5'; font-size: 1.15rem; font-weight: 800; letter-spacing: -0.01em; }
+  .appnav a, .appbar-settings { flex-direction: row; gap: 12px; padding: 0 12px; min-height: 44px; font-size: 0.95rem; text-align: left; }
+  .appnav .tab-badges { position: static; margin-left: auto; }
+  .appbar-settings .appnav-label { display: inline; }
+  .appbar-streak { align-self: flex-start; padding: 4px 12px; }
+  .appbar > .menu { align-self: flex-start; margin: 8px 0 0 8px; }
 }
 
 /* --- Page header ------------------------------------------------------------------------------ */
@@ -557,7 +600,8 @@ button.badge:focus-visible { outline: 2px solid currentColor; outline-offset: 1p
 .progress-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 16px; }
 .progress-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
 .progress-name { font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.progress-pct { font-weight: 700; color: var(--accent-text); font-variant-numeric: tabular-nums; }
+.progress-pct { font-weight: 700; color: var(--accent-text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.progress-pct.none { color: var(--text-2); }
 .progress-bar { position: relative; height: 8px; border-radius: 4px; background: var(--surface-3); overflow: hidden; }
 .progress-bar > span { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; }
 .progress-bar .learnt { background: color-mix(in srgb, var(--accent-text) 45%, var(--surface-3)); }
@@ -1652,3 +1696,133 @@ a.card.study-line { position: relative; display: flex; align-items: center; gap:
 .mistake-text { margin: 10px 0 4px; font-size: 0.95rem; line-height: 1.5; }
 .mistakes-empty { margin-top: 12px; }
 @media (max-width: 899px) { .page:has(.mistake-actions) { padding-bottom: calc(var(--tabbar-h) + 84px + env(safe-area-inset-bottom)); } }
+
+/* ============================================================================================
+   Laptop layouts (≥ 900px, beside the rail). The phone's screens stand up: a board as large as
+   the window's height allows with a side column of its full height (the line, what to do, the
+   buttons at its foot, as on Lichess), the lists in grids, the face-à-face side by side.
+   ============================================================================================ */
+@media (min-width: 900px) {
+  :root {
+    --side-w: clamp(320px, 28vw, 420px);
+    --board-gap: 28px;
+    /* The page's usable width (window minus the rail and margins; a scrollbar's room kept). */
+    --main-w: min(100vw - var(--rail-w) - 2 * var(--page-pad) - 16px, 1400px - 2 * var(--page-pad));
+    --board-fit-w: calc(var(--main-w) - var(--side-w) - var(--board-gap));
+  }
+  .page:has(.reading, .play-screen, .editor) { max-width: 1400px; }
+
+  /* --- Apprendre / the repertoire (pages/Reading.tsx): chapter bar and board left; the moves, the
+     analysis and ◀ ▶ right, ▶ level with the board's foot. ----------------------------------- */
+  .page:has(.reading) { padding-bottom: 24px; }
+  .reading {
+    --board: max(320px, min(100dvh - 172px, var(--board-fit-w), 880px));
+    display: grid; grid-template-columns: var(--board) minmax(0, var(--side-w)); grid-template-rows: auto auto auto 1fr auto;
+    column-gap: var(--board-gap); justify-content: center; align-items: start;
+  }
+  .reading > .page-header { grid-column: 1 / -1; }
+  .reading > :is(p.muted, p.error) { grid-column: 1 / -1; }
+  .reading-body { display: contents; }
+  .reading-bar { grid-column: 1; grid-row: 2; }
+  .reading-board { grid-column: 1; grid-row: 3 / span 3; width: var(--board); margin: 0; }
+  .reading-text, .reading-text.panel { grid-column: 2; grid-row: 2 / span 2; margin: 0; }
+  .reading-analysis { grid-column: 2; grid-row: 4; margin: 12px 0 0; min-width: 0; }
+  .reading-nav { grid-column: 2; grid-row: 5; align-self: end; position: static; margin: 12px 0 0; padding: 0; background: none; }
+  .reading-nav button { max-width: none; }
+  /* Without the analysis, the moves' card runs down to ◀ ▶: a pane of its own, not a floating box. */
+  .reading:not(:has(.reading-analysis)) .reading-text.panel { grid-row: 2 / span 3; align-self: stretch; }
+
+  /* --- Explorer: the board left, ◀ ▶ under it; the line and the statistics right. ------------- */
+  .editor:not(.play-screen) {
+    --board: max(320px, min(100dvh - 172px, var(--board-fit-w), 880px));
+    grid-template-columns: var(--board) minmax(0, var(--side-w)); grid-template-rows: auto auto 1fr auto;
+    gap: 0 var(--board-gap); justify-content: center; align-items: start;
+  }
+  .editor:not(.play-screen) > .editor-board { display: contents; }
+  .editor:not(.play-screen) > .editor-board > .opening-name { grid-column: 1; grid-row: 1; padding: 0 0 6px 20px; }
+  .editor:not(.play-screen) > .editor-board > .board-row { grid-column: 1; grid-row: 2 / span 2; }
+  .editor:not(.play-screen) > .editor-board > .nav { grid-column: 1; grid-row: 4; margin-top: 10px; padding-left: 20px; }
+  .editor:not(.play-screen) > .editor-side { grid-column: 2; grid-row: 1 / span 2; }
+  .editor:not(.play-screen) > .editor-board > .level-lines { grid-column: 2; grid-row: 3 / span 2; margin: 12px 0 0; }
+
+  /* --- Réviser / Apprendre / against the bot (training/ReviewMode.tsx, PlayMode.tsx): the board
+     left; right, from the top: the repertoire (or the bot talking), the line, what happened, and
+     the actions at the foot as real buttons. The overlays stay on the board's area. ------------- */
+  .training:has(.play-screen) .mode-hint { display: none; }
+  .editor.play-screen {
+    --board: max(320px, min(100dvh - 128px, var(--board-fit-w), 880px));
+    display: grid; grid-template-columns: var(--board) minmax(0, var(--side-w)); grid-template-rows: auto auto auto auto auto 1fr auto;
+    gap: 0 var(--board-gap); justify-content: center; align-items: start; position: relative;
+  }
+  .play-screen > .editor-board { display: contents; }
+  .play-screen > .editor-board > :not(.board-frame, .alt-bubble, .line-done, .pause-overlay, .board-games) { grid-column: 2; margin: 0 0 10px; padding-left: 0; padding-right: 0; min-width: 0; }
+  .play-screen > .editor-board > .board-frame { grid-column: 1; grid-row: 1 / -1; }
+  .play-screen > .editor-board > :is(.alt-bubble, .line-done, .pause-overlay) { grid-column: 1; grid-row: 1 / -1; }
+  .play-screen > .editor-board > .board-games { grid-column: 2; grid-row: 1; top: 3px; right: 0; }
+  .play-screen > .editor-board > .board-rep { font-size: 1.1rem; line-height: 1.35; white-space: normal; padding-top: 0; }
+  .play-screen > .editor-board > .board-rep .board-rep-chapter { display: block; font-size: 0.95rem; }
+  .play-screen > .editor-board > .opening-name { font-size: 0.85rem; }
+  .play-screen > .editor-board > :is(.quiz-row, .quiz-line) { padding: 10px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+  .play-screen > .editor-board > .bot-talk { min-height: 0; padding-bottom: 6px; }
+  .play-screen > .play-actions {
+    grid-column: 2; grid-row: -2 / -1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
+    gap: 8px; margin: 12px 0 0; padding: 0;
+  }
+  .play-screen > .play-actions button {
+    max-width: none; min-height: 72px; gap: 6px; font-size: 0.85rem;
+    background: var(--surface); border: 1px solid var(--border); box-shadow: var(--card-shadow);
+  }
+  .play-screen > .play-actions button:hover:not(:disabled) { background: var(--surface-2); border-color: var(--border-strong); }
+  .play-screen > .play-actions button.go { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .play-screen > .play-actions button.go:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+
+  /* --- Répertoires: the repertoires as cards side by side (two per row on wide screens). -------- */
+  .narrow-page:has(.rep-list) { max-width: 1180px; }
+  .rep-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 480px), 1fr)); gap: 14px; background: none; border: 0; box-shadow: none; overflow: visible; }
+  .rep-list > .rep-row { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); box-shadow: var(--card-shadow); padding: 12px; }
+  .rep-list > .rep-row:hover { background: var(--surface-2); border-color: var(--border-strong); }
+  .rep-toolbar { flex-wrap: nowrap; margin-bottom: 8px; }
+  .rep-toolbar .rep-search { flex: 1 1 auto; }
+  .rep-toolbar .tabs { flex: 0 0 auto; min-width: 380px; }
+}
+
+/* Réviser's screen, everything done, wide: the moment and the ways on left, where each repertoire
+   stands right (a card), the mistakes under it. */
+@media (min-width: 1100px) {
+  .training:has(.review-home) { max-width: 1080px; margin: 0 auto; }
+  .review-home {
+    max-width: none; display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); grid-template-rows: auto auto 1fr;
+    column-gap: 48px; row-gap: 20px; align-items: start; padding-top: 12px;
+  }
+  .review-home > * { grid-column: 2; }
+  .review-home > .review-home-hero { grid-column: 1; grid-row: 1; padding-top: 28px; }
+  .review-home > .review-more { grid-column: 1; grid-row: 2; position: static; padding: 0; background: none; }
+  .review-home > .progress { grid-row: 1 / span 3; padding: 20px 22px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--card-shadow); }
+  .review-home .review-play { margin-top: 0; }
+
+  /* Répertoires, both colours shown: White and Black side by side, a column each. */
+  .narrow-page:has(.rep-list) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; align-items: start; }
+  .narrow-page:has(.rep-list) > :not(section) { grid-column: 1 / -1; }
+  .narrow-page:has(.rep-list) > section:only-of-type { grid-column: 1 / -1; }
+  .narrow-page:has(.rep-list) > section:not(:only-of-type) .rep-list { grid-template-columns: minmax(0, 1fr); }
+
+  /* Jouer: the face-à-face side by side, the opponent left in their colour, me right, VS on the seam. */
+  .play-page { max-width: 1080px; }
+  .versus { max-width: none; flex-direction: row; min-height: min(600px, calc(100dvh - 160px)); }
+  .versus-them { flex: 1.2; justify-content: flex-start; gap: 24px; padding: 0 0 18px; background: linear-gradient(160deg, color-mix(in srgb, var(--bot) 36%, var(--surface)) 0%, color-mix(in srgb, var(--bot) 16%, var(--surface)) 100%); }
+  .versus-who { margin-top: auto; }
+  .versus-who .bot-avatar { width: 160px; height: 160px; }
+  .versus-name { margin-top: 18px; font-size: 2.6rem; }
+  .versus-level { font-size: 1rem; }
+  .versus-plays { font-size: 0.92rem; }
+  .versus-roster { margin-top: auto; padding: 4px 16px; }
+  .roster-option .bot-avatar { width: min(48px, 100%); }
+  .roster-auto { width: calc(min(48px, 100%) - 4px); }
+  .roster-elo { font-size: 0.76rem; }
+  .versus-seam { width: 0; height: auto; }
+  .versus-seam span { top: 50%; left: 0; width: 52px; height: 52px; font-size: 0.95rem; }
+  .versus-you { flex: 1; justify-content: center; gap: 14px; padding: 40px 40px 36px 52px; }
+  .versus-me strong { font-size: 1.2rem; }
+  .versus-me-mark { width: 40px; height: 40px; font-size: 1rem; }
+  .versus-cta { margin-top: 18px; }
+}

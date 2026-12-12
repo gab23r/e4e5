@@ -25,6 +25,7 @@ import { listedMoves } from '../components/LevelTable';
 import { useTableEngine } from '../engine/useEngine';
 import { moveNag } from '../components/Nag';
 import { t } from '../i18n';
+import { analyseInLichessApp, isAndroid } from '../native';
 import { explorerParams, rangeLabel, useSettings } from '../settings';
 import { chapterLines, ordered, readingScript, type ChapterLine, type Step } from '../training/readingScript';
 import { LineStrip } from '../components/LineStrip';
@@ -868,8 +869,9 @@ export function Reading({ me }: { me: Me }) {
         label: t('Voir dans l’Explorer', 'See in the Explorer'),
         to: `/explorer?${new URLSearchParams({ line: [...lead, ...boardLine].map((x) => x.uci).join(','), ...(data.color === 'black' ? { color: 'black' } : {}) })}`,
       });
-    // The position after this move on Lichess's analysis board (a new tab): the line from the
-    // initial position when known (its moves listed there), else the position alone.
+    // The position after this move on Lichess's analysis board: the line from the initial position
+    // when known (its moves listed there), else the position alone. In the Android app, the Lichess
+    // app when installed (it opens shared PGNs, not /analysis links); else a new tab.
     items.push({
       label: t('Analyser sur Lichess', 'Analyse on Lichess'),
       onClick: () => {
@@ -879,7 +881,10 @@ export function Reading({ me }: { me: Me }) {
         const url = pgn
           ? `https://lichess.org/analysis/pgn/${encodeURIComponent(pgn)}?color=${data.color}`
           : `https://lichess.org/analysis/standard/${fullFen.replace(/ /g, '_')}?color=${data.color}`;
-        window.open(url, '_blank', 'noopener');
+        const open = () => void window.open(url, '_blank', 'noopener');
+        // Not awaited off Android: a window opened after an await may be blocked as a popup.
+        if (!isAndroid()) return open();
+        void analyseInLichessApp(pgn ? `${pgn} *` : `[SetUp "1"]\n[FEN "${fullFen}"]\n\n*`).then((ok) => ok || open());
       },
     });
     return items;

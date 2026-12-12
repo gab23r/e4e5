@@ -17,7 +17,7 @@ import type { Source } from './useTrainingSources';
 import { fmt, plural, t } from '../i18n';
 import { Icon } from '../ui';
 import { useSettings } from '../settings';
-import { countLearntToday, useLearntToday } from './learntToday';
+import { countLearntToday, learntTodayCount, useLearntToday } from './learntToday';
 
 /**
  * The new lines to learn in a source (Apprendre): the first position not read of each line, the
@@ -344,6 +344,10 @@ export function ReviewMode({
   const { newPerDay } = useSettings();
   const learntToday = useLearntToday();
   const [newLine, setNewLine] = useState<{ k: number } | null>(null);
+  /** Apprendre started under the day's number (Paramètres): that number, for one pause when it is reached; else null (learning ahead, by choice). */
+  const goalAt = useRef<number | null>(null);
+  /** The day's number of new lines just reached: the session waits (Terminer, or one more line). */
+  const [goalPause, setGoalPause] = useState(false);
   /** The line stopped by a mistake on a position not due: said so in the status row. */
   const [lineStopped, setLineStopped] = useState(false);
   const learnLeftRef = useRef<number | null>(null);
@@ -508,6 +512,7 @@ export function ReviewMode({
     setLineDone(false);
     if (!q?.discover) setLearning(null);
     setLineStopped(false);
+    setGoalPause(false);
     setCurrent(q);
     setRound((r) => r + 1);
   };
@@ -785,6 +790,11 @@ export function ReviewMode({
     if (q.discover && newLine) {
       closeLine();
       setLineDone(true);
+      // The day's number reached with this line: a pause, not the next line by itself.
+      if (goalAt.current !== null && learntTodayCount() >= goalAt.current) {
+        goalAt.current = null;
+        return setGoalPause(true);
+      }
       return later(() => nextNewLine(), LINE_END_MS);
     }
     // The moves read are over, more after them: without a mistake on the line, it goes on past
@@ -823,14 +833,23 @@ export function ReviewMode({
   };
   /** Apprendre: new lines one after the other, without end (the user stops when they like). */
   const learnNewLines = () => {
+    goalAt.current = learntTodayCount() < newPerDay ? newPerDay : null;
     newLines.current = [];
     setNewLine(null);
     beginSession();
     setNow(Date.now());
     ask(nextNewLine());
   };
+  /** Terminer (the day's number reached): back to the training's screen. */
+  const finishLearning = () => {
+    newLines.current = [];
+    setNewLine(null);
+    ask(null);
+  };
   const onSkip = (q: Question) => {
     if (cursor !== null) return browseNext.current();
+    // The day's number reached: › (Continuer) learns one more line.
+    if (goalPause) return ask(nextNewLine());
     if (pending.current) return pending.current();
     // Learning new lines: the next one.
     if (newLine && q.discover) {
@@ -1047,6 +1066,8 @@ export function ReviewMode({
       onTraining={backToTraining}
       learnLeft={current.discover && !newLine ? learnLeft : null}
       newLine={current.discover ? newLine : null}
+      goalPause={goalPause}
+      onFinish={finishLearning}
       stopped={lineStopped}
       ex={ex}
     />
@@ -1094,6 +1115,8 @@ function Drill({
   onTraining,
   learnLeft,
   newLine,
+  goalPause,
+  onFinish,
   stopped,
   ex,
 }: {
@@ -1120,6 +1143,9 @@ function Drill({
   learnLeft: number | null;
   /** Learning new lines (Apprendre): this one is the `k`-th of the session. */
   newLine: { k: number } | null;
+  /** The day's number of new lines just reached: Terminer here, or › for one more line. */
+  goalPause: boolean;
+  onFinish: () => void;
   /** The line was stopped by a mistake on a position not due (the next one comes). */
   stopped: boolean;
   /** The statistics of my level (speeds, rating ranges): the games of a position learnt. */
@@ -1467,6 +1493,14 @@ function Drill({
             </>
           ) : lineDone && stopped ? (
             <span className="muted">{t('Ce coup revient dans un instant : ligne suivante', 'This move comes back in a moment: next line')}</span>
+          ) : goalPause && newLine ? (
+            <>
+              <span className="review-done">
+                <Icon name="check" size={16} />
+                {t(`Objectif atteint · ${plural(newLine.k, 'ligne', 'lignes')}`, `Goal reached · ${plural(newLine.k, 'line', 'lines')}`)}
+              </span>
+              <button type="button" className="btn btn-primary btn-sm review-finish" onClick={onFinish}>{t('Terminer', 'Finish')}</button>
+            </>
           ) : lineDone && played ? (
             <span className="review-done">
               <Icon name="check" size={16} />
@@ -1501,7 +1535,7 @@ function Drill({
         onPrev={onBack}
         canPrev={canBack}
         onNext={onSkip}
-        next={(lineDone && played) || browsing ? 'go' : 'skip'}
+        next={goalPause && newLine ? 'more' : (lineDone && played) || browsing ? 'go' : 'skip'}
       />
     </div>
   );

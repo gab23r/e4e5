@@ -168,10 +168,12 @@ export function App() {
         </Link>
         {/* Phone: the page's header (back, title, actions), instead of the app's name. */}
         <div className="appbar-slot" ref={setSlot} />
+        {/* Laptop: the sections down a rail on the left (icon and label, as the phone's tab bar). */}
         <nav className="appnav">
           {SECTIONS.map((s) => (
-            <Link key={s.to} to={s.to} className={s.active(pathname) ? 'active' : ''}>
-              {s.label}
+            <Link key={s.to} to={s.to} className={s.active(pathname) ? 'active' : ''} aria-current={s.active(pathname) ? 'page' : undefined}>
+              <Icon name={s.icon} size={22} />
+              <span className="appnav-label">{s.label}</span>
               {badge(s.to)}
             </Link>
           ))}
@@ -182,6 +184,11 @@ export function App() {
             🔥 {streak}
           </span>
         )}
+        {/* Laptop rail: the settings at its foot, beside the account. */}
+        <Link to="/settings" className={`appbar-settings${pathname === '/settings' ? ' active' : ''}`} title={t('Paramètres', 'Settings')} aria-label={t('Paramètres', 'Settings')}>
+          <Icon name="settings" size={20} />
+          <span className="appnav-label">{t('Paramètres', 'Settings')}</span>
+        </Link>
         <Menu
           trigger={me.data.username.slice(0, 1).toUpperCase()}
           title={t('Compte', 'Account')}

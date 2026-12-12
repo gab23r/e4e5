@@ -220,7 +220,7 @@ export function Settings({ me }: { me: Me }) {
 
       {/* Absolute address: in the mobile app, it opens in the system browser. */}
       <p className="muted small-text">
-        <a href="https://gab23r.github.io/e4e5/privacy.html" target="_blank" rel="noreferrer">
+        <a href="https://mansuba.app/privacy.html" target="_blank" rel="noreferrer">
           {t('Politique de confidentialité', 'Privacy policy')}
         </a>
       </p>

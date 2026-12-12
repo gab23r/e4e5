@@ -112,8 +112,8 @@ export function DrillActions({
   onPrev: () => void;
   canPrev: boolean;
   onNext: () => void;
-  /** What › does: pass the problem asked, or go on (the line over, or a line replayed). */
-  next: 'skip' | 'go';
+  /** What › does: pass the problem asked, go on (the line over, or a line replayed), or one more new line (the day's number reached). */
+  next: 'skip' | 'go' | 'more';
 }) {
   return (
     <div className="play-actions">
@@ -129,10 +129,10 @@ export function DrillActions({
         type="button"
         className={next === 'go' ? 'go' : ''}
         onClick={onNext}
-        title={next === 'skip' ? t('Passer ce problème (reposé plus tard)', 'Skip this problem (asked again later)') : t('Problème suivant', 'Next problem')}
+        title={next === 'skip' ? t('Passer ce problème (reposé plus tard)', 'Skip this problem (asked again later)') : next === 'more' ? t('Apprendre une ligne de plus', 'Learn one more line') : t('Problème suivant', 'Next problem')}
       >
         <Icon name="chevron" size={24} />
-        {next === 'skip' ? t('Passer', 'Skip') : t('Suivant', 'Next')}
+        {next === 'skip' ? t('Passer', 'Skip') : next === 'more' ? t('Continuer', 'Continue') : t('Suivant', 'Next')}
       </button>
     </div>
   );
