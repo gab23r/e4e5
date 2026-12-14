@@ -44,20 +44,22 @@ describe('trainingSummary (on the device)', () => {
   const positions = trainingPositions(new Repertoire('white', white));
   const opts = { dayStart: 1_000, newPerDay: 5, depth: 0, now: 10_000 };
 
-  it('counts new lines when nothing is learnt, within the daily limit', () => {
+  it('counts new moves when nothing is learnt, within the daily limit', () => {
     const [s] = trainingSummary([rep], () => undefined, null, opts);
-    expect(s).toMatchObject({ repertoireId: 'r1', positions: positions.length, due: 0, availableLines: 2, newLines: 2, lines: 2 });
-    expect(trainingSummary([rep], () => undefined, null, { ...opts, newPerDay: 1 })[0]!.newLines).toBe(1);
+    expect(s).toMatchObject({ repertoireId: 'r1', positions: positions.length, due: 0, unlearnt: positions.length, newMoves: positions.length, toDo: positions.length });
+    expect(trainingSummary([rep], () => undefined, null, { ...opts, newPerDay: 1 })[0]!.newMoves).toBe(1);
   });
 
   it('counts the due positions once answered, and the lines learnt today', () => {
     const learnt = (due: number) => () => ({ due, createdAt: 5_000 });
     const due = trainingSummary([rep], learnt(1_000), null, opts)[0]!;
     expect(due.due).toBe(positions.length);
-    expect(due.availableLines).toBe(0);
+    expect(due.unlearnt).toBe(0);
     const later = trainingSummary([rep], learnt(99_000), null, opts)[0]!;
-    expect(later).toMatchObject({ due: 0, dueLines: 0 });
-    expect(later.learntTodayLines).toBeGreaterThan(0);
+    expect(later).toMatchObject({ due: 0, dueLines: 0, learntToday: positions.length, remainingNew: 5 - positions.length });
+    // Learnt before today: not counted against the daily limit.
+    const before = trainingSummary([rep], () => ({ due: 99_000, createdAt: 500 }), null, opts)[0]!;
+    expect(before).toMatchObject({ learntToday: 0, remainingNew: 5 });
   });
 
   it('seen: share of the trained positions with a move of mine learnt, whatever its recall', () => {
@@ -70,7 +72,7 @@ describe('trainingSummary (on the device)', () => {
     expect(one.seen).toBeCloseTo(1 / positions.length);
   });
 
-  it('an inactive repertoire takes no new lines', () => {
-    expect(trainingSummary([{ ...rep, active: false }], () => undefined, null, opts)[0]!.newLines).toBe(0);
+  it('an inactive repertoire takes no new moves', () => {
+    expect(trainingSummary([{ ...rep, active: false }], () => undefined, null, opts)[0]!.newMoves).toBe(0);
   });
 });

@@ -30,6 +30,8 @@ type Reach = Record<string, number> | undefined;
 export interface GapReach {
   /** Probability of reaching each position of the repertoires of a colour (gap report). */
   reach: { white: Reach; black: Reach } | undefined;
+  /** What I lose in each position of mine if I have forgotten my move (gap report, core errorCost). */
+  cost: { white: Reach; black: Reach } | undefined;
   isLoading: boolean;
 }
 
@@ -42,5 +44,8 @@ export function useGapReach(me: Me | undefined): GapReach {
   const white = gaps.data?.white?.reach;
   const black = gaps.data?.black?.reach;
   const reach = useMemo(() => (gaps.data ? { white, black } : undefined), [gaps.data ? 1 : 0, white, black]);
-  return { reach, isLoading: gaps.isLoading };
+  const costWhite = gaps.data?.white?.cost;
+  const costBlack = gaps.data?.black?.cost;
+  const cost = useMemo(() => (gaps.data ? { white: costWhite, black: costBlack } : undefined), [gaps.data ? 1 : 0, costWhite, costBlack]);
+  return { reach, cost, isLoading: gaps.isLoading };
 }

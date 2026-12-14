@@ -233,6 +233,8 @@ export interface GapReport {
   pending: number;
   /** Probability of reaching each position of the repertoires if I play its line. */
   reach: Record<string, number>;
+  /** What I lose in a position of mine if I have forgotten my move (core errorCost); missing: unknown. */
+  cost?: Record<string, number>;
   gaps: Gap[];
   /** Number of missing moves ignored (left out of `gaps`), per repertoire owning them. */
   ignored: Record<string, number>;

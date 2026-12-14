@@ -4,7 +4,6 @@ import { useMemo } from 'react';
 import { api, type Grade, type ReviewCard, type TrainingMode } from '../api';
 import { cardsQuery, recordReview } from '../offline/reviews';
 import { chapterGraph, chapterRoot } from '../chapters';
-import { markReadIds, readKeys } from '../readingProgress';
 import { graphOf, keptOf, movesOf, positionsFrom, positionsOf } from './graphCache';
 
 /** Summary of the cards of my moves in a position (several moves: the weakest). */
@@ -42,10 +41,6 @@ export interface Source {
   positionCard: (fen: string) => PositionCard | undefined;
   /** My moves of a position put on pause (left out of the training, still in the repertoire). */
   pausedAt: (fen: string) => RepMove[];
-  /** A move read in Apprendre: only those are learnt in the review (no move learnt there before). */
-  isRead: (fen: string, uci: string) => boolean;
-  /** Marks a move as read (the review going on with a line not read yet: its moves are read). */
-  markRead: (fen: string, uci: string) => void;
   /** The repertoire's own name (`name` may add the chapter trained). */
   repertoireName: string;
   /**
@@ -139,8 +134,7 @@ export function useTrainingSources(ids: string[], from: string | null, shorten?:
           const whole = graphOf(data, null, true);
           own = own.filter((p) => (ownerOf(p.fen, whole.movesAt(p.fen)[0]?.uci ?? '') ?? info).id === info.id);
         }
-        const read = new Set(readKeys(id, data.moves)); // its own: markRead adds to it
-        return [{ id, chapterId: info?.id, more, data, name, root, rep, paused, read, chapterOf, positions: own }];
+        return [{ id, chapterId: info?.id, more, data, name, root, rep, paused, chapterOf, positions: own }];
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [specs, version, from, shorten],
@@ -149,7 +143,7 @@ export function useTrainingSources(ids: string[], from: string | null, shorten?:
   // The review state, after every answer: only small functions reading the cards.
   const built = useMemo(
     () =>
-      trained.map(({ id, chapterId, more, data, name, root, rep, paused, read, chapterOf, positions }) => {
+      trained.map(({ id, chapterId, more, data, name, root, rep, paused, chapterOf, positions }) => {
         const cardOf = (fen: string, uci: string) => cards.get(cardKey(fen, uci));
         const times = (fen: string) => (uci: string) => {
           const c = cardOf(fen, uci);
@@ -166,11 +160,6 @@ export function useTrainingSources(ids: string[], from: string | null, shorten?:
           rep,
           positions,
           pausedAt: (fen) => paused.get(fen) ?? [],
-          isRead: (fen, uci) => read.has(`${fen} ${uci}`),
-          markRead: (fen, uci) => {
-            read.add(`${fen} ${uci}`);
-            markReadIds(id, data.moves, data.moves.filter((m) => m.fromFen === fen && m.uci === uci).map((m) => m.id));
-          },
           cardOf,
           stateOf: (fen, now) => positionReview(rep.movesAt(fen), times(fen), now),
           positionCard: (fen) => {

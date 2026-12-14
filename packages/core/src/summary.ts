@@ -1,11 +1,11 @@
 /**
- * Training summary per repertoire: positions due now, new lines available today (one daily limit
- * for all repertoires), lines to go through, totals. Computed in the browser from the repertoires,
+ * Training summary per repertoire: positions due now, new moves to learn today (one daily limit
+ * for all repertoires), totals. Computed in the browser from the repertoires,
  * the move cards and the reach probabilities, so it is right offline and at once after an answer.
  */
 import type { Color } from './position.js';
 import { trainingRepertoire, type Repertoire, type RepMove } from './repertoire.js';
-import { groupLines, keptPositions, LINE_DEPTHS, lineStarts, positionReview, reviewLines, trainingPositions, underShaky, type MoveCardTimes, type TrainingPosition } from './training.js';
+import { keptPositions, LINE_DEPTHS, positionReview, reviewLines, trainingPositions, underShaky, type MoveCardTimes, type TrainingPosition } from './training.js';
 
 export interface SummaryRepertoire {
   id: string;
@@ -15,9 +15,9 @@ export interface SummaryRepertoire {
 }
 
 export interface SummaryOptions {
-  /** Start of the user's day (ms), for the daily limit of new lines. */
+  /** Start of the user's day (ms), for the daily limit of new moves. */
   dayStart: number;
-  /** New lines to learn per day, all repertoires together. */
+  /** New moves to learn per day, all repertoires together. */
   newPerDay: number;
   /** Depth of the lines: positions coming up in at least this share of the games (0: whole lines). */
   depth: number;
@@ -35,25 +35,22 @@ export interface RepertoireSummaryCounts {
   byDepth: Record<string, number> | null;
   /** Lines of the repertoire: its distinct line ends. */
   totalLines: number;
+  /** Positions to review now. */
   due: number;
   /** Lines a review goes through for the due positions (one per path, not per position). */
   dueLines: number;
-  learntTodayLines: number;
-  /** Whole lines not learnt yet. */
-  availableLines: number;
-  /**
-   * New lines to learn (Réviser › Apprendre): the first position not read of each line, the move
-   * of mine before it read (or none). Counted only when `eligible` says what is read.
-   */
-  learnableLines: number;
+  /** Positions first learnt today (a new move each). */
+  learntToday: number;
+  /** Positions not learnt yet. */
+  unlearnt: number;
   /** Share (0-1) of the positions trained seen at least once: a move of mine there learnt. */
   seen: number;
-  /** Lines still to learn today, all repertoires together (same for every item). */
-  remainingNewLines: number;
-  /** New lines this repertoire can take today. */
-  newLines: number;
-  /** Lines to go through today in this repertoire: to review + new. */
-  lines: number;
+  /** New moves still to learn today, all repertoires together (same for every item). */
+  remainingNew: number;
+  /** New moves this repertoire can take today. */
+  newMoves: number;
+  /** What there is to do today in this repertoire: positions to review + new moves. */
+  toDo: number;
 }
 
 /**
@@ -99,33 +96,21 @@ export function prepareSummary(
 export function countSummary(
   prepared: PreparedSummary[],
   cardOf: (fen: string, uci: string) => MoveCardTimes | undefined,
-  {
-    dayStart,
-    newPerDay,
-    now,
-    eligible,
-  }: Omit<SummaryOptions, 'depth'> & {
-    /**
-     * A position can be trained now (e.g. a move of mine there read first): a new one learnt, a due
-     * one reviewed (one marked unread waits until read again); default: all.
-     */
-    eligible?: (repertoireId: string, fen: string, moves: readonly RepMove[]) => boolean;
-  },
+  { dayStart, newPerDay, now }: Omit<SummaryOptions, 'depth'>,
 ): RepertoireSummaryCounts[] {
-  // A line learnt today that is in several repertoires (shared moves) counts once, in the first one.
+  // A position learnt today that is in several repertoires (shared moves) counts once, in the first one.
   const countedToday = new Set<string>();
   const rows = prepared.map((r) => {
     const { graph, list } = r;
     const state = new Map(list.map((p) => [p.fen, positionReview(graph.movesAt(p.fen), (uci) => cardOf(p.fen, uci), now)]));
-    const fresh = list.filter((p) => state.get(p.fen)!.status === 'new' && (!eligible || eligible(r.id, p.fen, graph.movesAt(p.fen))));
-    const today = new Set(list.filter((p) => (state.get(p.fen)!.learntAt ?? 0) >= dayStart).map((p) => p.fen));
+    // First learnt today: every card of the position made today.
+    const firstToday = (fen: string) => {
+      const cards = graph.movesAt(fen).map((m) => cardOf(fen, m.uci)).filter((c) => !!c);
+      return cards.length > 0 && cards.every((c) => c.createdAt >= dayStart);
+    };
     // Under a position last answered wrong on its line: waits for it (not counted).
     const shaky = (fen: string) => graph.movesAt(fen).some((m) => !!cardOf(fen, m.uci)?.relearning);
-    const dueSet = new Set(
-      list
-        .filter((p) => state.get(p.fen)!.status === 'due' && (!eligible || eligible(r.id, p.fen, graph.movesAt(p.fen))) && !underShaky(p.path, shaky))
-        .map((p) => p.fen),
-    );
+    const dueSet = new Set(list.filter((p) => state.get(p.fen)!.status === 'due' && !underShaky(p.path, shaky)).map((p) => p.fen));
     return {
       r,
       total: list.length,
@@ -136,25 +121,18 @@ export function countSummary(
       due: dueSet.size,
       // The lines a review goes through (two positions to review on one path: one line).
       dueLines: reviewLines(list.filter((p) => dueSet.has(p.fen)), (f) => dueSet.has(f)).length,
-      learntTodayLines: lineStarts(list.filter((p) => today.has(p.fen)), (f) => today.has(f)).filter((p) => {
-        if (countedToday.has(p.fen)) return false;
+      learntToday: list.filter((p) => {
+        if (countedToday.has(p.fen) || !firstToday(p.fen)) return false;
         countedToday.add(p.fen);
         return true;
       }).length,
-      availableLines: groupLines(fresh).length,
-      learnableLines: eligible
-        ? list.filter((p) => {
-            if (eligible(r.id, p.fen, graph.movesAt(p.fen))) return false;
-            const prev = p.path.length >= 2 ? p.path[p.path.length - 2]!.fromFen : null;
-            return prev === null || eligible(r.id, prev, graph.movesAt(prev));
-          }).length
-        : 0,
+      unlearnt: list.filter((p) => state.get(p.fen)!.learntAt === null).length,
     };
   });
-  const remaining = Math.max(0, newPerDay - rows.reduce((n, x) => n + x.learntTodayLines, 0));
+  const remaining = Math.max(0, newPerDay - rows.reduce((n, x) => n + x.learntToday, 0));
   return rows.map(({ r, ...x }) => {
-    const newLines = r.active ? Math.min(remaining, x.availableLines) : 0;
-    return { repertoireId: r.id, active: r.active, ...x, remainingNewLines: remaining, newLines, lines: x.dueLines + newLines };
+    const newMoves = r.active ? Math.min(remaining, x.unlearnt) : 0;
+    return { repertoireId: r.id, active: r.active, ...x, remainingNew: remaining, newMoves, toDo: x.due + newMoves };
   });
 }
 

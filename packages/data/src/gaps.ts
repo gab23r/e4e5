@@ -16,7 +16,7 @@
  * needs without them can be fetched in the background (`prefetch`, server): the client asks again
  * until nothing is pending, and each pass may reach deeper positions.
  */
-import { findGaps, gapCandidate, LINE_DEPTHS, mergeChapterMoves, obviousReply, pathTo, playUci, Repertoire, rankRepertoires, trainingRepertoire, turnOf, type Color, type StoredStats } from '@mansuba/core';
+import { errorCost, findGaps, gapCandidate, LINE_DEPTHS, mergeChapterMoves, obviousReply, pathTo, playUci, Repertoire, rankRepertoires, trainingRepertoire, turnOf, type Color, type StoredStats } from '@mansuba/core';
 import { and, eq, like } from 'drizzle-orm';
 import type { Db } from './db.js';
 import { repertoireGraphs } from './repertoires.js';
@@ -104,6 +104,16 @@ export async function gapsAnalysis(db: Db, userId: string, q: GapsQuery, storedS
     // Each of my moves carries the whole probability: how often a position comes up if I play its
     // line (two repertoires 1. e4 and 1. d4 do not halve each other's positions and holes).
     const report = findGaps(merged, statsAt, { cutoff: exploreFor(q.cutoff), split: false });
+    // What I lose in each position of mine reached if I have forgotten my move there (core
+    // errorCost, on the statistics of my level): with the reach, what training it is worth.
+    const myFens = [...mainAt.keys()].filter((f) => report.reached.has(f));
+    const mine = await storedStats(myFens);
+    const cost: Record<string, number> = {};
+    for (const fen of myFens) {
+      const data = mine.get(fen)?.data;
+      const c = data && errorCost(data, mainAt.get(fen)!, color);
+      if (c !== undefined) cost[fen] = Math.round(c * 1e4) / 1e4;
+    }
 
     // Fetched in the background: positions without exact statistics, reached often enough.
     const often = (fen: string) => (report.reached.get(fen) ?? 0) >= q.cutoff;
@@ -204,6 +214,8 @@ export async function gapsAnalysis(db: Db, userId: string, q: GapsQuery, storedS
        * which needs the opponent's positions too to bound the ones without statistics).
        */
       reach: Object.fromEntries([...report.reached].map(([fen, p]) => [fen, Math.round(Math.min(1, p) * 1e6) / 1e6])),
+      /** What I lose in a position of mine if I have forgotten my move (core errorCost); missing: unknown. */
+      cost,
       /** Number of missing moves above the cutoff the user ignored (not in `gaps`), per repertoire owning them. */
       ignored: byOwner(kept.filter((g) => ignoredKeys.has(gapKey(g.fen, g.move!.uci)))),
       /** Number of missing moves above the cutoff left out as obvious (easy reply, or won), per repertoire owning them. */

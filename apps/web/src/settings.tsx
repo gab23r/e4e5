@@ -51,7 +51,7 @@ interface Settings {
   /** Review: seconds to answer a position already learnt (0: no timer). */
   answerSeconds: number;
   setAnswerSeconds: (n: number) => void;
-  /** Réviser › Apprendre: new lines to learn a day (the blue badge counts down to 0; more allowed). */
+  /** New moves learnt a day in the training (the review then goes on with reviews only; more allowed: ahead). */
   newPerDay: number;
   setNewPerDay: (n: number) => void;
   /** The opponent of "Se tester" chosen (its name), null: the one of my level (opponent.ts). */
@@ -108,7 +108,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   const [haptics, setHaptics] = usePersisted(HAPTICS_KEY, true);
   const [answerSeconds, setAnswerSeconds] = usePersisted('answerSeconds', 15);
   const [bot, setBot] = usePersisted<string | null>('bot', null);
-  const [newPerDay, setNewPerDay] = usePersisted('newPerDay', 5);
+  const [newPerDay, setNewPerDay] = usePersisted('newMovesPerDay', 10);
   return (
     <Ctx.Provider
       value={{ speed, setSpeed, range, setRange, gamesDays, setGamesDays, gamesSpeeds, setGamesSpeeds, learnOrder, setLearnOrder, sound, setSound, haptics, setHaptics, answerSeconds, setAnswerSeconds, newPerDay, setNewPerDay, bot, setBot }}

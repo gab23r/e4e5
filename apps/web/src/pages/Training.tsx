@@ -1,4 +1,4 @@
-import { positionFromFen, START_FEN } from '@mansuba/core';
+import { DEFAULT_COST, positionFromFen, positionValue, START_FEN } from '@mansuba/core';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
@@ -15,6 +15,7 @@ import { useOpponent } from '../opponent';
 import { useTrainingSources, type Source } from '../training/useTrainingSources';
 import { useTrainingErrors, Welcome } from './Home';
 import { reachWithFloor } from '../training/reviewOrder';
+import { useTrainingSummary } from '../useTrainingSummary';
 
 type Mode = 'review' | 'play';
 
@@ -48,7 +49,7 @@ export function Training({ me }: { me: Me }) {
   const gaps = useGaps(me);
   // The probabilities for the heavy computations: they change at most once a minute while
   // statistics are fetched (the report itself changes at every poll).
-  const { reach } = useGapReach(me);
+  const { reach, cost } = useGapReach(me);
   // Whole lines: nothing cut by frequency (a rare line simply comes last).
   const shorten = null;
   // One repertoire trained: its line can go on in the other active ones of its colour (a transposition).
@@ -57,17 +58,18 @@ export function Training({ me }: { me: Me }) {
     return color ? (all.data ?? []).filter((r) => r.active && r.color === color && r.id !== id).map((r) => r.id) : [];
   }, [id, all.data]);
   const { sources, elsewhere, loading, review } = useTrainingSources(ids, from, shorten, chapter, elsewhereIds);
-  // One repertoire trained: all the active ones too, for the day's plan of new lines (its share).
-  const activeIds = useMemo(() => (id ? (all.data ?? []).filter((r) => r.active).map((r) => r.id) : []), [id, all.data]);
-  const plan = useTrainingSources(activeIds, null, shorten);
-  // The reach of a position at my level: the new lines (read in Apprendre) most likely first, the
-  // reviews by value (reviewOrder). A position the statistics do not hold (too rare to be stored):
-  // the reach of the rarest one they hold, never more.
-  const reachOf = useMemo(() => {
+  // New moves left to learn today (the daily number, shared by all the repertoires).
+  const summary = useTrainingSummary(me);
+  const newLeft = summary.data?.[0]?.remainingNew ?? 0;
+  // What learning a position is worth to win games (core value.ts): how often it comes up at my
+  // level × what I lose there if I have forgotten my move. A position the statistics do not hold
+  // (too rare to be stored): the reach of the rarest one they hold, never more; a cost unknown:
+  // the default one.
+  const valueOf = useMemo(() => {
     if (!reach) return undefined;
     const byColor = { white: reachWithFloor(reach.white), black: reachWithFloor(reach.black) };
-    return (source: Source, fen: string) => byColor[source.color]?.(fen);
-  }, [reach]);
+    return (source: Source, fen: string) => positionValue(byColor[source.color]?.(fen) ?? 0, cost?.[source.color]?.[fen] ?? DEFAULT_COST, 1);
+  }, [reach, cost]);
   const chanceOf = useMemo(() => {
     if (!reach) return undefined;
     return (source: Source, fen: string) => reach[source.color]?.[fen];
@@ -84,7 +86,7 @@ export function Training({ me }: { me: Me }) {
     q.set('mode', m === 'play' ? 'test' : 'review');
     setParams(q, { replace: true });
   };
-  const [counts, setCounts] = useState({ dueLines: 0, freshLines: 0, reviewed: 0, asked: 0, firstTry: 0 });
+  const [counts, setCounts] = useState({ due: 0, fresh: 0, reviewed: 0, asked: 0, firstTry: 0 });
   const onCounts = useCallback((c: typeof counts) => setCounts(c), []);
   const [playScore, setPlayScore] = useState<PlayScore>({ lines: 0, moves: 0, asked: 0, clean: 0 });
   const onReview = (as: TrainingMode) => (source: Source, fen: string, uci: string, grade: Grade, played?: string[]) => review.mutate({ source, fen, uci, grade, mode: as, played });
@@ -104,10 +106,10 @@ export function Training({ me }: { me: Me }) {
         // editor's own back does not come here again; the link when opened first (reload, link).
         backInHistory
         back={id ? `/r/${id}${chapter ? `?chapter=${chapter}` : ''}` : mode === 'play' ? '/play' : undefined}
-        title={mode === 'review' ? t('Réviser', 'Review') : t(`Contre ${opponent.name} (${opponent.elo})`, `Against ${opponent.name} (${opponent.elo})`)}
+        title={mode === 'review' ? t('S’entraîner', 'Train') : t(`Contre ${opponent.name} (${opponent.elo})`, `Against ${opponent.name} (${opponent.elo})`)}
         subtitle={
           mode === 'review'
-            ? `${title} · ${t(`${plural(counts.dueLines, 'ligne', 'lignes')} à revoir`, `${plural(counts.dueLines, 'line', 'lines')} due`)} · ${t(plural(counts.freshLines, 'étudiée', 'étudiées'), `${fmt(counts.freshLines)} studied`)}${
+            ? `${title} · ${t(`${plural(counts.due, 'coup', 'coups')} à revoir`, `${plural(counts.due, 'move', 'moves')} due`)} · ${t(plural(counts.fresh, 'nouveau', 'nouveaux'), `${fmt(counts.fresh)} new`)}${
                 counts.reviewed > 0
                   ? ` · ${t(plural(counts.reviewed, 'réponse', 'réponses'), plural(counts.reviewed, 'answer', 'answers'))}${counts.asked > 0 ? firstTryText(counts.firstTry, counts.asked) : ''}`
                   : ''
@@ -140,7 +142,8 @@ export function Training({ me }: { me: Me }) {
           // One per scope (all repertoires, one, a chapter, a part): its session, queue and badges its own.
           key={sessionKey}
           sources={sources}
-          planSources={id ? plan.sources : undefined}
+          valueOf={valueOf}
+          newLeft={newLeft}
           ex={ex}
           // All repertoires: the mistakes to work on again.
           extras={
@@ -156,7 +159,6 @@ export function Training({ me }: { me: Me }) {
           onReview={onReview('review')}
           onCounts={onCounts}
           onTest={() => setMode('play')}
-          reachOf={reachOf}
           chanceOf={chanceOf}
           sessionKey={`review|${sessionKey}`}
         />

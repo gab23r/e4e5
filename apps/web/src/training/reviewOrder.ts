@@ -1,64 +1,42 @@
 /**
- * The order of a review session (Réviser), by repertoire blocks:
+ * The order of a training session, by repertoire blocks:
  *
- * - each position due is worth `reach × risk`: how often it comes up in a game at my level (the
- *   Lichess statistics) times the risk of having forgotten it now (1 − FSRS's probability of
- *   recall), roughly the games where I could go wrong there. Without statistics (or for a position
- *   they do not reach), the risk alone; ties: the most overdue first;
- * - the positions are grouped by repertoire: the repertoire whose positions due are worth the most
- *   first, its reviews (most valuable first) then its new lines, then the next repertoire. The
- *   repertoires with new lines only come last, in their order.
+ * - each position is worth what training it does to win games (core value.ts): how often it comes
+ *   up at my level × what I lose there if I have forgotten my move × the risk of having forgotten
+ *   it (1 for a new line, worth its best position); a review and a new line compete on that one
+ *   measure, a rare position due losing to a frequent line not learnt yet. Without statistics:
+ *   the risk alone, the new lines after the reviews; ties: the most overdue first;
+ * - the positions are grouped by repertoire: the repertoire worth the most first, its positions
+ *   (most valuable first), then the next repertoire.
  *
  * Stopping before the end leaves what was worth the least.
  */
 
-export interface DueEntry<T> {
+export interface SessionEntry<T> {
   item: T;
   /** The repertoire (a block of the session). */
   group: string;
-  /** When it became due (ms): the most overdue first among equals. */
+  /** What training it is worth now (see above); negative: after everything else (no statistics). */
+  value: number;
+  /** When it became due (ms), or its rank for a new line: the first among equals. */
   at: number;
-  /** Risk of having forgotten it now (0-1): 1 − the lowest probability of recall of its moves due. */
-  risk: number;
-  /** Probability of reaching it in a game at my level (undefined: unknown). */
-  reach?: number;
 }
 
-export interface FreshEntry<T> {
-  item: T;
-  group: string;
-}
+/** Without statistics: what a review is worth (its risk); a new line comes after every review. */
+export const NO_STATS_NEW = -1;
 
-/** What a position due is worth: reach × risk, the risk alone without statistics. */
-export function priorityOf(e: Pick<DueEntry<unknown>, 'risk' | 'reach'>, withStats: boolean): number {
-  return withStats ? (e.reach ?? 0) * e.risk : e.risk;
-}
-
-/**
- * The session's order: blocks of repertoires (most valuable first), in each the reviews by value
- * then the new lines (`fresh`, kept in their order). `withStats`: the reach is known (statistics).
- */
-export function sessionOrder<T>(due: DueEntry<T>[], fresh: FreshEntry<T>[], withStats: boolean): T[] {
-  const blocks = new Map<string, { weight: number; first: number; due: (DueEntry<T> & { p: number })[]; fresh: T[] }>();
-  const block = (group: string) => {
-    let b = blocks.get(group);
-    if (!b) blocks.set(group, (b = { weight: 0, first: blocks.size, due: [], fresh: [] }));
-    return b;
-  };
-  for (const e of due) {
-    const p = priorityOf(e, withStats);
-    const b = block(e.group);
-    b.weight += p;
-    b.due.push({ ...e, p });
+/** The session's order: blocks of repertoires (most valuable first), in each the positions by value. */
+export function sessionOrder<T>(entries: SessionEntry<T>[]): T[] {
+  const blocks = new Map<string, { weight: number; first: number; entries: SessionEntry<T>[] }>();
+  for (const e of entries) {
+    let b = blocks.get(e.group);
+    if (!b) blocks.set(e.group, (b = { weight: 0, first: blocks.size, entries: [] }));
+    b.weight += Math.max(0, e.value);
+    b.entries.push(e);
   }
-  for (const e of fresh) block(e.group).fresh.push(e.item);
-  const ordered = [...blocks.values()].sort((a, b) => {
-    // Blocks with reviews first (by what they are worth), then those with new lines only.
-    const ra = a.due.length > 0 ? 1 : 0;
-    const rb = b.due.length > 0 ? 1 : 0;
-    return rb - ra || b.weight - a.weight || a.first - b.first;
-  });
-  return ordered.flatMap((b) => [...b.due.sort((x, y) => y.p - x.p || x.at - y.at).map((e) => e.item), ...b.fresh]);
+  // Blocks with something worth it first (by what they are worth), then those with new lines only (no statistics).
+  const ordered = [...blocks.values()].sort((a, b) => b.weight - a.weight || a.first - b.first);
+  return ordered.flatMap((b) => b.entries.sort((x, y) => y.value - x.value || x.at - y.at).map((e) => e.item));
 }
 
 /**

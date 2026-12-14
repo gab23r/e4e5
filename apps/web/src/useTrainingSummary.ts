@@ -4,8 +4,7 @@ import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { api, type Me, type ReviewCard } from './api';
 import { cardsQuery } from './offline/reviews';
 import { preparedOf } from './training/graphCache';
-import { dayStart } from './settings';
-import { READING_EVENT, readKeys, readingStamp } from './readingProgress';
+import { dayStart, useSettings } from './settings';
 import { useGapReach } from './useGaps';
 
 const minute = () => Math.floor(Date.now() / 60_000) * 60_000;
@@ -30,8 +29,7 @@ const entries = new WeakMap<ReviewCard, { now: number; entry: { due: number; cre
 let last: { prepared: PreparedSummary[]; cards: unknown; key: string; value: RepertoireSummaryCounts[] } | null = null;
 
 /**
- * Training summary per repertoire (lines to review, new lines: the ones read in Apprendre, not
- * reviewed yet, without a daily quota), with the user's settings: the depth of the lines (the gap report gives the probabilities; also the
+ * Training summary per repertoire (positions to review, new moves within the daily limit), with the user's settings: the depth of the lines (the gap report gives the probabilities; also the
  * positions trained at each depth). Computed on the device from the repertoires, the move cards
  * and the gap report (core trainingSummary): right offline, and at once after an answer. Loading
  * it loads every repertoire, which keeps them all on the device for offline training.
@@ -46,13 +44,7 @@ export function useTrainingSummary(me: Me | undefined): { data: RepertoireSummar
   const cardList = useDeferredValue(cards.data);
   const gaps = useGapReach(me);
   const now = useMinute();
-  // The reading progress: a move marked unread (or read) changes what is trained, at once.
-  const [reading, setReading] = useState(readingStamp);
-  useEffect(() => {
-    const onChange = () => setReading(readingStamp());
-    window.addEventListener(READING_EVENT, onChange);
-    return () => window.removeEventListener(READING_EVENT, onChange);
-  }, []);
+  const { newPerDay } = useSettings();
   const repsVersion = reps.map((q) => q.dataUpdatedAt).join();
 
   // What does not depend on the cards: built once per repertoire version (graphCache).
@@ -67,7 +59,7 @@ export function useTrainingSummary(me: Me | undefined): { data: RepertoireSummar
   // The counts, after every answer: cheap, and computed once for all the hooks.
   const data = useMemo(() => {
     if (!prepared || !cardList) return undefined;
-    const key = `${dayStart(new Date(now))}|${now}|${reading.length}|${reading}`;
+    const key = `${dayStart(new Date(now))}|${now}|${newPerDay}`;
     if (last && last.cards === cardList && last.key === key && last.prepared.length === prepared.length && last.prepared.every((p, i) => p === prepared[i])) {
       return last.value;
     }
@@ -82,17 +74,19 @@ export function useTrainingSummary(me: Me | undefined): { data: RepertoireSummar
         return [`${c.fen} ${c.uci}`, e.entry];
       }),
     );
-    // Only the positions with a move read in Apprendre: new lines learnt (no daily quota), due ones
-    // reviewed (one marked unread waits until read again, as in the review).
-    const read = new Map(reps.map((q) => [q.data!.id, readKeys(q.data!.id, q.data!.moves)]));
-    const value = countSummary(prepared, (fen, uci) => cardMap.get(`${fen} ${uci}`), {
-      dayStart: dayStart(new Date(now)),
-      newPerDay: Infinity,
-      now,
-      eligible: (id, fen, moves) => moves.some((m) => read.get(id)?.has(`${fen} ${m.uci}`)),
-    });
+    const value = countSummary(prepared, (fen, uci) => cardMap.get(`${fen} ${uci}`), { dayStart: dayStart(new Date(now)), newPerDay, now });
     last = { prepared, cards: cardList, key, value };
     return value;
-  }, [prepared, cardList, now, reading]);
+  }, [prepared, cardList, now, newPerDay]);
   return { data };
+}
+
+/**
+ * What there is to do today in some repertoires (the active ones): their positions to review, plus
+ * the new moves left to learn today (the daily limit is shared by all of them).
+ */
+export function trainingToDo(rows: RepertoireSummaryCounts[]): number {
+  const due = rows.reduce((n, s) => n + s.due, 0);
+  const unlearnt = rows.reduce((n, s) => n + s.unlearnt, 0);
+  return due + Math.min(rows[0]?.remainingNew ?? 0, unlearnt);
 }

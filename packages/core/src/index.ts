@@ -13,3 +13,4 @@ export * from './zobrist.js';
 export * from './statsCodec.js';
 export * from './suggest.js';
 export * from './fullSearch.js';
+export * from './value.js';

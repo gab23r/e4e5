@@ -182,16 +182,16 @@ export function Settings({ me }: { me: Me }) {
         </div>
         <div className="setting">
           <div className="what">
-            <strong>{t('Nouvelles lignes par jour', 'New lines a day')}</strong>
+            <strong>{t('Nouveaux coups par jour', 'New moves a day')}</strong>
             <div className="hint">
               {t(
-                'Réviser › Apprendre : la pastille bleue compte celles qui restent à apprendre aujourd’hui. Vous pouvez continuer au-delà.',
-                'Review › Learn: the blue badge counts the ones left to learn today. You can go on past it.',
+                'L’entraînement mêle révisions et nouveaux coups, les plus utiles pour gagner vos parties d’abord. Chaque coup appris revient en révision pendant des mois : cette limite garde la charge raisonnable. Vous pouvez continuer au-delà (en avance).',
+                'The training mixes reviews and new moves, the most useful to win your games first. Each move learnt comes back in reviews for months: this limit keeps the load reasonable. You can go on past it (ahead).',
               )}
             </div>
           </div>
-          <select value={settings.newPerDay} onChange={(e) => settings.setNewPerDay(Number(e.target.value))} aria-label={t('Nouvelles lignes par jour', 'New lines a day')}>
-            {[1, 3, 5, 10, 20].map((n) => (
+          <select value={settings.newPerDay} onChange={(e) => settings.setNewPerDay(Number(e.target.value))} aria-label={t('Nouveaux coups par jour', 'New moves a day')}>
+            {[0, 5, 10, 20, 30, 50].map((n) => (
               <option key={n} value={n}>{n}</option>
             ))}
           </select>

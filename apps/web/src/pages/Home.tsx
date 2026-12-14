@@ -22,7 +22,7 @@ import { lineMoves, lineProgress, linesInOrder, linesToStudy, nextUnread, todays
 import { pathTo, playUci, Repertoire, START_FEN } from '@mansuba/core';
 import { moveText } from '../chessText';
 import { fmt, lang, t } from '../i18n';
-import { useTrainingSummary } from '../useTrainingSummary';
+import { trainingToDo, useTrainingSummary } from '../useTrainingSummary';
 import { useGaps } from '../useGaps';
 import { BOTS, useOpponent } from '../opponent';
 import { useSettings } from '../settings';
@@ -40,9 +40,9 @@ export function Home({ me }: { me: Me }) {
   if (!reps.data?.length) return <Welcome />;
 
   const active = (summary.data ?? []).filter((s) => s.active);
-  const due = active.reduce((n, s) => n + s.dueLines, 0);
-  // Lines read in Apprendre, not reviewed yet (no daily quota: they all come in the review).
-  const fresh = active.reduce((n, s) => n + s.availableLines, 0);
+  const due = active.reduce((n, s) => n + s.due, 0);
+  // New moves left to learn today (the daily limit, shared by the repertoires).
+  const fresh = trainingToDo(active) - due;
   const byId = new Map(reps.data.map((r) => [r.id, r]));
   const missing = [...(gaps.data?.white?.gaps ?? []), ...(gaps.data?.black?.gaps ?? [])].filter((g) => g.repertoireId && g.move).sort((a, b) => b.prob - a.prob);
 
@@ -234,18 +234,17 @@ function ContinueReading({ reps }: { reps: RepertoireSummary[] }) {
 }
 
 /**
- * What is left to review, the zero counts left out: "3 lignes à revoir et 2 lignes étudiées
- * aujourd'hui." (long) or "3 à revoir · 2 étudiées" (short). `fresh`: lines read in Apprendre,
- * never reviewed yet.
+ * What is left to do, the zero counts left out: "3 coups à revoir et 2 nouveaux coups
+ * aujourd'hui." (long) or "3 à revoir · 2 nouveaux" (short). `fresh`: new moves left to learn today.
  */
 export function todo(due: number, fresh: number, form: 'long' | 'short'): string {
   const long = form === 'long';
   const parts = [
-    due > 0 && (long ? t(`${plural(due, 'ligne', 'lignes')} à revoir`, `${plural(due, 'line', 'lines')} to review`) : t(`${fmt(due)} à revoir`, `${fmt(due)} due`)),
+    due > 0 && (long ? t(`${plural(due, 'coup', 'coups')} à revoir`, `${plural(due, 'move', 'moves')} to review`) : t(`${fmt(due)} à revoir`, `${fmt(due)} due`)),
     fresh > 0 &&
-      (long && !due
-        ? t(plural(fresh, 'ligne étudiée', 'lignes étudiées'), plural(fresh, 'line studied', 'lines studied'))
-        : t(plural(fresh, 'étudiée', 'étudiées'), `${fmt(fresh)} studied`)),
+      (long
+        ? t(plural(fresh, 'nouveau coup', 'nouveaux coups'), plural(fresh, 'new move', 'new moves'))
+        : t(plural(fresh, 'nouveau', 'nouveaux'), `${fmt(fresh)} new`)),
   ].filter(Boolean);
   return long ? `${parts.join(t(' et ', ' and '))}${t(' aujourd’hui.', ' today.')}` : parts.join(' · ');
 }
@@ -284,16 +283,16 @@ function Progress({ due, fresh, answers, loading }: { due: number; fresh: number
         {thisWeek > 0 && <span className="home-progress-delta">{t(`+${fmt(thisWeek)} cette semaine`, `+${fmt(thisWeek)} this week`)}</span>}
       </div>
       {cards.data && total > 0 && <ProgressChart points={points} label={t('Coups appris', 'Moves learnt')} />}
-      {/* Today: the lines studied (read in Apprendre) to review a first time, and the lines due. */}
+      {/* Today: the new moves left to learn (daily limit), and the moves due. */}
       {!loading && (
         <div className="home-today-counts">
           <div className={`home-count${fresh > 0 ? ' on' : ''}`}>
             <strong>{fmt(fresh)}</strong>
-            <span>{t(fresh > 1 ? 'lignes étudiées à réviser' : 'ligne étudiée à réviser', fresh === 1 ? 'line studied to review' : 'lines studied to review')}</span>
+            <span>{t(fresh > 1 ? 'nouveaux coups à apprendre' : 'nouveau coup à apprendre', fresh === 1 ? 'new move to learn' : 'new moves to learn')}</span>
           </div>
           <div className={`home-count${due > 0 ? ' on' : ''}`}>
             <strong>{fmt(due)}</strong>
-            <span>{t(due > 1 ? 'lignes à revoir' : 'ligne à revoir', due === 1 ? 'line to review' : 'lines to review')}</span>
+            <span>{t(due > 1 ? 'coups à revoir' : 'coup à revoir', due === 1 ? 'move to review' : 'moves to review')}</span>
           </div>
         </div>
       )}
@@ -308,7 +307,7 @@ function Progress({ due, fresh, answers, loading }: { due: number; fresh: number
         </div>
         {/* The target trains (review), the triangle plays a game against a bot. */}
         <Button variant="primary" icon={review ? 'target' : 'play'} to={review ? '/train' : '/train?mode=test'}>
-          {review ? (left > 0 ? t(`S’entraîner · ${plural(left, 'ligne', 'lignes')}`, `Train · ${plural(left, 'line', 'lines')}`) : t('S’entraîner', 'Train')) : t('Jouer une partie', 'Play a game')}
+          {review ? (left > 0 ? t(`S’entraîner · ${plural(left, 'coup', 'coups')}`, `Train · ${plural(left, 'move', 'moves')}`) : t('S’entraîner', 'Train')) : t('Jouer une partie', 'Play a game')}
         </Button>
       </div>
     </section>
@@ -384,7 +383,7 @@ function ToReview({ reps, summary }: { reps: RepertoireSummary[]; summary: Train
   const counts = new Map((summary ?? []).map((s) => [s.repertoireId, s]));
   const list = reps
     .filter((r) => r.active)
-    .sort((a, b) => (counts.get(b.id)?.lines ?? 0) - (counts.get(a.id)?.lines ?? 0) || a.name.localeCompare(b.name, lang));
+    .sort((a, b) => (counts.get(b.id)?.toDo ?? 0) - (counts.get(a.id)?.toDo ?? 0) || a.name.localeCompare(b.name, lang));
   if (!list.length) return null;
   return (
     <section className="stack">
@@ -404,8 +403,8 @@ function ToReview({ reps, summary }: { reps: RepertoireSummary[]; summary: Train
               <span className="small-text">
                 {!c ? (
                   <span className="muted">…</span>
-                ) : c.lines > 0 ? (
-                  <span className="badge warn">{todo(c.dueLines, c.newLines, 'short')}</span>
+                ) : c.toDo > 0 ? (
+                  <span className="badge warn">{todo(c.due, c.newMoves, 'short')}</span>
                 ) : (
                   <span className="muted">{t(`À jour · vu à ${Math.round(100 * c.seen)} %`, `Up to date · ${Math.round(100 * c.seen)}% seen`)}</span>
                 )}

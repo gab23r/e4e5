@@ -4,16 +4,14 @@ import { Link, Navigate, Route, Routes, useLocation, useParams } from 'react-rou
 import { api } from './api';
 import { startReviewSync } from './offline/reviews';
 import { InstallPrompt } from './components/InstallPrompt';
-import { useTrainingSummary } from './useTrainingSummary';
+import { trainingToDo, useTrainingSummary } from './useTrainingSummary';
 import { streakOf, useAnswers } from './activity';
 import type { Me } from './api';
 import { Reading } from './pages/Reading';
 import { useGamesReport } from './useGamesReport';
-import { useSettings } from './settings';
 import { Extend } from './pages/Extend';
 import { Mistakes } from './pages/Mistakes';
 import { Play } from './pages/Play';
-import { useLearntToday } from './training/learntToday';
 
 // The other pages load on first visit (Home and Reading are the usual landings), and in the
 // background once the app is idle, so that opening a tab never waits.
@@ -127,8 +125,7 @@ export function App() {
   // Training answers waiting in the queue are recorded from here.
   useEffect(() => (userId ? startReviewSync(qc, userId) : undefined), [qc, userId]);
   useEffect(prefetchPages, []);
-  // Badge of the Entraîner tab: lines to review today, plus the lines studied in Apprendre not
-  // reviewed yet (no daily quota).
+  // Badge of the Entraîner tab: positions to review, plus the new moves left to learn today.
   const summary = useTrainingSummary(me.data);
   // Home page: my series of days in a row, in the app bar.
   // A repertoire and play mode: no tab bar on a phone, left with the back button.
@@ -141,18 +138,11 @@ export function App() {
   // Where the page header goes on a phone (ui.tsx PageHeader).
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const active = (summary.data ?? []).filter((s) => s.active);
-  const toTrain =
-    active.reduce((n, s) => n + s.dueLines, 0) +
-    active.reduce((n, s) => n + s.availableLines, 0);
-  // Blue: new lines left to learn today (as on Réviser › Apprendre), the daily number counting down.
-  const learntToday = useLearntToday();
-  const { newPerDay } = useSettings();
-  const toLearn = Math.max(0, Math.min(newPerDay - learntToday, active.reduce((n, s) => n + s.learnableLines, 0)));
+  const toTrain = trainingToDo(active);
   const badge = (to: string) =>
     to === '/train' ? (
       <span className="tab-badges">
-        <Badge n={toLearn} blue label={t(`${toLearn} nouvelles lignes à apprendre aujourd’hui`, `${toLearn} new lines to learn today`)} />
-        <Badge n={toTrain} label={t(`${toTrain} lignes à revoir aujourd’hui`, `${toTrain} lines to review today`)} />
+        <Badge n={toTrain} label={t(`${toTrain} coups à travailler aujourd’hui`, `${toTrain} moves to work on today`)} />
       </span>
     ) : to === '/games' ? (
       <GamesBadge />

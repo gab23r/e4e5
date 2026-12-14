@@ -12,9 +12,8 @@ export interface ProgressRow {
   source: Source;
   /** Its positions (all the source's for a repertoire, the chapter's ones for a chapter). */
   positions: TrainingPosition[];
-  /** Lines to review now (green) and today's new lines (blue), as on Réviser / Apprendre. */
+  /** Positions to review now. */
   review: number;
-  learn: number;
   /** Its own training (a tap on the row), when the screen shows several. */
   to?: string;
 }
@@ -39,14 +38,9 @@ export function Progress({ rows }: { rows: ProgressRow[] }) {
               <div className="progress-head">
                 <span className="progress-name">
                   <span className="progress-title">{r.name}</span>
-                  {/* What there is to do in it, as on Apprendre (blue) and Réviser (green). */}
-                  {r.learn > 0 && (
-                    <span className="row-badge learn" aria-label={t(`${r.learn} nouvelles lignes à apprendre aujourd’hui`, `${r.learn} new lines to learn today`)} title={t(`${r.learn} nouvelles lignes à apprendre aujourd’hui`, `${r.learn} new lines to learn today`)}>
-                      {r.learn > 99 ? '99+' : r.learn}
-                    </span>
-                  )}
+                  {/* What there is to review in it. */}
                   {r.review > 0 && (
-                    <span className="row-badge review" aria-label={t(`${r.review} lignes à revoir`, `${r.review} lines to review`)} title={t(`${r.review} lignes à revoir`, `${r.review} lines to review`)}>
+                    <span className="row-badge review" aria-label={t(`${r.review} coups à revoir`, `${r.review} moves to review`)} title={t(`${r.review} coups à revoir`, `${r.review} moves to review`)}>
                       {r.review > 99 ? '99+' : r.review}
                     </span>
                   )}

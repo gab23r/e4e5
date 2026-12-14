@@ -49,6 +49,24 @@ describe('gap finder report', () => {
     expect(report.white!.obvious).toEqual({ [rep.id]: 2 });
   });
 
+  it('gives what forgetting my move costs in my positions (the statistics of my level)', async () => {
+    const rep = await createRepertoire(db, 'u1', { name: '1.e4', color: 'white' });
+    const chapter = await createChapter(db, 'u1', rep.id, { name: '1.e4' });
+    await saveLine(db, 'u1', chapter.id, ['e2e4', 'e7e5', 'g1f3']);
+    const table = new Map<string, ExplorerResponse>([
+      // The start: e4 is what nearly everybody plays (obvious, the floor of cost).
+      [START_FEN, stats([['e2e4', 450, 100, 450], ['d2d4', 20, 5, 25]])],
+      [after('e2e4'), stats([['e7e5', 300, 100, 300]])],
+      // After 1. e4 e5: Nf3 is rare and scores far better than the natural Bc4 (costly to forget).
+      [after('e2e4', 'e7e5'), stats([['f1c4', 150, 50, 300], ['g1f3', 70, 10, 20]])],
+    ]);
+    const storedStats = async (fens: string[]) =>
+      new Map(fens.flatMap((f) => (table.has(f) ? [[f, { data: table.get(f)!, exact: true }] as const] : [])));
+    const report = await gapsAnalysis(db, 'u1', { speeds: ['blitz'], ratings: [1600], cutoff: 0.01 }, storedStats);
+    expect(report.white!.cost[START_FEN]).toBe(0.01);
+    expect(report.white!.cost[after('e2e4', 'e7e5')]).toBeGreaterThan(0.2);
+  });
+
   it('gives a missing move inside the trunk of a one-line repertoire to it, the only one reaching it', async () => {
     const rep = await createRepertoire(db, 'u1', { name: '1.e4', color: 'white' });
     const chapter = await createChapter(db, 'u1', rep.id, { name: '1.e4' });
