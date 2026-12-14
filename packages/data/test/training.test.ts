@@ -3,7 +3,7 @@ import { createClient } from '@libsql/client';
 import { drizzle } from 'drizzle-orm/libsql';
 import { migrate } from 'drizzle-orm/libsql/migrator';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createChapter, createRepertoire, getChapter, listCards, makeDue, recordAnswer, reviewNow, saveLine, trainingErrors, type Db } from '../src/index.js';
+import { createChapter, createRepertoire, getChapter, listCards, makeDue, recordAnswer, resetTraining, reviewNow, saveLine, trainingErrors, type Db } from '../src/index.js';
 import * as schema from '../src/schema.js';
 import { reviewLog, users } from '../src/schema.js';
 
@@ -64,6 +64,15 @@ describe('training', () => {
     await recordAnswer(db, 'u1', repId, { fen, uci: 'g1f3', grade: 'good', id: 'answer-p3', reviewedAt: t0 + 2000 });
     await recordAnswer(db, 'u1', repId, { fen, uci: 'g1f3', grade: 'again', id: 'answer-p4', reviewedAt: t0 + 3000 });
     expect(await trainingErrors(db, 'u1', t0 - 1000)).toMatchObject([{ played: [] }]);
+  });
+
+  it('starts the training over: every card of the user goes, the answers stay', async () => {
+    const at = Date.parse('2026-01-01T10:00:00Z');
+    await recordAnswer(db, 'u1', repId, { fen, uci: 'g1f3', grade: 'again', id: 'answer-r1', reviewedAt: at });
+    expect(await listCards(db, 'u1')).toHaveLength(1);
+    expect(await resetTraining(db, 'u1')).toEqual({ ok: true, cards: 1 });
+    expect(await listCards(db, 'u1')).toEqual([]);
+    expect(await db.select().from(reviewLog)).toHaveLength(1);
   });
 
   it('records an answer and schedules the move card', async () => {

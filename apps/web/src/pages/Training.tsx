@@ -1,5 +1,5 @@
 import { DEFAULT_COST, positionFromFen, positionValue, START_FEN } from '@mansuba/core';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { api, ApiError, type Grade, type Me, type RepertoireSummary, type TrainingMode } from '../api';
@@ -8,7 +8,8 @@ import { useGaps, useGapReach } from '../useGaps';
 import { mo, useLocalStats } from '../useLocalStats';
 import { Button, Icon, PageHeader, plural } from '../ui';
 import { fmt, t } from '../i18n';
-import { lineText } from '../training/common';
+import { clearSessions, lineText } from '../training/common';
+import { resetTrainingProgram } from '../offline/reviews';
 import { PlayMode, type PlayScore } from '../training/PlayMode';
 import { ReviewMode } from '../training/ReviewMode';
 import { useOpponent } from '../opponent';
@@ -61,6 +62,18 @@ export function Training({ me }: { me: Me }) {
   // New moves left to learn today (the daily number, shared by all the repertoires).
   const summary = useTrainingSummary(me);
   const newLeft = summary.data?.[0]?.remainingNew ?? 0;
+  // Starting the training over (all repertoires' screen): every move learnt is forgotten, after a confirmation.
+  const qc = useQueryClient();
+  const resetTraining = () => {
+    const learnt = qc.getQueryData<unknown[]>(['cards'])?.length ?? 0;
+    const ask = t(
+      `Recommencer l’entraînement de zéro ? Les ${fmt(learnt)} coups appris redeviennent nouveaux et seront réappris au fil des séances. L’historique de vos réponses est conservé.`,
+      `Start the training over? The ${fmt(learnt)} moves learnt become new again and will be learnt again over the sessions. The history of your answers is kept.`,
+    );
+    if (!confirm(ask)) return;
+    clearSessions();
+    void resetTrainingProgram(qc);
+  };
   // What learning a position is worth to win games (core value.ts): how often it comes up at my
   // level × what I lose there if I have forgotten my move. A position the statistics do not hold
   // (too rare to be stored): the reach of the rarest one they hold, never more; a cost unknown:
@@ -144,6 +157,7 @@ export function Training({ me }: { me: Me }) {
           sources={sources}
           valueOf={valueOf}
           newLeft={newLeft}
+          onReset={id ? undefined : resetTraining}
           ex={ex}
           // All repertoires: the mistakes to work on again.
           extras={

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { positionValue } from '@mansuba/core';
 import { NO_STATS_NEW, reachWithFloor, sessionOrder, stopsLine, type SessionEntry } from './reviewOrder';
 
-const e = (item: string, group: string, value: number, at = 0): SessionEntry<string> => ({ item, group, value, at });
+const e = (item: string, _group: string, value: number, at = 0): SessionEntry<string> => ({ item, value, at });
 /** A review: reach × cost × risk. */
 const due = (item: string, group: string, risk: number, reach: number, cost = 0.05, at = 0) => e(item, group, positionValue(reach, cost, risk), at);
 /** A new line: its best position's reach × cost (risk 1). */
@@ -21,9 +21,9 @@ describe('training session order', () => {
     expect(sessionOrder([due('obvious', 'A', 0.2, 0.1, 0.01), due('surprising', 'A', 0.2, 0.1, 0.3)])).toEqual(['surprising', 'obvious']);
   });
 
-  it('groups by repertoire, the most valuable first', () => {
-    const order = sessionOrder([e('a1', 'A', 0.01), e('b1', 'B', 0.04), e('a2', 'A', 0.02), e('b2', 'B', 0.03)]);
-    expect(order).toEqual(['b1', 'b2', 'a2', 'a1']);
+  it('mixes the repertoires: the most valuable position first, whatever its repertoire', () => {
+    const order = sessionOrder([e('a1', 'A', 0.01), e('b1', 'B', 0.04), e('a2', 'A', 0.035), e('b2', 'B', 0.03)]);
+    expect(order).toEqual(['b1', 'a2', 'b2', 'a1']);
   });
 
   it('without statistics: by risk, the most overdue first among equals, new lines last', () => {

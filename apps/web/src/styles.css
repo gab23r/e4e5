@@ -1511,7 +1511,8 @@ a.card.study-line { position: relative; display: flex; align-items: center; gap:
 .review-status .review-learn strong { color: var(--accent-text); }
 @media (prefers-reduced-motion: reduce) { .review-status .review-learn { animation: none; } }
 /* Réviser, everything done: the way on, big (new lines learnt here), reviewing ahead under it. */
-.review-more { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.review-more { display: grid; grid-template-columns: 1fr; gap: 10px; }
+.review-more .review-reset { justify-self: center; font-size: 13px; color: var(--text-2); }
 .review-more .btn { width: 100%; }
 .review-more .btn:disabled { opacity: 0.45; }
 /* "Apprendre" under "Réviser" (lines to do): the same size, quieter. */

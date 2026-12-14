@@ -39,6 +39,15 @@ export async function listCards(db: Db, userId: string) {
   return cards.map((c) => publicCard(c, now));
 }
 
+/**
+ * Starts the training over: every move card of the user goes (each move is new again, learnt in
+ * the training as any other). The answers already given stay in the history (activity, mistakes).
+ */
+export async function resetTraining(db: Db, userId: string): Promise<{ ok: true; cards: number }> {
+  const gone = await db.delete(moveCards).where(eq(moveCards.userId, userId)).returning({ fen: moveCards.fen });
+  return { ok: true, cards: gone.length };
+}
+
 export interface Answer {
   fen: string;
   uci: string;

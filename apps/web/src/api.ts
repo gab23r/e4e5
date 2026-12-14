@@ -420,6 +420,8 @@ export interface Api {
   /** Pushes the repertoire to its Lichess study, created if it has none (`visibility`: of a new study). */
   pushToLichess: (repertoireId: string, visibility: 'private' | 'unlisted' | 'public') => Promise<PushResult>;
   cards: () => Promise<ReviewCard[]>;
+  /** Starts the training over: every move card goes (the history of answers stays). */
+  resetTraining: () => Promise<{ ok: true; cards: number }>;
   /** An answer: `id` makes it count once, `reviewedAt` is when it was given. */
   review: (id: string, answer: { fen: string; uci: string; grade: Grade; id: string; reviewedAt: number; mode?: TrainingMode; played?: string[] }) => Promise<ReviewCard>;
   /** My training mistakes since a time (ms) not answered right since, the latest first. */

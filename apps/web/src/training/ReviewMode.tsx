@@ -201,6 +201,7 @@ export function ReviewMode({
   sessionKey,
   valueOf,
   newLeft,
+  onReset,
   ex,
   extras,
 }: {
@@ -223,6 +224,8 @@ export function ReviewMode({
   valueOf?: (source: Source, fen: string) => number;
   /** New moves still to learn today (Paramètres › Nouveaux coups par jour, those learnt today out). */
   newLeft: number;
+  /** Starts the training over (every move learnt is forgotten), under the button; none: not offered here. */
+  onReset?: () => void;
   /**
    * Probability of reaching a position at the user's level (whatever the learning order): picks
    * the branch followed when several continue a line equally well.
@@ -270,17 +273,13 @@ export function ReviewMode({
     const answeredHere = (e: TrailEntry) => e.result === 'passed' && !!e.skippedAt && l.questions.some((q) => same(q, e.skippedAt!));
     setTrail((t) => [...t.filter((e) => e.id !== l.id && !answeredHere(e)), { ...entry, id: ++trailIds.current }]);
   };
-  /**
-   * The repertoire of the session's current block: the next question stays in it while it has
-   * some left (the order may change after each answer, the block is not left for that).
-   */
-  const block = useRef<string | null>(null);
+  /** The first item of the queue to ask now (the queue is in order of value, all repertoires together). */
   const firstOf = (items: Item[]) => {
     // (Not one under a position missed a moment ago: the queue is only built again after the answer is saved.)
     const open = items.filter((p) => !skipped.current.has(p.target.fen) && !waiting(p.source, p.target));
-    // (Not one answered a moment ago: those wait at the end of the queue, the block too.)
-    const sameBlock = open.find((p) => p.source.id === block.current && Date.now() - (answered.current.get(p.target.fen) ?? -Infinity) >= RECENT_MS);
-    return sameBlock ?? open[0] ?? items.find((p) => !waiting(p.source, p.target));
+    // (Not one answered a moment ago: those wait at the end of the queue.)
+    const fresh = open.find((p) => Date.now() - (answered.current.get(p.target.fen) ?? -Infinity) >= RECENT_MS);
+    return fresh ?? open[0] ?? items.find((p) => !waiting(p.source, p.target));
   };
   const [stats, setStats] = useState<Stats>(saved?.stats ?? { reviewed: 0, asked: 0, firstTry: 0 });
   const [now, setNow] = useState(() => Date.now());
@@ -396,18 +395,16 @@ export function ReviewMode({
     const early = upcoming.filter((p) => !answered.current.has(p.target.fen));
     // New lines only within the day's number of new moves (past it: ahead, by choice).
     const learning = newLeft > 0 || ahead;
-    // One queue by repertoire blocks, in each the positions by what training them is worth:
-    // reach × cost × risk for a review, the best position of its line for a new one (reviewOrder).
+    // One queue, all repertoires together, by what training each position is worth: reach × cost ×
+    // risk for a review, the best position of its line for a new one (reviewOrder).
     const entries: SessionEntry<Item>[] = [
       ...due.map((d) => ({
         item: { source: d.source, target: d.target },
-        group: d.source.id,
         at: d.at,
         value: valueOf ? positionValue(valueOf(d.source, d.target.fen), 1, d.risk) : d.risk,
       })),
       ...(learning ? heads : []).map((h, i) => ({
         item: h,
-        group: h.source.id,
         at: i,
         value: lineWorth?.get(h.source)?.get(h.target.fen) ?? NO_STATS_NEW,
       })),
@@ -437,7 +434,6 @@ export function ReviewMode({
   }, [queue.due.length, queue.fresh, stats, onCounts]);
 
   const ask = (q: Question | null) => {
-    if (q && q.replay === undefined) block.current = q.source.id;
     // Nothing left: back to the training's screen (what becomes due waits for its button).
     if (!q) setStarted(false);
     setLineDone(false);
@@ -923,6 +919,11 @@ export function ReviewMode({
               <span className="btn-badge review" aria-label={t(`${plural(toDo, 'coup', 'coups')} à travailler`, `${plural(toDo, 'move', 'moves')} to work on`)}>{toDo > 99 ? '99+' : toDo}</span>
             )}
           </button>
+          {onReset && (
+            <button type="button" className="link review-reset" onClick={onReset}>
+              {t('Recommencer l’entraînement…', 'Start the training over…')}
+            </button>
+          )}
         </div>
       </div>
     );

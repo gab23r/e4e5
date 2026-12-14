@@ -64,3 +64,8 @@ export function savedSession<T>(key: string): T | undefined {
 export function saveSession<T>(key: string, value: T) {
   sessions.set(key, { at: Date.now(), value });
 }
+
+/** Forgets every session put aside (the training started over). */
+export function clearSessions() {
+  sessions.clear();
+}

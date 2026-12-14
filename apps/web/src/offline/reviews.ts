@@ -94,6 +94,21 @@ export const cardsQuery = {
 const putCard = (qc: QueryClient, card: ReviewCard) =>
   qc.setQueryData<ReviewCard[]>(['cards'], (old = []) => [...old.filter((c) => c.fen !== card.fen || c.uci !== card.uci), card]);
 
+/**
+ * Starts the training over (every move card goes): the answers still queued are dropped first (sent
+ * later, they would bring their cards back), then the cards on the device follow at once.
+ */
+export async function resetTrainingProgram(qc: QueryClient): Promise<void> {
+  const q = await load();
+  const kept = q.filter((r) => r.userId !== userId);
+  q.splice(0, q.length, ...kept);
+  notify();
+  await save();
+  await api.resetTraining();
+  qc.setQueryData<ReviewCard[]>(['cards'], []);
+  await qc.invalidateQueries({ queryKey: ['cards'] });
+}
+
 /** Records an answer: the card changes at once, the answer is sent now or later. */
 export function recordReview(qc: QueryClient, old: ReviewCard | undefined, answer: Omit<PendingReview, 'id' | 'userId' | 'reviewedAt'>) {
   if (!userId) return;
