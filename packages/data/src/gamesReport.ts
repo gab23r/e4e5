@@ -125,8 +125,9 @@ export async function gamesReport(db: Db, userId: string, q: ReportQuery) {
       /** All errors not ignored (the list is cut at MAX_ITEMS): the badge of the Mes parties tab. */
       errorCount: errors.length,
     },
+    /** Every game of the period, the most recent first (Mes parties › Par partie). */
     recent: reports
-      .slice(-30)
+      .slice()
       .reverse()
       .map((r) => ({
         id: r.game.id,

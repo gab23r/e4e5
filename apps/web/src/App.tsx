@@ -8,7 +8,6 @@ import { trainingToDo, useTrainingSummary } from './useTrainingSummary';
 import { streakOf, useAnswers } from './activity';
 import type { Me } from './api';
 import { Reading } from './pages/Reading';
-import { useGamesReport } from './useGamesReport';
 import { Extend } from './pages/Extend';
 import { Mistakes } from './pages/Mistakes';
 import { Play } from './pages/Play';
@@ -110,11 +109,6 @@ function Badge({ n, label, blue = false }: { n: number; label: string; blue?: bo
 }
 
 /** Mes parties: the errors of my games (moves played instead of the prepared ones), not ignored. */
-function GamesBadge() {
-  const n = useGamesReport({ names: false }).data?.inbox.errorCount ?? 0;
-  return <Badge n={n} label={t(`${plural(n, 'erreur', 'erreurs')} dans vos parties`, `${plural(n, 'error', 'errors')} in your games`)} />;
-}
-
 export function App() {
   const qc = useQueryClient();
   const { pathname, search } = useLocation();
@@ -144,8 +138,6 @@ export function App() {
       <span className="tab-badges">
         <Badge n={toTrain} label={t(`${toTrain} coups à travailler aujourd’hui`, `${toTrain} moves to work on today`)} />
       </span>
-    ) : to === '/games' ? (
-      <GamesBadge />
     ) : null;
 
   if (restoring || me.isLoading) return null;
