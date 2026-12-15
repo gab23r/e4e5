@@ -6,6 +6,7 @@ import { api, type GamesReport, type RepertoireSummary, type Results } from '../
 import { useGamesReport } from '../useGamesReport';
 import { GameErrorCard } from '../components/GameErrorCard';
 import { GameSyncInline } from '../components/GameSync';
+import { RecentGames } from '../components/RecentGames';
 import { fmt, t } from '../i18n';
 import { SPEED_NAMES, useSettings } from '../settings';
 import { Button, EmptyState, PageHeader, plural } from '../ui';
@@ -62,6 +63,7 @@ export function Games() {
 
       {r && r.games > 0 && (
         <>
+          <RecentGames games={r.recent} reps={byId} />
           <section className="stack">
             <h3>{t(`À corriger (${errors.length})`, `To fix (${errors.length})`)}</h3>
             <p className="muted small-text" style={{ margin: 0 }}>

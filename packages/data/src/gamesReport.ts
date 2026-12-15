@@ -139,7 +139,11 @@ export async function gamesReport(db: Db, userId: string, q: ReportQuery) {
         repertoireId: r.repertoireId,
         kind: r.kind,
         ply: r.ply,
+        /** The position where the game left the preparation (the end of the game when it never did). */
+        fen: r.fen,
         move: r.played ? { san: r.played.san, uci: r.played.uci } : null,
+        /** My prepared moves there (SAN), when I am the one who left it. */
+        expected: r.expected,
         ucis: r.game.moves.length ? [...r.path.map((m) => m.uci), ...(r.played ? [r.played.uci] : [])] : [],
       })),
   };

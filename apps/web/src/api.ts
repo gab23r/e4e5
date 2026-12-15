@@ -366,7 +366,11 @@ export interface GamesReport {
     repertoireId: string | null;
     kind: 'in-book' | 'my-deviation' | 'opponent-novelty' | 'end-of-prep' | 'outside';
     ply: number;
+    /** The position where the game left the preparation (the end of the game when it never did). */
+    fen: string;
     move: { san: string; uci: string } | null;
+    /** My prepared moves there (SAN), when I am the one who left it. */
+    expected: string[];
     ucis: string[];
   }[];
 }

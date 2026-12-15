@@ -18,6 +18,8 @@ export const ARROWS = {
   pausedNext: { color: '#5cb380', label: t('coup suivant, en pause (→)', 'next move, paused (→)') },
   played: { color: '#f0883e', label: t('coup joué à la place, à l’entraînement', 'move played instead, in training') },
   mistake: { color: '#e5534b', label: t('coup joué à la place du coup préparé', 'move played instead of the prepared move') },
+  // Same orange as the missing moves (--hole): the move of a game that left the preparation.
+  deviation: { color: '#f0883e', label: t('coup qui sort de votre répertoire', 'move leaving your repertoire') },
 } as const;
 
 export type ArrowKind = keyof typeof ARROWS;
