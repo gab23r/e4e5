@@ -50,6 +50,8 @@ interface Question extends Item {
   transposed?: boolean;
   /** A line replayed, going on past its last question (Continuer la ligne): it goes on by itself. */
   goingOn?: boolean;
+  /** A line of the trail opened (‹): its last question shown answered, the board where the line stopped. */
+  answered?: RepMove;
 }
 
 /** A line of this session, replayed with ‹ (bottom bar). */
@@ -760,9 +762,10 @@ export function ReviewMode({
   };
 
   /**
-   * The line `i` of the trail on the board: replayed from its first move, the opponent replying as
-   * then (a passed line: up to the question it was passed at), nothing recorded (the review
-   * schedule stays right; the moves to be found, not shown). The training is kept where it was.
+   * The line `i` of the trail on the board, where it stopped: its last move played (↺ replays the
+   * line from the start), Continuer la ligne when more follows it in the repertoire; a passed
+   * line: the question it was passed at, to answer. Nothing recorded (the review schedule stays
+   * right). The training is kept where it was.
    */
   const openAt = (i: number) => {
     const e = trail[i];
@@ -771,10 +774,14 @@ export function ReviewMode({
     stopPending();
     setNow(Date.now());
     setCursor(i);
-    const [first, ...rest] = e.result === 'passed' && e.skippedAt ? [...e.questions, e.skippedAt] : e.questions;
-    if (!first) return;
-    replay.current = { id: e.id, rest };
-    ask({ ...first, lead: undefined, isNew: false, replay: e.id });
+    replay.current = { id: e.id, rest: [] };
+    // (Its repertoire as it is now: the moves learnt since are not new any more.)
+    if (e.result === 'passed' && e.skippedAt) return ask({ ...e.skippedAt, source: latest(e.skippedAt.source), lead: undefined, isNew: false, replay: e.id });
+    const last = e.questions.at(-1);
+    if (!last) return;
+    ask({ ...last, source: latest(last.source), lead: undefined, isNew: false, replay: e.id, answered: last.expected });
+    setLineDone(true);
+    setGoOn(continuation({ ...last, replay: e.id }, last.expected));
   };
 
   /** Browsing the trail: the next line, then the training where it was (latest render: called from a timer). */
@@ -1044,10 +1051,10 @@ function Drill({
   const plies = path.length;
   const fresh = () => ({
     round,
-    replied: !follows,
+    replied: !follows || !!question.answered,
     // Jump to another line: replay its last moves; following the line (or the board one move
-    // before it): no replay, the opponent's move played.
-    shown: follows ? plies : Math.max(0, plies - REPLAYED_PLIES),
+    // before it): no replay, the opponent's move played. A line opened where it stopped: as it is.
+    shown: follows || question.answered ? plies : Math.max(0, plies - REPLAYED_PLIES),
     mistakes: 0,
     /** Another move of my repertoire played instead of the expected one. */
     revealed: isNew,
@@ -1062,7 +1069,7 @@ function Drill({
     knownMove: null as RepMove | null,
     /** 1: the piece to move is shown. */
     hinted: false,
-    played: null as RepMove | null,
+    played: (question.answered ?? null) as RepMove | null,
     /** Wrong moves played (UCI, in order): recorded with the answer. */
     wrong: [] as string[],
   });
@@ -1352,7 +1359,7 @@ function Drill({
         <div className="review-status" role="status">
           {question.replay !== undefined ? (
             <>
-              <span className="muted">{t('↺ Ligne rejouée, pas comptée', '↺ Line replayed, not counted')}</span>
+              <span className="muted">{t('Ligne précédente, pas comptée', 'Previous line, not counted')}</span>
               {onGoOn ? (
                 <button type="button" className="btn btn-primary btn-sm review-finish" onClick={onGoOn}>{t('Continuer la ligne', 'Continue the line')}</button>
               ) : (
