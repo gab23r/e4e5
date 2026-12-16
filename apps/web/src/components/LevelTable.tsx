@@ -1,4 +1,4 @@
-import { formatScore, totalGames, type Color, type EngineLine, type ExplorerResponse, type PlayedMove } from '@mansuba/core';
+import { formatScore, scoredResults, totalGames, type Color, type EngineLine, type ExplorerResponse, type PlayedMove } from '@mansuba/core';
 import { San } from './Nag';
 import { WdlBar } from './WdlBar';
 import { Fragment, useEffect, useState } from 'react';
@@ -28,7 +28,11 @@ export function listedMoves(data: ExplorerResponse | undefined, fen: string, col
   const total = totalGames(data);
   const mine = (fen.split(' ')[1] === 'b' ? 'black' : 'white') === color;
   const min = mine ? MIN_SHARE_MINE : MIN_SHARE_THEIRS;
-  const direct = (m: ExplorerResponse['moves'][number]) => ((color === 'white' ? m.white : m.black) + m.draws / 2) / Math.max(1, totalGames(m));
+  // Scored on the position the move reaches, every move order counted (core scoredResults).
+  const direct = (move: ExplorerResponse['moves'][number]) => {
+    const m = scoredResults(move);
+    return ((color === 'white' ? m.white : m.black) + m.draws / 2) / Math.max(1, totalGames(m));
+  };
   const topDirect = new Set(
     mine
       ? data.moves
@@ -44,6 +48,7 @@ export function listedMoves(data: ExplorerResponse | undefined, fen: string, col
 }
 
 const SHOWN = 3;
+const pick = ({ white, draws, black }: { white: number; draws: number; black: number }) => ({ white, draws, black });
 const games = (n: number) => (n >= 1000 ? `${fmt(n / 1000, { maximumFractionDigits: n < 100_000 ? 1 : 0 })}${t(' k', 'k')}` : String(n));
 
 export type LevelSort = 'score' | 'freq' | 'eval';
@@ -152,9 +157,12 @@ export function LevelTable({
   const rows = data.moves
     .filter((m) => listed.has(m.uci))
     .map((m) => {
+      // How often it is played here: its own games; its score: the position it reaches, every
+      // move order counted (core scoredResults), so that it does not depend on the way there.
       const n = totalGames(m);
-      const mine = color === 'white' ? m.white : m.black;
-      const direct = n ? (mine + m.draws / 2) / n : 0;
+      const r = scoredResults(m);
+      const rn = totalGames(r);
+      const direct = rn ? ((color === 'white' ? r.white : r.black) + r.draws / 2) / rn : 0;
       const best = found.get(m.uci);
       return { m, n, rank: data.moves.indexOf(m), direct, best, score: best?.score ?? direct };
     });
@@ -291,17 +299,20 @@ export function LevelTable({
         </thead>
         <tbody>
           {shown.map(({ m, n, rank, direct, best, score }) => {
+            // Games reaching the position after the move, every move order (its score's games).
+            const reachedGames = m.reached ? totalGames(m.reached) : 0;
+            const via = reachedGames > n ? t(` · ${fmt(reachedGames)} parties atteignent la position, tous ordres de coups confondus`, ` · ${fmt(reachedGames)} games reach the position, every move order`) : '';
             const prepared = inRep(m.uci);
             // Same colours as the arrows: green in the repertoire, orange a missing move (gap finder).
             const popular = !prepared && !!missing?.(m.uci);
             // Searched less far than the depth reached (or not at all): less precise score.
             const pruned = searching && !!level && (!best || best.minReach !== reach);
             const scoreTitle = !searching
-              ? t(`${pct(direct)} pour vous dans les parties Lichess`, `${pct(direct)} for you in the Lichess games`)
+              ? t(`${pct(direct)} pour vous dans les parties Lichess de la position atteinte`, `${pct(direct)} for you in the Lichess games of the position reached`)
               : !best
                 ? t(
-                    'Pas assez joué pour être calculé : score brut de ce coup seul, classé après les coups calculés.',
-                    'Not played enough to be computed: raw score of this move alone, ranked after the computed moves.',
+                    'Pas assez joué pour être calculé : score des parties de la position atteinte, classé après les coups calculés.',
+                    'Not played enough to be computed: score of the games of the position reached, ranked after the computed moves.',
                   )
                 : pruned
                   ? t(
@@ -342,15 +353,15 @@ export function LevelTable({
                   </td>
                   {evalCell(m.uci)}
                   <td className="count" title={t(
-                      `${fmt(n)} parties · ${fmt(share(n, total), { maximumFractionDigits: 1 })} % des parties`,
-                      `${fmt(n)} games · ${fmt(share(n, total), { maximumFractionDigits: 1 })}% of the games`,
+                      `${fmt(n)} parties · ${fmt(share(n, total), { maximumFractionDigits: 1 })} % des parties${via}`,
+                      `${fmt(n)} games · ${fmt(share(n, total), { maximumFractionDigits: 1 })}% of the games${via}`,
                     )}
                   >
                     {games(n)}{' '}
                     <span className="share">({fmt(share(n, total), { minimumFractionDigits: 1, maximumFractionDigits: 1 })}{t(' %', '%')})</span>
                   </td>
                   <td className="wdl">
-                    <WdlBar white={m.white} draws={m.draws} black={m.black} color={color} expected={searching && best ? best.score : undefined} />
+                    <WdlBar {...pick(scoredResults(m))} color={color} expected={searching && best ? best.score : undefined} />
                   </td>
                 </tr>
               </Fragment>

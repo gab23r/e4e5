@@ -9,7 +9,7 @@
  * The statistics (explorer, search at my level, missing moves) are read in the files downloaded
  * on the device (stats.ts) for the rating buckets of the settings.
  */
-import { fenKey, fullSearch, positionFromFen, REACH_STEPS, turnOf, type FullMove, type TotalsReader } from '@mansuba/core';
+import { fenKey, fullSearch, nextPositions, positionFromFen, REACH_STEPS, turnOf, withReached, zobrist, type FullMove, type TotalsReader } from '@mansuba/core';
 import { keptSearch, KEEP_FROM_NODES } from './keptSearch';
 import {
   chapterMovesAt,
@@ -232,8 +232,17 @@ export const localApi = {
     }),
   explorer: async (fen, speeds, ratings) => {
     const s = await localStats(speeds, ratings);
-    const data = s && (await s.one(positionKey(fen)));
-    if (!s || !data) notOnDevice();
+    const own = s && (await s.one(positionKey(fen)));
+    if (!s || !own) notOnDevice();
+    // Each move scored on the position it reaches, every move order counted (core scoredResults).
+    const next = nextPositions(positionKey(fen), own);
+    const fens = [...new Set(next.values())];
+    const found = await s.totals(fens.map((f) => {
+      const pos = positionFromFen(f);
+      return { key: zobrist(pos), pos };
+    }));
+    const results = new Map(fens.map((f, i) => [f, found[i]]));
+    const data = withReached(own, next, (f) => results.get(f));
     const meta = { speeds, ratings, exact: true, fetchedAt: new Date(`${s.period.until}-01T00:00:00Z`).toISOString(), source: 'database' as const, period: s.period };
     return { data, meta };
   },

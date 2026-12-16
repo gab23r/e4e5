@@ -16,7 +16,7 @@
  * needs without them can be fetched in the background (`prefetch`, server): the client asks again
  * until nothing is pending, and each pass may reach deeper positions.
  */
-import { errorCost, findGaps, gapCandidate, LINE_DEPTHS, mergeChapterMoves, obviousReply, pathTo, playUci, Repertoire, rankRepertoires, trainingRepertoire, turnOf, type Color, type StoredStats } from '@mansuba/core';
+import { errorCost, findGaps, nextPositions, withReached, gapCandidate, LINE_DEPTHS, mergeChapterMoves, obviousReply, pathTo, playUci, Repertoire, rankRepertoires, trainingRepertoire, turnOf, type Color, type StoredStats } from '@mansuba/core';
 import { and, eq, like } from 'drizzle-orm';
 import type { Db } from './db.js';
 import { repertoireGraphs } from './repertoires.js';
@@ -108,9 +108,17 @@ export async function gapsAnalysis(db: Db, userId: string, q: GapsQuery, storedS
     // errorCost, on the statistics of my level): with the reach, what training it is worth.
     const myFens = [...mainAt.keys()].filter((f) => report.reached.has(f));
     const mine = await storedStats(myFens);
+    // Each move scored on the position it reaches, every move order counted (moves played in 1 %
+    // of the games at least: the others hardly weigh in the cost).
+    const nextOf = new Map(myFens.flatMap((fen) => {
+      const data = mine.get(fen)?.data;
+      return data ? [[fen, nextPositions(fen, data, 0.01)] as const] : [];
+    }));
+    const reached = await storedStats([...new Set([...nextOf.values()].flatMap((n) => [...n.values()]))]);
     const cost: Record<string, number> = {};
     for (const fen of myFens) {
-      const data = mine.get(fen)?.data;
+      const own = mine.get(fen)?.data;
+      const data = own && withReached(own, nextOf.get(fen)!, (f) => reached.get(f)?.data);
       const c = data && errorCost(data, mainAt.get(fen)!, color);
       if (c !== undefined) cost[fen] = Math.round(c * 1e4) / 1e4;
     }

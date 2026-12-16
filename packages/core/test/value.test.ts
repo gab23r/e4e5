@@ -45,6 +45,17 @@ describe('errorCost', () => {
     expect(errorCost(s, 'h2h4', 'white')!).toBeLessThan(0.1);
   });
 
+  it('scores a move on the position it reaches, every move order counted', () => {
+    const s = stats([
+      ['a2a3', 300, 100, 600], // the natural move: 35 %
+      ['b2b4', 40, 5, 5], // mine: 85 % in its 50 games from here…
+    ]);
+    const alone = errorCost(s, 'b2b4', 'white')!;
+    // …but the position after it scores 40 % over its 1000 games (other move orders): little to lose.
+    s.moves[1]!.reached = { white: 350, draws: 100, black: 550 };
+    expect(errorCost(s, 'b2b4', 'white')!).toBeLessThan(alone / 3);
+  });
+
   it('is unknown with too few games', () => {
     expect(errorCost(stats([['e2e4', 5, 2, 3]]), 'e2e4', 'white')).toBeUndefined();
   });

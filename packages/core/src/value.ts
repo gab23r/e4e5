@@ -4,7 +4,7 @@
  * forgotten it (1 for a move never learnt). One measure for the reviews and the new moves, so they
  * are ordered together: a rare position due loses to a frequent one not learnt yet.
  */
-import { totalGames, type ExplorerResponse } from './explorer.js';
+import { scoredResults, totalGames, type ExplorerResponse } from './explorer.js';
 import type { Color } from './position.js';
 import type { TrainingPosition } from './training.js';
 
@@ -30,7 +30,11 @@ export function errorCost(stats: ExplorerResponse, mine: string, color: Color): 
   if (total < MIN_GAMES) return undefined;
   const points = (x: { white: number; draws: number; black: number }) => (color === 'white' ? x.white : x.black) + x.draws / 2;
   const average = points(stats) / total;
-  const score = (m: { white: number; draws: number; black: number }) => (points(m) + PRIOR_GAMES * average) / (totalGames(m) + PRIOR_GAMES);
+  // A move scored on the position it reaches, every move order counted (scoredResults).
+  const score = (m: ExplorerResponse['moves'][number]) => {
+    const r = scoredResults(m);
+    return (points(r) + PRIOR_GAMES * average) / (totalGames(r) + PRIOR_GAMES);
+  };
   const own = stats.moves.find((m) => m.uci === mine);
   // My move never played at this level: it scores the average (nothing says better).
   const myScore = own ? score(own) : average;

@@ -12,6 +12,28 @@ export interface ExplorerMove {
   draws: number;
   black: number;
   averageRating?: number;
+  /**
+   * The results of every game reaching the position after the move, whatever the move order
+   * (the move's own counts are its games from this position only): what the move is scored on
+   * (see scoredResults). Missing: that position not looked up, or too rare to be stored.
+   */
+  reached?: Results;
+}
+
+/** Games won by white, drawn, won by black. */
+export interface Results {
+  white: number;
+  draws: number;
+  black: number;
+}
+
+/**
+ * The results a move is scored on: those of the position it leads to (every move order) when
+ * known, else its own games. A score does not depend on the way the next position is reached;
+ * the move's own counts still say how often it is played here.
+ */
+export function scoredResults(m: ExplorerMove): Results {
+  return m.reached && m.reached.white + m.reached.draws + m.reached.black > 0 ? m.reached : m;
 }
 
 export interface ExplorerResponse {
