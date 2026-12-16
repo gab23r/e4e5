@@ -1410,10 +1410,14 @@ function Drill({
               <Icon name="check" size={16} />
               {question.discover ? t('Ligne apprise', 'Line learnt') : t('Ligne revue', 'Line reviewed')}
             </span>
-          ) : question.discover ? (
+          ) : question.discover && isNew ? (
+            // Only on a move to learn: a new line goes through moves already learnt too (asked
+            // like in a review, no arrow).
             <span className="review-learn">
               <strong>{t('Nouvelle ligne', 'New line')}</strong>{' '}
-              {t('— suivez la flèche, ou passez (›).', '— follow the arrow, or skip (›).')}
+              {hiddenNew
+                ? t('— trouvez le coup nouveau, ou passez (›).', '— find the new move, or skip (›).')
+                : t('— suivez la flèche, ou passez (›).', '— follow the arrow, or skip (›).')}
             </span>
           ) : null}
         </div>
