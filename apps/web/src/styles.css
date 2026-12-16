@@ -608,6 +608,21 @@ button.badge:focus-visible { outline: 2px solid currentColor; outline-offset: 1p
 .progress-bar .known { background: var(--accent-text); }
 .progress-numbers { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; font-size: 0.8rem; font-variant-numeric: tabular-nums; }
 .progress h4 { margin: 18px 0 4px; font-size: 0.88rem; font-weight: 700; color: var(--text-2); }
+.chapter-lines { margin-top: 20px; }
+.chapter-lines h4 { margin: 0 0 8px; font-size: 0.88rem; font-weight: 700; color: var(--text-2); }
+.chapter-lines h4 .muted { font-weight: 400; margin-left: 6px; }
+.chapter-lines ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.chapter-line-link { display: block; padding: 6px 10px; margin: 0 -10px; border-radius: var(--radius); color: inherit; text-decoration: none; }
+a.chapter-line-link:hover { background: var(--surface-2); text-decoration: none; color: inherit; }
+.chapter-line-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 4px; font-size: 0.9rem; }
+.chapter-line-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chapter-line-status { display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; font-size: 0.8rem; color: var(--text-2); white-space: nowrap; }
+.chapter-line-status.done { color: var(--accent-text); font-weight: 700; }
+.chapter-line-status.none { color: var(--muted); }
+.chapter-line-bar { display: flex; gap: 2px; height: 6px; }
+.chapter-line-bar > span { flex: 1; border-radius: 2px; background: var(--surface-3); }
+.chapter-line-bar > .learnt { background: color-mix(in srgb, var(--accent-text) 45%, var(--surface-3)); }
+.chapter-line-bar > .known { background: var(--accent-text); }
 .leeches ul { margin: 0; padding-left: 18px; font-size: 0.85rem; }
 /* The ways on: the big one (new lines), its words under it; reviewing ahead, quieter. */
 .review-more .review-learn-btn { flex-direction: column; gap: 2px; min-height: 64px; }

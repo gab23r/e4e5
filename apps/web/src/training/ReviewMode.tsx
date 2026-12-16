@@ -13,6 +13,7 @@ import { DrillActions, QuizLine, useMyMovesHere, type TrailDot, type TrailResult
 import { outcomeOf, type Outcome } from './Feedback';
 import { NO_STATS_NEW, sessionOrder, stopsLine, type SessionEntry } from './reviewOrder';
 import { Progress, type ProgressRow } from './Progress';
+import { ChapterLines } from './ChapterLines';
 import type { Source } from './useTrainingSources';
 import { fmt, plural, t } from '../i18n';
 import { Icon } from '../ui';
@@ -942,6 +943,8 @@ export function ReviewMode({
         </header>
         {extras?.work}
         {!nothing && <Progress rows={rows} />}
+        {/* One chapter shown (a chapter trained, or a repertoire of one chapter): its lines, how far I know each. */}
+        {!nothing && rows.length === 1 && sources.length === 1 && <ChapterLines source={sources[0]!} />}
         {extras?.play && <div className="review-play">{extras.play}</div>}
         {/* One way on: the training (reviews and new moves, the most useful first), or ahead. */}
         <div className="review-more">
