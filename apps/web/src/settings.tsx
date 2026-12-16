@@ -54,6 +54,9 @@ interface Settings {
   /** New moves learnt a day in the training (the review then goes on with reviews only; more allowed: ahead). */
   newPerDay: number;
   setNewPerDay: (n: number) => void;
+  /** Moves of today's session in the training (the homework of the day; more allowed: ahead). */
+  sessionSize: number;
+  setSessionSize: (n: number) => void;
   /** The opponent of "Se tester" chosen (its name), null: the one of my level (opponent.ts). */
   bot: string | null;
   setBot: (name: string | null) => void;
@@ -109,9 +112,10 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   const [answerSeconds, setAnswerSeconds] = usePersisted('answerSeconds', 15);
   const [bot, setBot] = usePersisted<string | null>('bot', null);
   const [newPerDay, setNewPerDay] = usePersisted('newMovesPerDay', 10);
+  const [sessionSize, setSessionSize] = usePersisted('sessionSize', 40);
   return (
     <Ctx.Provider
-      value={{ speed, setSpeed, range, setRange, gamesDays, setGamesDays, gamesSpeeds, setGamesSpeeds, learnOrder, setLearnOrder, sound, setSound, haptics, setHaptics, answerSeconds, setAnswerSeconds, newPerDay, setNewPerDay, bot, setBot }}
+      value={{ speed, setSpeed, range, setRange, gamesDays, setGamesDays, gamesSpeeds, setGamesSpeeds, learnOrder, setLearnOrder, sound, setSound, haptics, setHaptics, answerSeconds, setAnswerSeconds, newPerDay, setNewPerDay, sessionSize, setSessionSize, bot, setBot }}
     >
       {children}
     </Ctx.Provider>

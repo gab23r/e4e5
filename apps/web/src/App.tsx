@@ -4,7 +4,7 @@ import { Link, Navigate, Route, Routes, useLocation, useParams } from 'react-rou
 import { api } from './api';
 import { startReviewSync } from './offline/reviews';
 import { InstallPrompt } from './components/InstallPrompt';
-import { trainingToDo, useTrainingSummary } from './useTrainingSummary';
+import { useHomework } from './homework';
 import { streakOf, useAnswers } from './activity';
 import type { Me } from './api';
 import { Reading } from './pages/Reading';
@@ -119,8 +119,8 @@ export function App() {
   // Training answers waiting in the queue are recorded from here.
   useEffect(() => (userId ? startReviewSync(qc, userId) : undefined), [qc, userId]);
   useEffect(prefetchPages, []);
-  // Badge of the Entraîner tab: positions to review, plus the new moves left to learn today.
-  const summary = useTrainingSummary(me.data);
+  // Badge of the Entraîner tab: the moves left in today's session (none once it is over).
+  const homework = useHomework(me.data);
   // Home page: my series of days in a row, in the app bar.
   // A repertoire and play mode: no tab bar on a phone, left with the back button.
   const editing = /^\/r\/[^/]+\/?$/.test(pathname);
@@ -131,12 +131,11 @@ export function App() {
   const streak = streakOf(useAnswers(withStreak && !!me.data).answers.data);
   // Where the page header goes on a phone (ui.tsx PageHeader).
   const [slot, setSlot] = useState<HTMLElement | null>(null);
-  const active = (summary.data ?? []).filter((s) => s.active);
-  const toTrain = trainingToDo(active);
+  const toTrain = homework?.session.left ?? 0;
   const badge = (to: string) =>
     to === '/train' ? (
       <span className="tab-badges">
-        <Badge n={toTrain} label={t(`${toTrain} coups à travailler aujourd’hui`, `${toTrain} moves to work on today`)} />
+        <Badge n={toTrain} label={t(`${toTrain} coups encore dans la séance du jour`, `${toTrain} moves left in today’s session`)} />
       </span>
     ) : null;
 

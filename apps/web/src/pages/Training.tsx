@@ -17,6 +17,7 @@ import { useTrainingSources, type Source } from '../training/useTrainingSources'
 import { useTrainingErrors, Welcome } from './Home';
 import { reachWithFloor } from '../training/reviewOrder';
 import { useTrainingSummary } from '../useTrainingSummary';
+import { useHomework } from '../homework';
 
 type Mode = 'review' | 'play';
 
@@ -62,6 +63,9 @@ export function Training({ me }: { me: Me }) {
   // New moves left to learn today (the daily number, shared by all the repertoires).
   const summary = useTrainingSummary(me);
   const newLeft = summary.data?.[0]?.remainingNew ?? 0;
+  // The homework: today's session (all the active repertoires), how prepared I am and its trend.
+  const homework = useHomework(me);
+  const session = homework?.session;
   // Starting the training over (all repertoires' screen): every move learnt is forgotten, after a confirmation.
   const qc = useQueryClient();
   const resetTraining = () => {
@@ -122,7 +126,11 @@ export function Training({ me }: { me: Me }) {
         title={mode === 'review' ? t('S’entraîner', 'Train') : t(`Contre ${opponent.name} (${opponent.elo})`, `Against ${opponent.name} (${opponent.elo})`)}
         subtitle={
           mode === 'review'
-            ? `${title} · ${t(`${plural(counts.due, 'coup', 'coups')} à revoir`, `${plural(counts.due, 'move', 'moves')} due`)} · ${t(plural(counts.fresh, 'nouveau', 'nouveaux'), `${fmt(counts.fresh)} new`)}${
+            ? `${title}${
+                session
+                  ? ` · ${session.over && session.done > 0 ? t('séance terminée', 'session done') : t(`séance ${fmt(session.done)} / ${fmt(session.size)}`, `session ${fmt(session.done)} / ${fmt(session.size)}`)}`
+                  : ''
+              }${
                 counts.reviewed > 0
                   ? ` · ${t(plural(counts.reviewed, 'réponse', 'réponses'), plural(counts.reviewed, 'answer', 'answers'))}${counts.asked > 0 ? firstTryText(counts.firstTry, counts.asked) : ''}`
                   : ''
@@ -146,7 +154,7 @@ export function Training({ me }: { me: Me }) {
 
       {mode === 'review' && (
         <p className="muted small-text mode-hint">
-          {t('Les positions à revoir aujourd’hui, au bon moment pour les retenir.', 'The positions due today, at the right time to remember them.')}
+          {t('Une séance par jour : les coups les plus utiles pour gagner vos parties d’abord, au bon moment pour les retenir.', 'One session a day: the moves most useful to win your games first, at the right time to remember them.')}
         </p>
       )}
 
@@ -158,6 +166,7 @@ export function Training({ me }: { me: Me }) {
           valueOf={valueOf}
           newLeft={newLeft}
           onReset={id ? undefined : resetTraining}
+          homework={homework}
           ex={ex}
           // All repertoires: the mistakes to work on again.
           extras={

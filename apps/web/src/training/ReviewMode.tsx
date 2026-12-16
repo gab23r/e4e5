@@ -204,6 +204,7 @@ export function ReviewMode({
   valueOf,
   newLeft,
   onReset,
+  homework,
   ex,
   extras,
 }: {
@@ -228,6 +229,8 @@ export function ReviewMode({
   newLeft: number;
   /** Starts the training over (every move learnt is forgotten), under the button; none: not offered here. */
   onReset?: () => void;
+  /** Today's session and how prepared I am (shown on the home screen; none: the moves to do only). */
+  homework?: HomeworkView;
   /**
    * Probability of reaching a position at the user's level (whatever the learning order): picks
    * the branch followed when several continue a line equally well.
@@ -875,12 +878,15 @@ export function ReviewMode({
     }
     // Nothing to do today: going on ahead (new lines past the day's number, then reviews not due yet).
     const canAhead = queue.heads > 0 || queue.early > 0;
+    // Today's session (all repertoires): its moves left, no more than there is to do here.
+    const session = homework?.session;
+    const left = session ? Math.min(session.left, toDo) : toDo;
     return (
       // Everything done: the moment said (a check drawn), where each repertoire stands, and the
       // way on at the bottom, under the thumb (training, or going on ahead).
       <div className="review-home">
         <header className="review-home-hero">
-          {!nothing && toDo === 0 && (
+          {!nothing && (session ? session.over : toDo === 0) && (
             <svg className="review-home-check" viewBox="0 0 52 52" aria-hidden="true">
               <circle cx="26" cy="26" r="23" />
               <path d="M15 27l7 7 15-16" />
@@ -889,9 +895,17 @@ export function ReviewMode({
           <h2>
             {nothing
               ? t('Rien à entraîner ici', 'Nothing to train here')
-              : toDo > 0
-                ? t(`${plural(toDo, 'coup à travailler', 'coups à travailler')}`, `${plural(toDo, 'move to work on', 'moves to work on')}`)
-                : t('Tout est fait pour l’instant', 'All done for now')}
+              : session
+                ? session.over
+                  ? session.done > 0
+                    ? t('Séance du jour terminée', 'Today’s session done')
+                    : t('Tout est fait pour l’instant', 'All done for now')
+                  : session.done > 0
+                    ? t(`Encore ${plural(left, 'coup', 'coups')}`, `${plural(left, 'move', 'moves')} to go`)
+                    : t(`${plural(session.size, 'coup', 'coups')} pour aujourd’hui`, `${plural(session.size, 'move', 'moves')} for today`)
+                : toDo > 0
+                  ? t(`${plural(toDo, 'coup à travailler', 'coups à travailler')}`, `${plural(toDo, 'move to work on', 'moves to work on')}`)
+                  : t('Tout est fait pour l’instant', 'All done for now')}
           </h2>
           {nothing ? (
             <p className="muted">
@@ -900,9 +914,31 @@ export function ReviewMode({
                 'No position where it is your move in these lines: first add (and save) moves for your side.',
               )}
             </p>
+          ) : session && !(session.over && session.done === 0) ? (
+            <>
+              {/* The session as a bar: what is done of today's moves. */}
+              <div
+                className="session-bar"
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={session.size}
+                aria-valuenow={session.done}
+                aria-label={t('Séance du jour', 'Today’s session')}
+              >
+                <span style={{ width: `${(100 * session.done) / session.size}%` }} />
+              </div>
+              <p className="muted">
+                {session.over
+                  ? t(`${plural(session.done, 'coup travaillé', 'coups travaillés')} aujourd’hui.`, `${plural(session.done, 'move', 'moves')} worked on today.`)
+                  : session.done > 0
+                    ? t(`${fmt(session.done)} sur ${fmt(session.size)}`, `${fmt(session.done)} of ${fmt(session.size)}`)
+                    : t('Révisions et nouveaux coups, les plus utiles d’abord.', 'Reviews and new moves, the most useful first.')}
+              </p>
+            </>
           ) : (
-            toDo === 0 && queue.nextDue && <p className="muted">{t(`Prochaine révision ${inTime(queue.nextDue)}.`, `Next review ${inTime(queue.nextDue)}.`)}</p>
+            (session ? session.over : toDo === 0) && queue.nextDue && <p className="muted">{t(`Prochaine révision ${inTime(queue.nextDue)}.`, `Next review ${inTime(queue.nextDue)}.`)}</p>
           )}
+          {!nothing && homework && homework.preparation !== null && <PreparationLine homework={homework} />}
         </header>
         {extras?.work}
         {!nothing && <Progress rows={rows} />}
@@ -920,10 +956,11 @@ export function ReviewMode({
             }}
           >
             {t('S’entraîner', 'Train')}
-            {/* Nothing to do today: it goes on ahead (said in small). */}
+            {/* Nothing to do today: it goes on ahead; the session over: more (said in small). */}
             {toDo === 0 && canAhead && <small>{t('en avance', 'ahead')}</small>}
-            {toDo > 0 && (
-              <span className="btn-badge review" aria-label={t(`${plural(toDo, 'coup', 'coups')} à travailler`, `${plural(toDo, 'move', 'moves')} to work on`)}>{toDo > 99 ? '99+' : toDo}</span>
+            {toDo > 0 && left === 0 && <small>{t('en plus', 'more')}</small>}
+            {left > 0 && (
+              <span className="btn-badge review" aria-label={t(`${plural(left, 'coup', 'coups')} à travailler`, `${plural(left, 'move', 'moves')} to work on`)}>{left > 99 ? '99+' : left}</span>
             )}
           </button>
           {onReset && (
@@ -1392,6 +1429,54 @@ function Drill({
         onNext={onSkip}
         next={(lineDone && played) || browsing ? 'go' : 'skip'}
       />
+    </div>
+  );
+}
+
+/** What the home screen says of today's session and of how prepared I am. */
+export interface HomeworkView {
+  session: { size: number; done: number; left: number; over: boolean };
+  /** 0-1 (core preparation). */
+  preparation: number | null;
+  /** The same in 7 days without training. */
+  inAWeek: number | null;
+  /** How much it moved since an earlier day (preparationTrend). */
+  trend: { delta: number; since: number } | null;
+}
+
+const pct = (x: number) => Math.round(100 * x);
+
+/**
+ * How prepared I am, in words: how often I find my move in a game, how it moved, and what a week
+ * without training would cost.
+ */
+function PreparationLine({ homework: h }: { homework: HomeworkView }) {
+  const now = pct(h.preparation!);
+  const points = h.trend ? pct(h.preparation!) - pct(h.preparation! - h.trend.delta) : 0;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const days = h.trend ? Math.max(1, Math.round((today.getTime() - h.trend.since) / 86_400_000)) : 0;
+  const lost = h.inAWeek !== null ? now - pct(h.inAWeek) : 0;
+  return (
+    <div className="review-prep">
+      <p>
+        {t(
+          <>Vous retrouvez votre coup <strong>{now} fois sur 100</strong> en partie.</>,
+          <>You find your move <strong>{now} times out of 100</strong> in a game.</>,
+        )}
+      </p>
+      <p className="muted">
+        {h.trend && points !== 0 && (
+          <span className={points > 0 ? 'prep-up' : 'prep-down'}>
+            {t(
+              `${points > 0 ? '+' : '−'}${plural(Math.abs(points), 'point', 'points')} ${days === 1 ? 'depuis hier' : `en ${days} jours`}`,
+              `${points > 0 ? '+' : '−'}${plural(Math.abs(points), 'point', 'points')} ${days === 1 ? 'since yesterday' : `in ${days} days`}`,
+            )}
+            {lost > 0 ? ' · ' : '.'}
+          </span>
+        )}
+        {lost > 0 && t(`Sans entraînement, ${pct(h.inAWeek!)} dans une semaine.`, `Without training, ${pct(h.inAWeek!)} in a week.`)}
+      </p>
     </div>
   );
 }

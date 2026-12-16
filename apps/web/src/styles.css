@@ -1844,3 +1844,11 @@ a.card.study-line { position: relative; display: flex; align-items: center; gap:
 .played-links { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: auto; }
 .played-links .btn { justify-content: center; gap: 5px; padding: 0 6px; }
 @media (min-width: 640px) { .played-grid { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; } }
+/* Training home: today's session as a bar, how prepared I am under it. */
+.session-bar { width: min(260px, 100%); height: 8px; margin: 10px 0 4px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+.session-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width 0.4s cubic-bezier(0.22, 1, 0.36, 1); }
+.review-prep { margin-top: 14px; display: flex; flex-direction: column; gap: 2px; }
+.review-prep p { margin: 0; }
+.review-prep strong { color: var(--accent-text); font-variant-numeric: tabular-nums; }
+.prep-up { color: var(--accent-text); }
+.prep-down { color: var(--warn); }

@@ -1,4 +1,4 @@
-import { countSummary, isRelearning, recallOf, type PreparedSummary, type RepertoireSummaryCounts } from '@mansuba/core';
+import { countSummary, isRelearning, preparation, recallOf, type PreparedSummary, type RepertoireSummaryCounts } from '@mansuba/core';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { api, type Me, type ReviewCard } from './api';
@@ -6,6 +6,7 @@ import { cardsQuery } from './offline/reviews';
 import { preparedOf } from './training/graphCache';
 import { dayStart, useSettings } from './settings';
 import { useGapReach } from './useGaps';
+import { reachWithFloor } from './training/reviewOrder';
 
 const minute = () => Math.floor(Date.now() / 60_000) * 60_000;
 
@@ -34,7 +35,7 @@ let last: { prepared: PreparedSummary[]; cards: unknown; key: string; value: Rep
  * and the gap report (core trainingSummary): right offline, and at once after an answer. Loading
  * it loads every repertoire, which keeps them all on the device for offline training.
  */
-export function useTrainingSummary(me: Me | undefined): { data: RepertoireSummaryCounts[] | undefined } {
+export function useTrainingSummary(me: Me | undefined): { data: RepertoireSummaryCounts[] | undefined; homework: Homework | undefined } {
   const list = useQuery({ queryKey: ['repertoires'], queryFn: api.repertoires, enabled: !!me });
   const reps = useQueries({
     queries: (list.data ?? []).map((r) => ({ queryKey: ['repertoire', r.id], queryFn: () => api.repertoire(r.id), enabled: !!me })),
@@ -78,7 +79,67 @@ export function useTrainingSummary(me: Me | undefined): { data: RepertoireSummar
     last = { prepared, cards: cardList, key, value };
     return value;
   }, [prepared, cardList, now, newPerDay]);
-  return { data };
+
+  const homework = useMemo(() => {
+    if (!prepared || !cardList) return undefined;
+    const today = dayStart(new Date(now));
+    const answeredToday = cardList.filter((c) => {
+      const last = c.fsrs?.last_review;
+      return typeof last === 'string' && Date.parse(last) >= today;
+    }).length;
+    const byKey = new Map(cardList.map((c) => [`${c.fen} ${c.uci}`, c]));
+    const at = new Date(now);
+    const later = new Date(now + 7 * DAY);
+    const recall = (c: ReviewCard, when: Date) => (c.fsrs ? recallOf(c.fsrs, c.reps, when) : c.recall);
+    // Each position of mine of the active repertoires once (per colour): how often it comes up,
+    // and the best recall of my moves there (any of them will do; 0 if none learnt).
+    const seen = new Set<string>();
+    const nowList: { reach: number; recall: number }[] = [];
+    const laterList: { reach: number; recall: number }[] = [];
+    prepared.forEach((r, i) => {
+      if (!r.active) return;
+      const color = reps[i]?.data?.color ?? 'white';
+      const reachOf = reachWithFloor(gaps.reach?.[color]);
+      for (const p of r.list) {
+        const key = `${color} ${p.fen}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const cards = r.graph.movesAt(p.fen).map((m) => byKey.get(`${p.fen} ${m.uci}`)).filter((c) => !!c);
+        const reach = reachOf ? reachOf(p.fen) : 1;
+        nowList.push({ reach, recall: Math.max(0, ...cards.map((c) => recall(c, at))) });
+        laterList.push({ reach, recall: Math.max(0, ...cards.map((c) => recall(c, later))) });
+      }
+    });
+    return { answeredToday, preparation: preparation(nowList), inAWeek: preparation(laterList) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prepared, cardList, now, gaps.reach]);
+  return { data, homework };
+}
+
+const DAY = 86_400_000;
+
+/** How my homework goes: today's session, and how prepared I am. */
+export interface Homework {
+  /** Moves answered today (each move once). */
+  answeredToday: number;
+  /**
+   * How prepared I am (0-1, null: no position): the recall of my positions weighted by how often
+   * they come up at my level (core preparation).
+   */
+  preparation: number | null;
+  /** The same in 7 days without training (what forgetting costs). */
+  inAWeek: number | null;
+}
+
+/**
+ * Today's session: `size` moves to work on, fewer when there is less to do. `left`: moves still to
+ * work on in it; `done`: the session is over (more can be done, ahead).
+ */
+export function sessionOf(size: number, answeredToday: number, toDo: number): { size: number; done: number; left: number; over: boolean } {
+  const total = Math.max(1, Math.min(size, answeredToday + toDo));
+  const done = Math.min(answeredToday, total);
+  const left = Math.min(total - done, toDo);
+  return { size: total, done, left, over: left === 0 };
 }
 
 /**

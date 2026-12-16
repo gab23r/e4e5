@@ -65,3 +65,19 @@ export function lineValues(positions: readonly TrainingPosition[], value: (fen: 
   }
   return out;
 }
+
+/**
+ * How prepared I am: the share of my games where I would find my moves, i.e. the recall of each
+ * position (0 for one not learnt) weighted by how often it comes up at my level (`reach`; all
+ * equal without statistics). It goes up with the training and down with forgetting. 0 to 1;
+ * null without any position.
+ */
+export function preparation(positions: Iterable<{ reach: number; recall: number }>): number | null {
+  let weight = 0;
+  let known = 0;
+  for (const p of positions) {
+    weight += p.reach;
+    known += p.reach * p.recall;
+  }
+  return weight > 0 ? known / weight : null;
+}

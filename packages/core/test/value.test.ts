@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COST_FLOOR, errorCost, lineValues, positionValue, type ExplorerResponse, type RepMove } from '../src/index.js';
+import { COST_FLOOR, errorCost, lineValues, positionValue, preparation, type ExplorerResponse, type RepMove } from '../src/index.js';
 
 /** A position's statistics from its moves (games won by white, drawn, won by black). */
 const stats = (moves: [uci: string, w: number, d: number, b: number][]): ExplorerResponse => {
@@ -68,5 +68,16 @@ describe('lineValues', () => {
   it('multiplies reach, cost and risk, never below the floor of cost', () => {
     expect(positionValue(0.5, 0.2, 0.1)).toBeCloseTo(0.01);
     expect(positionValue(0.5, 0, 1)).toBeCloseTo(0.5 * COST_FLOOR);
+  });
+});
+
+describe('preparation', () => {
+  it('weights the recall of each position by how often it comes up', () => {
+    // Known well where it matters (90 % of the games), not learnt in a rare line.
+    expect(preparation([{ reach: 0.9, recall: 1 }, { reach: 0.1, recall: 0 }])).toBeCloseTo(0.9);
+    expect(preparation([{ reach: 0.1, recall: 1 }, { reach: 0.9, recall: 0 }])).toBeCloseTo(0.1);
+  });
+  it('is null without any position', () => {
+    expect(preparation([])).toBeNull();
   });
 });
