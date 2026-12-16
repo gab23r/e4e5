@@ -31,8 +31,8 @@ export function Progress({ rows, reachOf }: { rows: ProgressRow[]; reachOf?: (so
           const cards = r.positions.map((p) => r.source.positionCard(p.fen)).filter((c) => !!c);
           const total = r.positions.length;
           const learnt = cards.filter((c) => c.complete).length;
-          // How ready it is: the share of my games where I get through this repertoire without
-          // forgetting a move (core preparation, by how often its positions come up at my level).
+          // How ready it is: when the opponent plays one of its lines (by how often they come up at
+          // my level), the chance I get to its end without forgetting a move (core preparation).
           // The light part of the bar: the same with every position learnt counted as known.
           const recalls = new Map<string, number>();
           const learntAt = new Set<string>();
@@ -63,8 +63,8 @@ export function Progress({ rows, reachOf }: { rows: ProgressRow[]; reachOf?: (so
                 <span
                   className={`progress-pct${ready === 0 ? ' none' : ''}`}
                   title={t(
-                    `Dans ${ready} % de vos parties dans ce répertoire, vous iriez au bout de votre préparation sans oublier un coup (d’après la fréquence des lignes à votre niveau).`,
-                    `In ${ready}% of your games in this repertoire, you would get through your preparation without forgetting a move (by how often the lines come up at your level).`,
+                    `Quand l’adversaire joue une ligne de ce répertoire (selon la fréquence des lignes à votre niveau), vous allez au bout sans oublier un coup ${ready} fois sur 100.`,
+                    `When the opponent plays a line of this repertoire (by how often the lines come up at your level), you get to its end without forgetting a move ${ready} times out of 100.`,
                   )}
                 >
                   {t(`Prêt à ${ready} %`, `${ready}% ready`)}
@@ -75,7 +75,7 @@ export function Progress({ rows, reachOf }: { rows: ProgressRow[]; reachOf?: (so
               <div
                 className="progress-bar"
                 role="img"
-                aria-label={t(`Prêt à ${ready} %, ${Math.round(covered)} % des parties couvertes par des coups appris`, `${ready}% ready, ${Math.round(covered)}% of the games covered by moves learnt`)}
+                aria-label={t(`Prêt à ${ready} %, ${Math.round(covered)} % des lignes apprises`, `${ready}% ready, ${Math.round(covered)}% of the lines learnt`)}
               >
                 <span className="learnt" style={{ width: `${covered}%` }} />
                 <span className="known" style={{ width: `${ready}%` }} />

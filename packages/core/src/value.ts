@@ -71,35 +71,45 @@ export function lineValues(positions: readonly TrainingPosition[], value: (fen: 
 }
 
 /**
- * How prepared I am: the share of my games (at my level) where I get through my preparation
- * without forgetting a move — to its end, or until the opponent leaves it. A game fails at the
- * first position of mine where I do not find my move: that position's reach × the chance I got
- * there (every position of mine before it on its line found) × the chance I forget it here
- * (1 − `recall`; 1 for a position not learnt). A position everybody reaches counts no more than
- * the line behind it: knowing the first moves of a repertoire is not being prepared.
+ * How well I know a repertoire, by how often its lines are played: when the opponent plays one of
+ * my lines (each of its replies in the repertoire by how often it is played at my level, the
+ * replies I have not prepared left out), the chance I get to the end of it without forgetting a
+ * move. A line fails at the first position of mine where I do not find my move (1 − `recall`; 1
+ * for a position not learnt), the positions after it then never played. Knowing the first moves
+ * of a repertoire is not knowing it: a line counts once known to its end.
  *
  * `reach`: how often each position comes up at my level; without it, the opponent's moves of the
  * repertoire in a position are taken as equally likely. 0 to 1; null without any position.
  */
 export function preparation(positions: readonly TrainingPosition[], recall: (fen: string) => number, reach?: (fen: string) => number): number | null {
   const mine = new Set(positions.map((p) => p.fen));
-  // Without statistics: the opponent's moves of the repertoire in a position, equally likely.
-  let reachOf = reach;
-  if (!reachOf) {
-    const replies = new Map<string, Set<string>>();
-    for (const p of positions)
-      for (const m of p.path) if (!mine.has(m.fromFen)) (replies.get(m.fromFen) ?? replies.set(m.fromFen, new Set()).get(m.fromFen)!).add(m.uci);
-    const byFen = new Map(positions.map((p) => [p.fen, p.path.reduce((r, m) => (mine.has(m.fromFen) ? r : r / (replies.get(m.fromFen)?.size ?? 1)), 1)]));
-    reachOf = (fen) => byFen.get(fen) ?? 0;
-  }
+  const weightOf = reach ?? (() => 1);
+  /** My position before each one on its line (null: the first of mine on it). */
+  const prevOf = (p: TrainingPosition) => {
+    for (let i = p.path.length - 1; i >= 0; i--) {
+      const f = p.path[i]!.fromFen;
+      if (f !== p.fen && mine.has(f)) return f;
+    }
+    return null;
+  };
+  // The opponent's replies after one of my positions share it by how often each is played,
+  // among the replies of the repertoire only (grouped by the position the opponent plays in).
+  const groupOf = (p: TrainingPosition) => p.path.at(-1)?.fromFen ?? '';
+  const sums = new Map<string, number>();
+  for (const p of positions) sums.set(groupOf(p), (sums.get(groupOf(p)) ?? 0) + weightOf(p.fen));
+  const share = new Map<string, number>();
+  const there = new Map<string, number>(); // the chance to get to a position without a slip before
   let top = 0;
   let fail = 0;
-  for (const p of positions) {
-    const before = p.path.filter((m) => mine.has(m.fromFen) && m.fromFen !== p.fen);
-    const r = reachOf(p.fen);
-    if (before.length === 0) top += r;
-    const there = before.reduce((x, m) => x * recall(m.fromFen), 1);
-    fail += r * there * (1 - recall(p.fen));
+  for (const p of [...positions].sort((a, b) => a.path.length - b.path.length)) {
+    const prev = prevOf(p);
+    const sum = sums.get(groupOf(p)) || 1;
+    const s = (prev === null ? 1 : (share.get(prev) ?? 0)) * (weightOf(p.fen) / sum);
+    const reached = prev === null ? 1 : (there.get(prev) ?? 0) * recall(prev);
+    share.set(p.fen, s);
+    there.set(p.fen, reached);
+    if (prev === null) top += s;
+    fail += s * reached * (1 - recall(p.fen));
   }
   return top > 0 ? Math.min(1, Math.max(0, 1 - fail / top)) : null;
 }

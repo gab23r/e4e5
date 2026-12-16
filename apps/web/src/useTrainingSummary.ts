@@ -107,7 +107,7 @@ export function useTrainingSummary(me: Me | undefined): { data: RepertoireSummar
         recallLater.set(`${color} ${p.fen}`, Math.max(0, ...cards.map((c) => recall(c, later))));
       }
     });
-    // The share of my games I get through (core preparation), each colour half of them.
+    // How well I know my lines (core preparation), each colour half of it.
     const score = (recalls: Map<string, number>) => {
       const scores = (['white', 'black'] as const).flatMap((color) => {
         const x = preparation([...byColor[color].values()], (f) => recalls.get(`${color} ${f}`) ?? 0, reachWithFloor(gaps.reach?.[color]));
@@ -128,8 +128,8 @@ export interface Homework {
   /** Moves answered today (each move once). */
   answeredToday: number;
   /**
-   * How prepared I am (0-1, null: no position): the share of my games where I get through my
-   * preparation without forgetting a move (core preparation).
+   * How prepared I am (0-1, null: no position): when the opponent follows my repertoire, the
+   * chance I get to the end of the line without forgetting a move (core preparation).
    */
   preparation: number | null;
   /** The same in 7 days without training (what forgetting costs). */

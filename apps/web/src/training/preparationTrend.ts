@@ -5,8 +5,8 @@
 import { useEffect } from 'react';
 import { dayStart } from '../settings';
 
-// (v2: the share of games got through; the first measure, recall weighted by reach, not comparable.)
-const KEY = 'preparationGames';
+// (v3: the lines got through when the opponent follows the repertoire; earlier measures not comparable.)
+const KEY = 'preparationLines';
 const DAY = 86_400_000;
 /** Days kept. */
 const KEEP = 60;

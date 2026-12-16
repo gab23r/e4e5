@@ -105,6 +105,14 @@ describe('preparation', () => {
     const reach = (f: string) => ({ a: 1, b: 0.9, c: 0.8, d: 0.1 })[f]!;
     expect(preparation(positions, recalls({ a: 1, b: 1, c: 1 }), reach)).toBeCloseTo(0.9);
   });
+  it('leaves out the games where the opponent leaves the repertoire', () => {
+    // 90 % of the opponents play a reply I have not prepared: not a game I got through.
+    const reach = (f: string) => ({ a: 1, b: 0.09, c: 0.08, d: 0.01 })[f]!;
+    expect(preparation(positions, recalls({ a: 1, b: 1, c: 1 }), reach)).toBeCloseTo(0.9);
+  });
+  it('counts a position half known by its chance to be found', () => {
+    expect(preparation(positions, recalls({ a: 1, b: 0.5, c: 1, d: 1 }))).toBeCloseTo(0.75);
+  });
   it('is null without any position', () => {
     expect(preparation([], () => 1)).toBeNull();
   });

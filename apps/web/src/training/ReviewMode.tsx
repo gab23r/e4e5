@@ -1476,8 +1476,8 @@ function PreparationLine({ homework: h }: { homework: HomeworkView }) {
     <div className="review-prep">
       <p>
         {t(
-          <>Vous tenez votre préparation jusqu’au bout dans <strong>{now} % de vos parties</strong>.</>,
-          <>You get through your preparation in <strong>{now}% of your games</strong>.</>,
+          <>Quand l’adversaire suit votre répertoire, vous allez au bout de la ligne <strong>{now} fois sur 100</strong>.</>,
+          <>When the opponent follows your repertoire, you get to the end of the line <strong>{now} times out of 100</strong>.</>,
         )}
       </p>
       <p className="muted">
