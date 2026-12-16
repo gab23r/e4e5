@@ -22,7 +22,7 @@ export interface ProgressRow {
  * do (blue, green), a bar (ready, covered, by how often the positions come up) and the numbers under it; a
  * tap opens its own training.
  */
-export function Progress({ rows, reachOf }: { rows: ProgressRow[]; reachOf?: (source: Source, fen: string) => number }) {
+export function Progress({ rows, reachOf }: { rows: ProgressRow[]; reachOf?: (source: Source) => ((fen: string) => number) | undefined }) {
   const now = new Date();
   return (
     <section className="progress" aria-label={t('Progrès', 'Progress')}>
@@ -31,20 +31,22 @@ export function Progress({ rows, reachOf }: { rows: ProgressRow[]; reachOf?: (so
           const cards = r.positions.map((p) => r.source.positionCard(p.fen)).filter((c) => !!c);
           const total = r.positions.length;
           const learnt = cards.filter((c) => c.complete).length;
-          // How ready it is: the recall of each position (the best of my moves there, 0 if none
-          // learnt), weighted by how often it comes up at my level (all alike without statistics)
-          // — the share of my games where I would find my move (core preparation). And the share
-          // of those games covered by positions learnt at all (the light part of the bar).
-          const weighted = r.positions.map((p) => {
-            const recalls = r.source.rep.movesAt(p.fen).map((m) => {
+          // How ready it is: the share of my games where I get through this repertoire without
+          // forgetting a move (core preparation, by how often its positions come up at my level).
+          // The light part of the bar: the same with every position learnt counted as known.
+          const recalls = new Map<string, number>();
+          const learntAt = new Set<string>();
+          for (const p of r.positions) {
+            const known = r.source.rep.movesAt(p.fen).flatMap((m) => {
               const c = r.source.cardOf(p.fen, m.uci);
-              return c ? (c.fsrs ? recallOf(c.fsrs, c.reps, now) : c.recall) : null;
+              return c ? [c.fsrs ? recallOf(c.fsrs, c.reps, now) : c.recall] : [];
             });
-            const known = recalls.filter((x): x is number => x !== null);
-            return { reach: reachOf ? reachOf(r.source, p.fen) : 1, recall: Math.max(0, ...known), learnt: known.length > 0 };
-          });
-          const ready = Math.round(100 * (preparation(weighted) ?? 0));
-          const covered = 100 * (preparation(weighted.map((w) => ({ reach: w.reach, recall: w.learnt ? 1 : 0 }))) ?? 0);
+            recalls.set(p.fen, Math.max(0, ...known));
+            if (known.length) learntAt.add(p.fen);
+          }
+          const reach = reachOf?.(r.source);
+          const ready = Math.round(100 * (preparation(r.positions, (f) => recalls.get(f) ?? 0, reach) ?? 0));
+          const covered = 100 * (preparation(r.positions, (f) => (learntAt.has(f) ? 1 : 0), reach) ?? 0);
           const content = (
             <>
               <div className="progress-head">
@@ -61,8 +63,8 @@ export function Progress({ rows, reachOf }: { rows: ProgressRow[]; reachOf?: (so
                 <span
                   className={`progress-pct${ready === 0 ? ' none' : ''}`}
                   title={t(
-                    `Vous retrouveriez votre coup dans ${ready} % des positions de ce répertoire que vous rencontrez en partie (les positions fréquentes à votre niveau comptent plus).`,
-                    `You would find your move in ${ready}% of the positions of this repertoire you meet in your games (the positions frequent at your level count more).`,
+                    `Dans ${ready} % de vos parties dans ce répertoire, vous iriez au bout de votre préparation sans oublier un coup (d’après la fréquence des lignes à votre niveau).`,
+                    `In ${ready}% of your games in this repertoire, you would get through your preparation without forgetting a move (by how often the lines come up at your level).`,
                   )}
                 >
                   {t(`Prêt à ${ready} %`, `${ready}% ready`)}
@@ -73,7 +75,7 @@ export function Progress({ rows, reachOf }: { rows: ProgressRow[]; reachOf?: (so
               <div
                 className="progress-bar"
                 role="img"
-                aria-label={t(`Prêt à ${ready} %, ${Math.round(covered)} % des parties couvertes par des positions apprises`, `${ready}% ready, ${Math.round(covered)}% of the games covered by positions learnt`)}
+                aria-label={t(`Prêt à ${ready} %, ${Math.round(covered)} % des parties couvertes par des coups appris`, `${ready}% ready, ${Math.round(covered)}% of the games covered by moves learnt`)}
               >
                 <span className="learnt" style={{ width: `${covered}%` }} />
                 <span className="known" style={{ width: `${ready}%` }} />

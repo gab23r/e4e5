@@ -234,7 +234,7 @@ export function ReviewMode({
   /** Today's session and how prepared I am (shown on the home screen; none: the moves to do only). */
   homework?: HomeworkView;
   /** How often a position comes up at my level (a floor for the rarest), to weigh how ready each repertoire is. */
-  reachOf?: (source: Source, fen: string) => number;
+  reachOf?: (source: Source) => ((fen: string) => number) | undefined;
   /**
    * Probability of reaching a position at the user's level (whatever the learning order): picks
    * the branch followed when several continue a line equally well.
@@ -1476,8 +1476,8 @@ function PreparationLine({ homework: h }: { homework: HomeworkView }) {
     <div className="review-prep">
       <p>
         {t(
-          <>Vous retrouvez votre coup <strong>{now} fois sur 100</strong> en partie.</>,
-          <>You find your move <strong>{now} times out of 100</strong> in a game.</>,
+          <>Vous tenez votre préparation jusqu’au bout dans <strong>{now} % de vos parties</strong>.</>,
+          <>You get through your preparation in <strong>{now}% of your games</strong>.</>,
         )}
       </p>
       <p className="muted">

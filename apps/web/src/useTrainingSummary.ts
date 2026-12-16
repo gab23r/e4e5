@@ -1,4 +1,4 @@
-import { countSummary, isRelearning, preparation, recallOf, type PreparedSummary, type RepertoireSummaryCounts } from '@mansuba/core';
+import { countSummary, isRelearning, preparation, recallOf, type PreparedSummary, type TrainingPosition, type RepertoireSummaryCounts } from '@mansuba/core';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { api, type Me, type ReviewCard } from './api';
@@ -91,26 +91,31 @@ export function useTrainingSummary(me: Me | undefined): { data: RepertoireSummar
     const at = new Date(now);
     const later = new Date(now + 7 * DAY);
     const recall = (c: ReviewCard, when: Date) => (c.fsrs ? recallOf(c.fsrs, c.reps, when) : c.recall);
-    // Each position of mine of the active repertoires once (per colour): how often it comes up,
-    // and the best recall of my moves there (any of them will do; 0 if none learnt).
-    const seen = new Set<string>();
-    const nowList: { reach: number; recall: number }[] = [];
-    const laterList: { reach: number; recall: number }[] = [];
+    // Each position of mine of the active repertoires once, per colour, with the best recall of
+    // my moves there (any of them will do; 0 if none learnt), now and in a week.
+    const byColor = { white: new Map<string, TrainingPosition>(), black: new Map<string, TrainingPosition>() };
+    const recallNow = new Map<string, number>();
+    const recallLater = new Map<string, number>();
     prepared.forEach((r, i) => {
       if (!r.active) return;
       const color = reps[i]?.data?.color ?? 'white';
-      const reachOf = reachWithFloor(gaps.reach?.[color]);
       for (const p of r.list) {
-        const key = `${color} ${p.fen}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
+        if (byColor[color].has(p.fen)) continue;
+        byColor[color].set(p.fen, p);
         const cards = r.graph.movesAt(p.fen).map((m) => byKey.get(`${p.fen} ${m.uci}`)).filter((c) => !!c);
-        const reach = reachOf ? reachOf(p.fen) : 1;
-        nowList.push({ reach, recall: Math.max(0, ...cards.map((c) => recall(c, at))) });
-        laterList.push({ reach, recall: Math.max(0, ...cards.map((c) => recall(c, later))) });
+        recallNow.set(`${color} ${p.fen}`, Math.max(0, ...cards.map((c) => recall(c, at))));
+        recallLater.set(`${color} ${p.fen}`, Math.max(0, ...cards.map((c) => recall(c, later))));
       }
     });
-    return { answeredToday, preparation: preparation(nowList), inAWeek: preparation(laterList) };
+    // The share of my games I get through (core preparation), each colour half of them.
+    const score = (recalls: Map<string, number>) => {
+      const scores = (['white', 'black'] as const).flatMap((color) => {
+        const x = preparation([...byColor[color].values()], (f) => recalls.get(`${color} ${f}`) ?? 0, reachWithFloor(gaps.reach?.[color]));
+        return x === null ? [] : [x];
+      });
+      return scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : null;
+    };
+    return { answeredToday, preparation: score(recallNow), inAWeek: score(recallLater) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prepared, cardList, now, gaps.reach]);
   return { data, homework };
@@ -123,8 +128,8 @@ export interface Homework {
   /** Moves answered today (each move once). */
   answeredToday: number;
   /**
-   * How prepared I am (0-1, null: no position): the recall of my positions weighted by how often
-   * they come up at my level (core preparation).
+   * How prepared I am (0-1, null: no position): the share of my games where I get through my
+   * preparation without forgetting a move (core preparation).
    */
   preparation: number | null;
   /** The same in 7 days without training (what forgetting costs). */

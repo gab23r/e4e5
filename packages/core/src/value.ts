@@ -71,17 +71,35 @@ export function lineValues(positions: readonly TrainingPosition[], value: (fen: 
 }
 
 /**
- * How prepared I am: the share of my games where I would find my moves, i.e. the recall of each
- * position (0 for one not learnt) weighted by how often it comes up at my level (`reach`; all
- * equal without statistics). It goes up with the training and down with forgetting. 0 to 1;
- * null without any position.
+ * How prepared I am: the share of my games (at my level) where I get through my preparation
+ * without forgetting a move — to its end, or until the opponent leaves it. A game fails at the
+ * first position of mine where I do not find my move: that position's reach × the chance I got
+ * there (every position of mine before it on its line found) × the chance I forget it here
+ * (1 − `recall`; 1 for a position not learnt). A position everybody reaches counts no more than
+ * the line behind it: knowing the first moves of a repertoire is not being prepared.
+ *
+ * `reach`: how often each position comes up at my level; without it, the opponent's moves of the
+ * repertoire in a position are taken as equally likely. 0 to 1; null without any position.
  */
-export function preparation(positions: Iterable<{ reach: number; recall: number }>): number | null {
-  let weight = 0;
-  let known = 0;
-  for (const p of positions) {
-    weight += p.reach;
-    known += p.reach * p.recall;
+export function preparation(positions: readonly TrainingPosition[], recall: (fen: string) => number, reach?: (fen: string) => number): number | null {
+  const mine = new Set(positions.map((p) => p.fen));
+  // Without statistics: the opponent's moves of the repertoire in a position, equally likely.
+  let reachOf = reach;
+  if (!reachOf) {
+    const replies = new Map<string, Set<string>>();
+    for (const p of positions)
+      for (const m of p.path) if (!mine.has(m.fromFen)) (replies.get(m.fromFen) ?? replies.set(m.fromFen, new Set()).get(m.fromFen)!).add(m.uci);
+    const byFen = new Map(positions.map((p) => [p.fen, p.path.reduce((r, m) => (mine.has(m.fromFen) ? r : r / (replies.get(m.fromFen)?.size ?? 1)), 1)]));
+    reachOf = (fen) => byFen.get(fen) ?? 0;
   }
-  return weight > 0 ? known / weight : null;
+  let top = 0;
+  let fail = 0;
+  for (const p of positions) {
+    const before = p.path.filter((m) => mine.has(m.fromFen) && m.fromFen !== p.fen);
+    const r = reachOf(p.fen);
+    if (before.length === 0) top += r;
+    const there = before.reduce((x, m) => x * recall(m.fromFen), 1);
+    fail += r * there * (1 - recall(p.fen));
+  }
+  return top > 0 ? Math.min(1, Math.max(0, 1 - fail / top)) : null;
 }

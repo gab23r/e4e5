@@ -87,12 +87,11 @@ export function Training({ me }: { me: Me }) {
     const byColor = { white: reachWithFloor(reach.white), black: reachWithFloor(reach.black) };
     return (source: Source, fen: string) => positionValue(byColor[source.color]?.(fen) ?? 0, cost?.[source.color]?.[fen] ?? DEFAULT_COST, 1);
   }, [reach, cost]);
-  // How often a position comes up at my level (the rarest's floor for one not stored), per colour.
+  // How often each position comes up at my level, per colour (the rarest's floor for one not
+  // stored); undefined for a colour without statistics.
   const reachOf = useMemo(() => {
-    if (!reach) return undefined;
-    const byColor = { white: reachWithFloor(reach.white), black: reachWithFloor(reach.black) };
-    // A colour without statistics: its positions all alike.
-    return (source: Source, fen: string) => byColor[source.color]?.(fen) ?? 1;
+    const byColor = { white: reachWithFloor(reach?.white), black: reachWithFloor(reach?.black) };
+    return (source: Source) => byColor[source.color];
   }, [reach]);
   const chanceOf = useMemo(() => {
     if (!reach) return undefined;

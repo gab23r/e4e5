@@ -83,12 +83,29 @@ describe('lineValues', () => {
 });
 
 describe('preparation', () => {
-  it('weights the recall of each position by how often it comes up', () => {
-    // Known well where it matters (90 % of the games), not learnt in a rare line.
-    expect(preparation([{ reach: 0.9, recall: 1 }, { reach: 0.1, recall: 0 }])).toBeCloseTo(0.9);
-    expect(preparation([{ reach: 0.1, recall: 1 }, { reach: 0.9, recall: 0 }])).toBeCloseTo(0.1);
+  const m = (from: string, to: string): RepMove => ({ fromFen: from, toFen: to, uci: `${from}${to}`, san: to });
+  // My positions a → b → c on one line, and a → d (the opponent's two replies after my move at a).
+  const positions = [
+    { fen: 'a', path: [] },
+    { fen: 'b', path: [m('a', 'a1'), m('a1', 'b')] },
+    { fen: 'c', path: [m('a', 'a1'), m('a1', 'b'), m('b', 'b1'), m('b1', 'c')] },
+    { fen: 'd', path: [m('a', 'a1'), m('a1', 'd')] },
+  ];
+  const recalls = (r: Record<string, number>) => (f: string) => r[f] ?? 0;
+
+  it('is not high for knowing the first moves only', () => {
+    // The first move known, nothing behind it: every game fails at the next move.
+    expect(preparation(positions, recalls({ a: 1 }))).toBeCloseTo(0);
+    expect(preparation(positions, recalls({ a: 1, b: 1, c: 1, d: 1 }))).toBeCloseTo(1);
+  });
+  it('counts the games through each line, by how often its replies are played', () => {
+    // The line to d (half the games, replies alike) not known.
+    expect(preparation(positions, recalls({ a: 1, b: 1, c: 1 }))).toBeCloseTo(0.5);
+    // With the statistics: d comes up in 10 % of the games.
+    const reach = (f: string) => ({ a: 1, b: 0.9, c: 0.8, d: 0.1 })[f]!;
+    expect(preparation(positions, recalls({ a: 1, b: 1, c: 1 }), reach)).toBeCloseTo(0.9);
   });
   it('is null without any position', () => {
-    expect(preparation([])).toBeNull();
+    expect(preparation([], () => 1)).toBeNull();
   });
 });

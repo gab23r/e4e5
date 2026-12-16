@@ -5,7 +5,8 @@
 import { useEffect } from 'react';
 import { dayStart } from '../settings';
 
-const KEY = 'preparationByDay';
+// (v2: the share of games got through; the first measure, recall weighted by reach, not comparable.)
+const KEY = 'preparationGames';
 const DAY = 86_400_000;
 /** Days kept. */
 const KEEP = 60;
