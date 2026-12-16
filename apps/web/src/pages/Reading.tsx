@@ -175,7 +175,24 @@ export function Reading({ me }: { me: Me }) {
     // Not in the chapter, but its position is, by another move order (a transposition, e.g. from
     // the Explorer's list of the chapters with this position): the chapter's own way there.
     const end = asked.at(-1)?.toFen;
-    const own = end && !asked.every((m) => rep.has(m.fromFen, m.uci)) ? pathTo(rep, end, root) : null;
+    const followed = asked.every((m) => rep.has(m.fromFen, m.uci));
+    const own = end && !followed ? pathTo(rep, end, root) : null;
+    // Not in the chapter given at all (the training names the chapter of its question, the line
+    // may have gone on into another one by a transposition): the chapter holding the position the
+    // furthest along the line, its own way there, then the rest of the line.
+    if (given && !followed && !own) {
+      const best = chapterForLine(data.color, data.chapters, data.moves, moves);
+      if (best && best.chapter.id !== chapter?.id) return setParams({ chapter: best.chapter.id, ...(startFen ? { fen: startFen } : {}), line: startLine }, { replace: true });
+      if (best) {
+        const from = best.line.findIndex((m) => m.fromFen === root);
+        if (from >= 0 || root === START_FEN) {
+          viaAsked.current = params.get('via')?.split(',') ?? null;
+          setLineAsked(best.line.slice(Math.max(0, from)));
+          setParams(chapter ? { chapter: chapter.id } : {}, { replace: true });
+          return;
+        }
+      }
+    }
     // ?via=<uci,…> (Accueil › Lignes à étudier): the line to follow from there (its moves after the
     // board: through the frequent reply, not the PGN's main move).
     viaAsked.current = params.get('via')?.split(',') ?? null;
