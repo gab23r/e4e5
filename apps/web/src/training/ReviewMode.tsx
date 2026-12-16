@@ -1292,7 +1292,12 @@ function Drill({
     return [];
   }, [revealed, hinted, asking, expected, alternative, isNew, round, viewPly, newArrows, mistakes]);
 
-  const chapter = useMemo(() => source.chapterOf(target.fen, expected.uci), [source, target.fen, expected.uci]);
+  // The chapter of the position on the board (the question's, or further on the line when it went
+  // on or is browsed: another chapter may hold it), for its name and the link to the editor.
+  const chapter = useMemo(
+    () => (last && source.rep.has(last.fromFen, last.uci) ? source.chapterOf(last.fromFen, last.uci) : undefined) ?? source.chapterOf(target.fen, expected.uci),
+    [source, last, target.fen, expected.uci],
+  );
   /** This position in the repertoire editor (its chapter, the line on the board). */
   const repertoireTo = `/r/${source.id}?${new URLSearchParams({ ...(chapter ? { chapter: chapter.id } : {}), line: onBoard.map((m) => m.uci).join(',') })}`;
 
