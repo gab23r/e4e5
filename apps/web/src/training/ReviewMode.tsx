@@ -206,6 +206,7 @@ export function ReviewMode({
   newLeft,
   onReset,
   homework,
+  reachOf,
   ex,
   extras,
 }: {
@@ -232,6 +233,8 @@ export function ReviewMode({
   onReset?: () => void;
   /** Today's session and how prepared I am (shown on the home screen; none: the moves to do only). */
   homework?: HomeworkView;
+  /** How often a position comes up at my level (a floor for the rarest), to weigh how ready each repertoire is. */
+  reachOf?: (source: Source, fen: string) => number;
   /**
    * Probability of reaching a position at the user's level (whatever the learning order): picks
    * the branch followed when several continue a line equally well.
@@ -942,7 +945,7 @@ export function ReviewMode({
           {!nothing && homework && homework.preparation !== null && <PreparationLine homework={homework} />}
         </header>
         {extras?.work}
-        {!nothing && <Progress rows={rows} />}
+        {!nothing && <Progress rows={rows} reachOf={reachOf} />}
         {/* One chapter shown (a chapter trained, or a repertoire of one chapter): its lines, how far I know each. */}
         {!nothing && rows.length === 1 && sources.length === 1 && <ChapterLines source={sources[0]!} />}
         {extras?.play && <div className="review-play">{extras.play}</div>}

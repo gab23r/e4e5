@@ -1,6 +1,5 @@
 import { Link } from 'react-router-dom';
-import { MATURE_DAYS } from './common';
-import type { TrainingPosition } from '@mansuba/core';
+import { preparation, recallOf, type TrainingPosition } from '@mansuba/core';
 import type { Source } from './useTrainingSources';
 import { t } from '../i18n';
 import { Icon } from '../ui';
@@ -20,10 +19,11 @@ export interface ProgressRow {
 
 /**
  * One row per repertoire, or per chapter (one repertoire trained): its name with what there is to
- * do (blue, green), a bar (well known, learnt, out of its positions) and the numbers under it; a
+ * do (blue, green), a bar (ready, covered, by how often the positions come up) and the numbers under it; a
  * tap opens its own training.
  */
-export function Progress({ rows }: { rows: ProgressRow[] }) {
+export function Progress({ rows, reachOf }: { rows: ProgressRow[]; reachOf?: (source: Source, fen: string) => number }) {
+  const now = new Date();
   return (
     <section className="progress" aria-label={t('Progrès', 'Progress')}>
       <ul className="progress-rows">
@@ -31,8 +31,20 @@ export function Progress({ rows }: { rows: ProgressRow[] }) {
           const cards = r.positions.map((p) => r.source.positionCard(p.fen)).filter((c) => !!c);
           const total = r.positions.length;
           const learnt = cards.filter((c) => c.complete).length;
-          const known = cards.filter((c) => c.interval >= MATURE_DAYS).length;
-          const pct = (n: number) => (total ? `${(100 * n) / total}%` : '0%');
+          // How ready it is: the recall of each position (the best of my moves there, 0 if none
+          // learnt), weighted by how often it comes up at my level (all alike without statistics)
+          // — the share of my games where I would find my move (core preparation). And the share
+          // of those games covered by positions learnt at all (the light part of the bar).
+          const weighted = r.positions.map((p) => {
+            const recalls = r.source.rep.movesAt(p.fen).map((m) => {
+              const c = r.source.cardOf(p.fen, m.uci);
+              return c ? (c.fsrs ? recallOf(c.fsrs, c.reps, now) : c.recall) : null;
+            });
+            const known = recalls.filter((x): x is number => x !== null);
+            return { reach: reachOf ? reachOf(r.source, p.fen) : 1, recall: Math.max(0, ...known), learnt: known.length > 0 };
+          });
+          const ready = Math.round(100 * (preparation(weighted) ?? 0));
+          const covered = 100 * (preparation(weighted.map((w) => ({ reach: w.reach, recall: w.learnt ? 1 : 0 }))) ?? 0);
           const content = (
             <>
               <div className="progress-head">
@@ -45,20 +57,26 @@ export function Progress({ rows }: { rows: ProgressRow[] }) {
                     </span>
                   )}
                 </span>
-                {/* The number that says how ready it is: well known (FSRS), not merely learnt once. */}
-                <span className={`progress-pct${known === 0 ? ' none' : ''}`} title={t(`Bien sue : prochaine révision dans ${MATURE_DAYS} jours ou plus`, `Well known: next review in ${MATURE_DAYS} days or more`)}>
-                  {t(`${total ? Math.round((100 * known) / total) : 0} % bien sues`, `${total ? Math.round((100 * known) / total) : 0}% well known`)}
+                {/* The number that says how ready it is: how often I would find my move in a game. */}
+                <span
+                  className={`progress-pct${ready === 0 ? ' none' : ''}`}
+                  title={t(
+                    `Vous retrouveriez votre coup dans ${ready} % des positions de ce répertoire que vous rencontrez en partie (les positions fréquentes à votre niveau comptent plus).`,
+                    `You would find your move in ${ready}% of the positions of this repertoire you meet in your games (the positions frequent at your level count more).`,
+                  )}
+                >
+                  {t(`Prêt à ${ready} %`, `${ready}% ready`)}
                   {r.to && <Icon name="chevron" size={16} />}
                 </span>
               </div>
-              {/* Learnt (light), well known (full) in it: both out of the positions. */}
+              {/* Covered (light: positions learnt), ready (full: remembered), both by how often they come up. */}
               <div
                 className="progress-bar"
                 role="img"
-                aria-label={t(`${learnt} positions apprises sur ${total}, dont ${known} bien sues`, `${learnt} positions learnt out of ${total}, ${known} of them well known`)}
+                aria-label={t(`Prêt à ${ready} %, ${Math.round(covered)} % des parties couvertes par des positions apprises`, `${ready}% ready, ${Math.round(covered)}% of the games covered by positions learnt`)}
               >
-                <span className="learnt" style={{ width: pct(learnt) }} />
-                <span className="known" style={{ width: pct(known) }} />
+                <span className="learnt" style={{ width: `${covered}%` }} />
+                <span className="known" style={{ width: `${ready}%` }} />
               </div>
               <div className="progress-numbers muted">
                 <span>{t(`${learnt} positions apprises sur ${total}`, `${learnt} of ${total} positions learnt`)}</span>
