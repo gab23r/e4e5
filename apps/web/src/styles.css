@@ -1457,6 +1457,9 @@ a.card.study-line { position: relative; display: flex; align-items: center; gap:
 .reading-elsewhere { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .reading-elsewhere > p { margin: 0; }
 .reading-elsewhere .rep-tag { min-height: 32px; padding: 4px 10px; }
+/* The tag of this chapter (a transposition): a button looking like the chapter links. */
+.reading-elsewhere button.rep-tag { font-weight: inherit; }
+.reading-elsewhere button.rep-tag:hover { background: var(--surface-2); }
 .rep-tag-move { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text-2); }
 .rep-tag-more { margin-left: 4px; font-size: 0.75rem; font-weight: 600; }
 /* Apprendre › edit mode: its pencil next to the chapter (green when on, as the analysis button). */

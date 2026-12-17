@@ -955,6 +955,18 @@ export function Reading({ me }: { me: Me }) {
   /** …and it is the chapter's last line: only the end of the chapter comes after it. */
   const chapterEnd = atLineEnd && steps.slice(at + 1).every((x) => x.say?.kind === 'done');
   /**
+   * The end of a line reaching a position this chapter goes on from, by another move order (a
+   * transposition: its moves read where the reading first showed it): that step, to go on there.
+   */
+  const sameChapterGoesOn = (() => {
+    if (!atLineEnd || quiz) return undefined;
+    const moves = ordered(rep, hereFen).filter((m) => !m.paused);
+    if (!moves.length) return undefined;
+    const k = steps.findIndex((x) => (x.line.at(-1)?.toFen ?? root) === hereFen);
+    if (k < 0 || lineKey(steps[k]!.line) === lineKey(boardLine)) return undefined;
+    return { moves, onGo: () => go(k) };
+  })();
+  /**
    * « : back to the last intersection of the line shown with a move not read yet there (paused
    * ones left out); the button names the move landed on (already seen, e.g. « 7…Be4 •, the dot: a
    * move not read there); none: the chapter's start (|«). A new variation: its last intersection.
@@ -1410,6 +1422,7 @@ export function Reading({ me }: { me: Me }) {
               color={data.color}
               chapterId={chapter?.id}
               ply={rootPly + boardLine.length}
+              sameChapter={sameChapterGoesOn}
               line={(() => {
                 // From the initial position (a chapter starting later: the moves leading to its start), else from its start.
                 const lead = root === START_FEN ? [] : pathTo(new Repertoire(data.color, data.moves), root);

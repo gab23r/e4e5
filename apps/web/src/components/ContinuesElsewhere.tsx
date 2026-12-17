@@ -2,16 +2,18 @@
  * At the end of a line in the reading: the other chapters (of this repertoire or another one, same
  * colour) where the position on the board goes on, by this move order or another (a transposition),
  * each with the move it plays next. A tag opens that chapter on this position, to read on from here.
+ * Also this chapter itself, when the position goes on in it by another move order (read earlier
+ * in the reading: a transposition), its tag going back to where the reading showed it.
  */
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import type { Color } from '@mansuba/core';
+import type { Color, RepMove } from '@mansuba/core';
 import { api, type ChapterMoveHere } from '../api';
 import { chapterLabel } from '../chapters';
 import { lang, t } from '../i18n';
 import { San } from './Nag';
 
-export function ContinuesElsewhere({ fen, color, chapterId, ply, line }: {
+export function ContinuesElsewhere({ fen, color, chapterId, ply, line, sameChapter }: {
   /** The position at the end of the line. */
   fen: string;
   color: Color;
@@ -21,6 +23,9 @@ export function ContinuesElsewhere({ fen, color, chapterId, ply, line }: {
   ply: number;
   /** How to get there: `ucis` from the initial position, or from `from`. */
   line: { ucis: string[]; from?: string };
+  /** The position goes on in the chapter being read, by another move order: its moves there (the
+   * main one first), and going to where the reading shows it. */
+  sameChapter?: { moves: RepMove[]; onGo: () => void };
 }) {
   const here = useQuery({ queryKey: ['explorer-reps', fen], queryFn: () => api.chapterMovesAt(fen), staleTime: 60_000 });
   // Per chapter, its moves from here (paused ones left out), the main one first.
@@ -32,11 +37,35 @@ export function ContinuesElsewhere({ fen, color, chapterId, ply, line }: {
   const others = [...byChapter.values()]
     .map((ms) => ms.sort((a, b) => Number(b.isMain) - Number(a.isMain)))
     .sort((a, b) => chapterLabel(a[0]!).localeCompare(chapterLabel(b[0]!), lang, { sensitivity: 'base' }));
-  if (!others.length) return null;
+  const same = sameChapter?.moves.length ? sameChapter : undefined;
+  if (!others.length && !same) return null;
   const number = ply % 2 === 0 ? `${ply / 2 + 1}.` : `${(ply + 1) / 2}…`;
   return (
     <div className="reading-elsewhere">
-      <p className="muted small-text">{t('Cette position continue dans :', 'This position goes on in:')}</p>
+      {same && (
+        <>
+          <p className="muted small-text">
+            {t('Cette position continue dans ce chapitre, par un autre ordre de coups :', 'This position goes on in this chapter, by another move order:')}
+          </p>
+          <div className="rep-tags">
+            <button
+              type="button"
+              className="rep-tag"
+              onClick={same.onGo}
+              title={t(`Voir la suite : ${same.moves.map((m) => m.san).join(', ')}`, `See what follows: ${same.moves.map((m) => m.san).join(', ')}`)}
+            >
+              {t('Voir la suite', 'See what follows')}
+              <span className="rep-tag-move">
+                {number}
+                <San san={same.moves[0]!.san} nags={same.moves[0]!.nags} />
+                {same.moves.length > 1 && <span className="rep-tag-more">+{same.moves.length - 1}</span>}
+              </span>
+            </button>
+          </div>
+        </>
+      )}
+      {others.length > 0 && <p className="muted small-text">{t('Cette position continue dans :', 'This position goes on in:')}</p>}
+      {others.length > 0 && (
       <div className="rep-tags">
         {others.map((ms) => {
           const c = ms[0]!;
@@ -57,6 +86,7 @@ export function ContinuesElsewhere({ fen, color, chapterId, ply, line }: {
           );
         })}
       </div>
+      )}
     </div>
   );
 }
