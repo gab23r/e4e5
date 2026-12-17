@@ -163,12 +163,6 @@ export function Training({ me }: { me: Me }) {
         </p>
       )}
 
-      {mode === 'review' && (
-        <p className="muted small-text mode-hint">
-          {t('Une séance par jour : les coups les plus utiles pour gagner vos parties d’abord, au bon moment pour les retenir.', 'One session a day: the moves most useful to win your games first, at the right time to remember them.')}
-        </p>
-      )}
-
       {mode === 'review' ? (
         <ReviewMode
           // One per scope (all repertoires, one, a chapter, a part): its session, queue and badges its own.

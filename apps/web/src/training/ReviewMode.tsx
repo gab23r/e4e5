@@ -538,7 +538,7 @@ export function ReviewMode({
    * lies ahead on it, the positions on the way asked too; after the last one it ends there and the
    * next item of the queue comes (the line can be taken up again on demand: ‹, then Continuer la
    * ligne). A new line (`discover`) goes on whatever its positions (NEW_LINE_MOVES of mine at most,
-   * see onAnswered). When the opponent has several replies, the branch reaching a position to
+   * see onAnswered), down to the learning goal (goalOf). When the opponent has several replies, the branch reaching a position to
    * review soonest.
    */
   const nextAfter = (done: Item & { discover?: boolean; transposed?: boolean }, played: RepMove, handover = true): { next: Question | null; end?: LineEnd } => {
@@ -553,6 +553,8 @@ export function ReviewMode({
       if (t.fen !== done.target.fen && source.stateOf(t.fen, horizon).status === 'due' && !waiting(source, t)) pending.add(t.fen);
     }
     const byFen = new Map(source.positions.map((t) => [t.fen, t]));
+    // A new line stops at the goal: a position past it not learnt is not learnt now either.
+    const goal = goalOf?.(source);
     // The positions this line went through: a repetition of moves (a cycle in the repertoire)
     // never brings it back to one of them, or it would go round for ever (a position just learnt
     // is due again within minutes, so it is "pending" again).
@@ -565,6 +567,7 @@ export function ReviewMode({
       const target = byFen.get(reply.toFen);
       if (!target || onLine.has(target.fen)) return [];
       if (!pending.has(target.fen) && answered.current.has(target.fen)) return [];
+      if (discover && goal && !goal.has(target.fen) && !learntAt(source, target.fen)) return [];
       if (!discover && !learntAt(source, target.fen)) {
         unread = true;
         return [];
@@ -941,19 +944,7 @@ export function ReviewMode({
                   <span style={{ width: `${(100 * doneToday) / (doneToday + dueNow)}%` }} />
                 </div>
               )}
-              <p className="muted">
-                {dueNow > 0
-                  ? queue.fresh > 0
-                    ? t('Mêlées aux nouveaux coups de votre objectif, les plus utiles pour gagner d’abord.', 'Mixed with the new moves of your goal, the most useful to win first.')
-                    : t('Les plus utiles pour gagner d’abord.', 'The most useful to win first.')
-                  : queue.fresh > 0
-                    ? doneToday > 0
-                      ? t(`${plural(doneToday, 'coup travaillé', 'coups travaillés')} aujourd’hui. La suite : les nouveaux coups les plus utiles, arrêtez-vous quand vous voulez.`, `${plural(doneToday, 'move', 'moves')} worked on today. Next: the most useful new moves, stop whenever you like.`)
-                      : t('Les plus utiles de votre objectif d’abord : arrêtez-vous quand vous voulez.', 'The most useful of your goal first: stop whenever you like.')
-                    : queue.nextDue
-                      ? t(`Prochaine révision ${inTime(queue.nextDue)}.`, `Next review ${inTime(queue.nextDue)}.`)
-                      : null}
-              </p>
+              {over && queue.nextDue && <p className="muted">{t(`Prochaine révision ${inTime(queue.nextDue)}.`, `Next review ${inTime(queue.nextDue)}.`)}</p>}
             </>
           )}
         </header>

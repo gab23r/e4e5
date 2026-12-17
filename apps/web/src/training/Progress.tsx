@@ -87,13 +87,11 @@ export function Progress({
               <div
                 className="progress-bar"
                 role="img"
-                aria-label={t(`Objectif atteint à ${ready} %, ${Math.round(covered)} % des lignes apprises`, `Goal ${ready}% reached, ${Math.round(covered)}% of the lines learnt`)}
+                aria-label={t(`Objectif atteint à ${ready} %, ${learnt} coups appris sur ${total}`, `Goal ${ready}% reached, ${learnt} of ${total} moves learnt`)}
+                title={t(`${plural(learnt, 'coup appris', 'coups appris')} sur ${fmt(total)}`, `${plural(learnt, 'move', 'moves')} learnt of ${fmt(total)}`)}
               >
                 <span className="learnt" style={{ width: `${covered}%` }} />
                 <span className="known" style={{ width: `${ready}%` }} />
-              </div>
-              <div className="progress-numbers muted">
-                <span>{t(`${plural(learnt, 'coup appris', 'coups appris')} sur ${fmt(total)}`, `${plural(learnt, 'move', 'moves')} learnt of ${fmt(total)}`)}</span>
               </div>
             </>
           );

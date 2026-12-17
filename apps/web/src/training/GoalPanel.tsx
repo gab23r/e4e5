@@ -32,12 +32,12 @@ export function goalReach(g: Goal): string {
 
 const pct = (x: number) => Math.round(100 * x);
 
-/** "environ 12 jours" / "environ 3 mois", for `n` days. */
+/** "≈ 12 jours" / "≈ 3 mois", for `n` days (at my pace). */
 function duration(n: number): string {
-  if (n <= 1) return t('aujourd’hui', 'today');
-  if (n < 60) return t(`environ ${plural(n, 'jour', 'jours')}`, `about ${plural(n, 'day', 'days')}`);
+  if (n <= 1) return t('≈ 1 jour', '≈ 1 day');
+  if (n < 60) return t(`≈ ${plural(n, 'jour', 'jours')}`, `≈ ${plural(n, 'day', 'days')}`);
   const months = Math.round(n / 30);
-  return t(`environ ${fmt(months)} mois`, `about ${plural(months, 'month', 'months')}`);
+  return t(`≈ ${fmt(months)} mois`, `≈ ${plural(months, 'month', 'months')}`);
 }
 
 export function GoalPanel({ homework: h }: { homework: HomeworkView }) {
@@ -54,23 +54,47 @@ export function GoalPanel({ homework: h }: { homework: HomeworkView }) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const days = h.trend ? Math.max(1, Math.round((today.getTime() - h.trend.since) / 86_400_000)) : 0;
-  const lost = h.inAWeek !== null ? now - pct(h.inAWeek) : 0;
   const choose = (g: Goal) => {
     setGoal(g);
     setChoosing(false);
   };
 
   return (
-    <section className="goal" aria-labelledby="goal-title">
+    <section className="goal" aria-label={t('Objectif', 'Goal')}>
       <div className="goal-head">
-        <div className="goal-name">
-          <h3 id="goal-title">
+        {measured ? (
+          <button
+            type="button"
+            className="goal-pick"
+            aria-expanded={choosing}
+            aria-controls="goal-choices"
+            title={goalReach(shown)}
+            onClick={() => setChoosing(!choosing)}
+          >
+            <span className="muted">{t('Objectif', 'Goal')}</span> {goalName(shown)}
+            <Icon name="chevronDown" size={18} />
+          </button>
+        ) : (
+          <h3 className="goal-pick">
             <span className="muted">{t('Objectif', 'Goal')}</span> {goalName(shown)}
           </h3>
-          <p className="muted small-text">{goalReach(shown)}</p>
-        </div>
+        )}
         <span className="goal-pct">{t(`${now} %`, `${now}%`)}</span>
       </div>
+      {choosing && (
+        <div id="goal-choices" className="goal-choices" role="radiogroup" aria-label={t('Objectif', 'Goal')}>
+          {GOALS.map((g) => (
+            <button key={g} type="button" role="radio" aria-checked={g === goal} className={g === goal ? 'goal-choice on' : 'goal-choice'} onClick={() => choose(g)}>
+              <span className="goal-choice-text">
+                <strong>{goalName(g)}</strong>
+                <span className="muted small-text">{goalReachShort(g)}</span>
+              </span>
+              {byGoal && <span className="goal-choice-count">{t(plural(byGoal[String(g)] ?? 0, 'coup', 'coups'), plural(byGoal[String(g)] ?? 0, 'move', 'moves'))}</span>}
+              <span className="goal-choice-mark" aria-hidden="true">{g === goal && <Icon name="check" size={18} />}</span>
+            </button>
+          ))}
+        </div>
+      )}
       <div
         className="goal-bar"
         role="progressbar"
@@ -81,66 +105,26 @@ export function GoalPanel({ homework: h }: { homework: HomeworkView }) {
       >
         <span style={{ width: `${now}%` }} />
       </div>
-      <p className="goal-moves">
-        {reached
-          ? t(`Les ${plural(total, 'coup', 'coups')} de l’objectif sont appris.`, `The goal’s ${plural(total, 'move', 'moves')} are learnt.`)
-          : t(
-              <>
-                {plural(learnt, 'coup appris', 'coups appris')} sur {fmt(total)} · encore {fmt(left)}
-                {h.pace > 0 && <>, {duration(Math.ceil(left / h.pace))} à votre rythme</>}
-              </>,
-              <>
-                {plural(learnt, 'move', 'moves')} learnt of {fmt(total)} · {fmt(left)} to go
-                {h.pace > 0 && <>, {duration(Math.ceil(left / h.pace))} at your pace</>}
-              </>,
-            )}
-      </p>
-      {(points !== 0 || lost > 0) && (
-        <p className="muted small-text">
-          {points !== 0 && (
+      {/* One line: the moves learnt of the goal, how long the rest takes at my pace, the trend. */}
+      <p className="goal-moves muted small-text">
+        {t(`${fmt(learnt)} / ${plural(total, 'coup', 'coups')}`, `${fmt(learnt)} / ${plural(total, 'move', 'moves')}`)}
+        {!reached && h.pace > 0 && <> · {duration(Math.ceil(left / h.pace))}</>}
+        {points !== 0 && (
+          <>
+            {' · '}
             <span className={points > 0 ? 'prep-up' : 'prep-down'}>
-              {t(
-                `${points > 0 ? '+' : '−'}${plural(Math.abs(points), 'point', 'points')} ${days === 1 ? 'depuis hier' : `en ${days} jours`}`,
-                `${points > 0 ? '+' : '−'}${plural(Math.abs(points), 'point', 'points')} ${days === 1 ? 'since yesterday' : `in ${days} days`}`,
-              )}
-              {lost > 0 ? ' · ' : '.'}
+              {`${points > 0 ? '+' : '−'}${fmt(Math.abs(points))}`} {days === 1 ? t('depuis hier', 'since yesterday') : t(`en ${days} j`, `in ${days} d`)}
             </span>
-          )}
-          {lost > 0 && t(`Sans entraînement, ${pct(h.inAWeek!)} % dans une semaine.`, `Without training, ${pct(h.inAWeek!)}% in a week.`)}
-        </p>
-      )}
+          </>
+        )}
+      </p>
       {measured && reached && next !== undefined && !choosing && (
         <button type="button" className="btn btn-primary goal-next" onClick={() => choose(next)}>
           {t(`Passer à « ${goalName(next)} »`, `Go on to “${goalName(next)}”`)}
           {byGoal && <small>{t(`+${fmt(Math.max(0, byGoal[String(next)]! - total))} coups`, `+${fmt(Math.max(0, byGoal[String(next)]! - total))} moves`)}</small>}
         </button>
       )}
-      {measured ? (
-        <>
-          <button type="button" className="link goal-change" aria-expanded={choosing} aria-controls="goal-choices" onClick={() => setChoosing(!choosing)}>
-            {choosing ? t('Garder cet objectif', 'Keep this goal') : t('Changer d’objectif', 'Change the goal')}
-            <Icon name="chevronDown" size={16} />
-          </button>
-          {choosing && (
-            <div id="goal-choices" className="goal-choices" role="radiogroup" aria-label={t('Objectif', 'Goal')}>
-              {GOALS.map((g) => (
-                <button key={g} type="button" role="radio" aria-checked={g === goal} className={g === goal ? 'goal-choice on' : 'goal-choice'} onClick={() => choose(g)}>
-                  <span className="goal-choice-text">
-                    <strong>{goalName(g)}</strong>
-                    <span className="muted small-text">{goalReachShort(g)}</span>
-                  </span>
-                  {byGoal && <span className="goal-choice-count">{t(plural(byGoal[String(g)] ?? 0, 'coup', 'coups'), plural(byGoal[String(g)] ?? 0, 'move', 'moves'))}</span>}
-                  <span className="goal-choice-mark" aria-hidden="true">{g === goal && <Icon name="check" size={18} />}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </>
-      ) : (
-        <p className="muted small-text">
-          {t('Téléchargez les statistiques pour choisir un objectif : sans elles, chaque ligne compte jusqu’au bout.', 'Download the statistics to choose a goal: without them, every line counts to its end.')}
-        </p>
-      )}
+      {!measured && <p className="muted small-text">{t('Téléchargez les statistiques pour choisir un objectif.', 'Download the statistics to choose a goal.')}</p>}
     </section>
   );
 }
