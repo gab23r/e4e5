@@ -1,6 +1,6 @@
 /**
  * The ⋯ menu of a repertoire (pages/Reading.tsx): missing
- * moves ignored, chapters, Lichess study (link, push), reading forgotten, pause, rename, delete. Its actions and dialogs
+ * moves ignored, chapters, Lichess study (link, update, push), reading forgotten, pause, rename, delete. Its actions and dialogs
  * live here; each screen adds its own entries before them (`extra`).
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -78,6 +78,7 @@ export function useRepertoireMenu({
       : { label: t('Organiser les chapitres', 'Organise the chapters'), to: `/r/${id}?${new URLSearchParams({ ...(chapterId ? { chapter: chapterId } : {}), organize: '1' })}` },
     ...(repertoire.lichessStudyId
       ? [
+          { label: t('Mettre à jour depuis Lichess', 'Update from Lichess'), onClick: () => setSyncOpen(true) },
           { label: t('Pousser sur Lichess', 'Push to Lichess'), onClick: () => setPushOpen(true) },
         ]
       : [
