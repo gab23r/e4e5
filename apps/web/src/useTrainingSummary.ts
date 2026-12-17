@@ -1,4 +1,4 @@
-import { countSummary, isRelearning, preparation, recallOf, type PreparedSummary, type TrainingPosition, type RepertoireSummaryCounts } from '@mansuba/core';
+import { countSummary, GOALS, goalProgress, isRelearning, recallOf, type PreparedSummary, type TrainingPosition, type RepertoireSummaryCounts } from '@mansuba/core';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { api, type Me, type ReviewCard } from './api';
@@ -45,22 +45,21 @@ export function useTrainingSummary(me: Me | undefined): { data: RepertoireSummar
   const cardList = useDeferredValue(cards.data);
   const gaps = useGapReach(me);
   const now = useMinute();
-  const { newPerDay } = useSettings();
+  const { goal } = useSettings();
   const repsVersion = reps.map((q) => q.dataUpdatedAt).join();
 
   // What does not depend on the cards: built once per repertoire version (graphCache).
   const prepared = useMemo(() => {
     if (!list.data || reps.some((q) => !q.data)) return undefined;
-    // Shortened lines need the probabilities: wait for them (unless they cannot be had).
-    // Whole lines (nothing cut by frequency).
-    return reps.map((q) => preparedOf(q.data!, gaps.reach?.[q.data!.color], 0, true));
+    // The goal's positions need the probabilities (without them: whole lines).
+    return reps.map((q) => preparedOf(q.data!, gaps.reach?.[q.data!.color], goal, true));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [list.data, repsVersion, gaps.reach]);
+  }, [list.data, repsVersion, gaps.reach, goal]);
 
   // The counts, after every answer: cheap, and computed once for all the hooks.
   const data = useMemo(() => {
     if (!prepared || !cardList) return undefined;
-    const key = `${dayStart(new Date(now))}|${now}|${newPerDay}`;
+    const key = `${dayStart(new Date(now))}|${now}`;
     if (last && last.cards === cardList && last.key === key && last.prepared.length === prepared.length && last.prepared.every((p, i) => p === prepared[i])) {
       return last.value;
     }
@@ -75,10 +74,10 @@ export function useTrainingSummary(me: Me | undefined): { data: RepertoireSummar
         return [`${c.fen} ${c.uci}`, e.entry];
       }),
     );
-    const value = countSummary(prepared, (fen, uci) => cardMap.get(`${fen} ${uci}`), { dayStart: dayStart(new Date(now)), newPerDay, now });
+    const value = countSummary(prepared, (fen, uci) => cardMap.get(`${fen} ${uci}`), { dayStart: dayStart(new Date(now)), now });
     last = { prepared, cards: cardList, key, value };
     return value;
-  }, [prepared, cardList, now, newPerDay]);
+  }, [prepared, cardList, now]);
 
   const homework = useMemo(() => {
     if (!prepared || !cardList) return undefined;
@@ -91,8 +90,8 @@ export function useTrainingSummary(me: Me | undefined): { data: RepertoireSummar
     const at = new Date(now);
     const later = new Date(now + 7 * DAY);
     const recall = (c: ReviewCard, when: Date) => (c.fsrs ? recallOf(c.fsrs, c.reps, when) : c.recall);
-    // Each position of mine of the active repertoires once, per colour, with the best recall of
-    // my moves there (any of them will do; 0 if none learnt), now and in a week.
+    // Each position of the goal of the active repertoires once, per colour, with the best recall
+    // of my moves there (any of them will do; 0 if none learnt), now and in a week.
     const byColor = { white: new Map<string, TrainingPosition>(), black: new Map<string, TrainingPosition>() };
     const recallNow = new Map<string, number>();
     const recallLater = new Map<string, number>();
@@ -100,24 +99,38 @@ export function useTrainingSummary(me: Me | undefined): { data: RepertoireSummar
       if (!r.active) return;
       const color = reps[i]?.data?.color ?? 'white';
       for (const p of r.list) {
-        if (byColor[color].has(p.fen)) continue;
+        if (byColor[color].has(p.fen) || (r.goal && !r.goal.has(p.fen))) continue;
         byColor[color].set(p.fen, p);
         const cards = r.graph.movesAt(p.fen).map((m) => byKey.get(`${p.fen} ${m.uci}`)).filter((c) => !!c);
         recallNow.set(`${color} ${p.fen}`, Math.max(0, ...cards.map((c) => recall(c, at))));
         recallLater.set(`${color} ${p.fen}`, Math.max(0, ...cards.map((c) => recall(c, later))));
       }
     });
-    // How well I know my lines (core preparation), each colour half of it.
+    // How far along the goal I am (core goalProgress), each colour half of it.
     const score = (recalls: Map<string, number>) => {
       const scores = (['white', 'black'] as const).flatMap((color) => {
-        const x = preparation([...byColor[color].values()], (f) => recalls.get(`${color} ${f}`) ?? 0, reachWithFloor(gaps.reach?.[color]));
+        const x = goalProgress([...byColor[color].values()], (f) => recalls.get(`${color} ${f}`) ?? 0, reachWithFloor(gaps.reach?.[color]));
         return x === null ? [] : [x];
       });
       return scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : null;
     };
-    return { answeredToday, preparation: score(recallNow), inAWeek: score(recallLater) };
+    // The goal in moves (the active repertoires): those of mine learnt, to learn, and per goal.
+    const active = (data ?? []).filter((r) => r.active);
+    const sum = (f: (r: RepertoireSummaryCounts) => number) => active.reduce((n, r) => n + f(r), 0);
+    const byGoal = active.every((r) => r.byGoal)
+      ? Object.fromEntries(GOALS.map((g) => [String(g), sum((r) => r.byGoal![String(g)] ?? 0)]))
+      : null;
+    // My pace: the moves learnt a day over the last week (how long the rest of the goal takes).
+    const pace = cardList.filter((c) => Date.parse(c.createdAt) >= now - 7 * DAY).length / 7;
+    return {
+      answeredToday,
+      pace,
+      preparation: score(recallNow),
+      inAWeek: score(recallLater),
+      goal: { total: sum((r) => r.goalTotal), learnt: sum((r) => r.goalLearnt), byGoal, measured: !!gaps.reach },
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prepared, cardList, now, gaps.reach]);
+  }, [prepared, cardList, now, gaps.reach, data]);
   return { data, homework };
 }
 
@@ -127,32 +140,45 @@ const DAY = 86_400_000;
 export interface Homework {
   /** Moves answered today (each move once). */
   answeredToday: number;
+  /** Moves learnt a day over the last 7 days. */
+  pace: number;
   /**
-   * How prepared I am (0-1, null: no position): when the opponent follows my repertoire, the
-   * chance I get to the end of the line without forgetting a move (core preparation).
+   * How far along the goal I am (0-1, null: no position): when the opponent follows my
+   * repertoire, how often I know the line down to the goal's depth (core goalProgress).
    */
   preparation: number | null;
   /** The same in 7 days without training (what forgetting costs). */
   inAWeek: number | null;
+  goal: GoalCounts;
+}
+
+/** The learning goal in moves of mine (the active repertoires). */
+export interface GoalCounts {
+  /** Positions of the goal (a move of mine to know in each). */
+  total: number;
+  /** Those learnt. */
+  learnt: number;
+  /** Positions of each goal (core GOALS, by its value as a string); null: no probabilities. */
+  byGoal: Record<string, number> | null;
+  /** The probabilities are there: the goal is measured (else whole lines). */
+  measured: boolean;
 }
 
 /**
- * Today's session: `size` moves to work on, fewer when there is less to do. `left`: moves still to
- * work on in it; `done`: the session is over (more can be done, ahead).
+ * Today's session: the moves answered today and the reviews the spaced repetition (FSRS) has due
+ * (the new moves of the goal come in the same flow, by what each is worth, as many as wanted).
+ * `left`: reviews still due; `over`: none left.
  */
-export function sessionOf(size: number, answeredToday: number, toDo: number): { size: number; done: number; left: number; over: boolean } {
-  const total = Math.max(1, Math.min(size, answeredToday + toDo));
-  const done = Math.min(answeredToday, total);
-  const left = Math.min(total - done, toDo);
-  return { size: total, done, left, over: left === 0 };
+export function sessionOf(answeredToday: number, toDo: number): { size: number; done: number; left: number; over: boolean } {
+  return { size: Math.max(1, answeredToday + toDo), done: answeredToday, left: toDo, over: toDo === 0 };
 }
 
 /**
- * What there is to do today in some repertoires (the active ones): their positions to review, plus
- * the new moves left to learn today (the daily limit is shared by all of them).
+ * What there is to do in some repertoires (the active ones): their positions to review, plus the
+ * new moves of the goal (a new move is trained like a review sure to fail: no daily limit).
  */
 export function trainingToDo(rows: RepertoireSummaryCounts[]): number {
   const due = rows.reduce((n, s) => n + s.due, 0);
   const unlearnt = rows.reduce((n, s) => n + s.unlearnt, 0);
-  return due + Math.min(rows[0]?.remainingNew ?? 0, unlearnt);
+  return due + unlearnt;
 }

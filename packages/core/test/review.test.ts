@@ -58,10 +58,11 @@ describe('keptPositions (shortened lines)', () => {
     expect([...keptPositions(positions, at({ ...reach, b: 0.1, c: 0.9 }), 0.3)].sort()).toEqual(['a', 'd']);
   });
 
-  it('bounds an unknown probability by the deepest known one on its line', () => {
-    // Statistics missing at a1 (opponent to move): b and c are unknown, bounded by a (1).
-    expect([...keptPositions(positions, at({ a: 1, d: 0.4 }), 0.5)].sort()).toEqual(['a', 'b', 'c']);
-    // Known small at a1: b and c are bounded by it, left out.
+  it('estimates an unknown probability from the deepest known one on its line', () => {
+    // Statistics missing at a1 (opponent to move): b is a × 0.3, c a × 0.3², from a (1).
+    expect([...keptPositions(positions, at({ a: 1, d: 0.4 }), 0.25)].sort()).toEqual(['a', 'b', 'd']);
+    expect([...keptPositions(positions, at({ a: 1, d: 0.4 }), 0.08)].sort()).toEqual(['a', 'b', 'c', 'd']);
+    // Known small at a1: b and c estimated from it, left out.
     expect([...keptPositions(positions, at({ a: 1, a1: 0.2, d: 0.4 }), 0.3)].sort()).toEqual(['a', 'd']);
     // Nothing known at all: everything (the statistics are coming).
     expect(keptPositions(positions, () => undefined, 0.5).size).toBe(4);

@@ -61,7 +61,7 @@ describe('Lichess studies', () => {
 
   it('says when a player does not exist, and when Lichess limits the requests', async () => {
     stubLichess({ '/api/study/by/busy': { status: 429, body: '{"error":"Please only run 1 request(s) at a time"}' } });
-    await expect(studiesBy('nobody')).rejects.toEqual(new StudyError(404, 'Joueur Lichess introuvable'));
+    await expect(studiesBy('nobody')).rejects.toEqual(new StudyError(404, 'Joueur Lichess introuvable', true));
     await expect(studiesBy('busy')).rejects.toMatchObject({ status: 429 });
   });
 
@@ -78,7 +78,7 @@ describe('Lichess studies', () => {
 
   it('says when a study is private or missing', async () => {
     stubLichess({});
-    await expect(getStudy('zzzzzzzz')).rejects.toEqual(new StudyError(404, 'Étude introuvable ou privée'));
+    await expect(getStudy('zzzzzzzz')).rejects.toEqual(new StudyError(404, 'Étude introuvable ou privée', true));
   });
 
   it('exports a study once (cache)', async () => {

@@ -16,7 +16,7 @@ import { useOpponent } from '../opponent';
 import { useTrainingSources, type Source } from '../training/useTrainingSources';
 import { useTrainingErrors, Welcome } from './Home';
 import { reachWithFloor } from '../training/reviewOrder';
-import { useTrainingSummary } from '../useTrainingSummary';
+import { keptOf } from '../training/graphCache';
 import { useHomework } from '../homework';
 
 type Mode = 'review' | 'play';
@@ -45,7 +45,7 @@ export function Training({ me }: { me: Me }) {
   const all = useQuery({ queryKey: ['repertoires'], queryFn: api.repertoires });
   // All repertoires: the active ones only (paused ones are left out).
   const ids = useMemo(() => (id ? [id] : (all.data ?? []).filter((r) => r.active).map((r) => r.id)), [id, all.data]);
-  const { speed, range } = useSettings();
+  const { speed, range, goal } = useSettings();
   // Reach probabilities at the user's level (gap finder): order of the new positions (when
   // learning by frequency), branch followed to finish a line, and shortened lines.
   const gaps = useGaps(me);
@@ -60,9 +60,6 @@ export function Training({ me }: { me: Me }) {
     return color ? (all.data ?? []).filter((r) => r.active && r.color === color && r.id !== id).map((r) => r.id) : [];
   }, [id, all.data]);
   const { sources, elsewhere, loading, review } = useTrainingSources(ids, from, shorten, chapter, elsewhereIds);
-  // New moves left to learn today (the daily number, shared by all the repertoires).
-  const summary = useTrainingSummary(me);
-  const newLeft = summary.data?.[0]?.remainingNew ?? 0;
   // The homework: today's session (all the active repertoires), how prepared I am and its trend.
   const homework = useHomework(me);
   const session = homework?.session;
@@ -93,6 +90,14 @@ export function Training({ me }: { me: Me }) {
     const byColor = { white: reachWithFloor(reach?.white), black: reachWithFloor(reach?.black) };
     return (source: Source) => byColor[source.color];
   }, [reach]);
+  // The positions of the learning goal of each source (none: whole lines, or no statistics).
+  const goalOf = useMemo(() => {
+    if (!reach || goal <= 0) return undefined;
+    return (source: Source) => {
+      const probs = reach[source.color];
+      return probs ? keptOf(source.positions, probs, goal) : undefined;
+    };
+  }, [reach, goal]);
   const chanceOf = useMemo(() => {
     if (!reach) return undefined;
     return (source: Source, fen: string) => reach[source.color]?.[fen];
@@ -133,8 +138,8 @@ export function Training({ me }: { me: Me }) {
         subtitle={
           mode === 'review'
             ? `${title}${
-                session
-                  ? ` · ${session.over && session.done > 0 ? t('séance terminée', 'session done') : t(`séance ${fmt(session.done)} / ${fmt(session.size)}`, `session ${fmt(session.done)} / ${fmt(session.size)}`)}`
+                session && session.left > 0
+                  ? ` · ${t(plural(session.left, 'révision due', 'révisions dues'), plural(session.left, 'review due', 'reviews due'))}`
                   : ''
               }${
                 counts.reviewed > 0
@@ -170,10 +175,10 @@ export function Training({ me }: { me: Me }) {
           key={sessionKey}
           sources={sources}
           valueOf={valueOf}
-          newLeft={newLeft}
           onReset={id ? undefined : resetTraining}
           homework={homework}
           reachOf={reachOf}
+          goalOf={goalOf}
           ex={ex}
           // All repertoires: the mistakes to work on again.
           extras={
@@ -234,7 +239,7 @@ function StatsNotice({ me, gaps }: { me: Me; gaps: ReturnType<typeof useGaps> })
 
 /** The statistics of my rating ranges, downloaded in one tap; "Not now" hides it. */
 function StatsOffer({ me }: { me: Me }) {
-  const { speed, range } = useSettings();
+  const { speed, range, goal } = useSettings();
   const { ratings } = explorerParams(me, speed, range);
   const stats = useLocalStats(ratings);
   const [dismissed, setDismissed] = useState(() => localStorage.getItem(STATS_OFFER_KEY) === '1');

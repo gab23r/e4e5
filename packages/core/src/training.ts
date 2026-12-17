@@ -234,6 +234,20 @@ export function positionReview(
  * at least this share of the games at the user's level. 0: whole lines.
  */
 export const LINE_DEPTHS = [0.05, 0.01, 0.005, 0.002, 0.001, 0.0005] as const;
+/**
+ * The learning goals (S'entraîner): lines learnt down to the positions coming up in at least this
+ * share of the games at my level, the last one whole lines (0). Measured on real repertoires
+ * (Lichess 1600, blitz and rapid): about 7 %, 14 % and 25 % of their positions, 10 to 13 moves
+ * deep; the rest, often more than half, comes up in fewer than 1 game in 50,000.
+ */
+export const GOALS = [1 / 500, 1 / 2000, 1 / 10000, 0] as const;
+export type Goal = (typeof GOALS)[number];
+/**
+ * Beyond the statistics (a position too rare to be stored, or past their last ply): each further
+ * position of mine on a line keeps this share of the games of the one before (the median measured
+ * where they are known, from ply 5 to 22, a reply of the opponent and a move of mine).
+ */
+export const BEYOND_STATS = 0.3;
 /** Holes listed from this share of the games with whole lines (no depth to follow). */
 export const WHOLE_LINES_GAP_CUTOFF = 0.01;
 /** Share of the games from which holes are listed, for a depth of the lines. */
@@ -243,9 +257,9 @@ export const gapCutoffFor = (depth: number) => (depth > 0 ? depth : WHOLE_LINES_
  * The positions trained when lines stop at `minReach`: a position is kept when it comes up in at
  * least `minReach` of the games (`reach`: probability of reaching it at the user's level), and
  * the previous position of mine on its line is kept too (a line stops at its first position left
- * out). Unknown probability (statistics missing on the way): the one of the deepest position of
- * its line that is known, an upper bound, so the line goes on until its statistics come.
- * minReach <= 0: every position.
+ * out). Unknown probability (beyond the statistics): the one of the deepest position of its line
+ * that is known, × BEYOND_STATS for each position of mine after it. Nothing known on the line (no
+ * statistics at all yet): kept. minReach <= 0: every position.
  */
 export function keptPositions(
   positions: TrainingPosition[],
@@ -253,18 +267,20 @@ export function keptPositions(
   minReach: number,
 ): Set<string> {
   if (minReach <= 0) return new Set(positions.map((p) => p.fen));
-  const bound = (p: TrainingPosition) => {
+  const isPosition = new Set(positions.map((p) => p.fen));
+  const estimate = (p: TrainingPosition) => {
+    let mine = 0;
     for (const fen of [p.fen, ...p.path.map((m) => m.fromFen).reverse()]) {
       const r = reach(fen);
-      if (r !== undefined) return r;
+      if (r !== undefined) return r * BEYOND_STATS ** mine;
+      if (isPosition.has(fen)) mine++;
     }
     return 1; // nothing known on the line (no statistics at all yet)
   };
-  const isPosition = new Set(positions.map((p) => p.fen));
   const kept = new Set<string>();
   for (const p of [...positions].sort((a, b) => a.path.length - b.path.length)) {
     const prev = p.path.length >= 2 ? p.path.at(-2)!.fromFen : null;
-    if (bound(p) >= minReach && (!prev || !isPosition.has(prev) || kept.has(prev))) kept.add(p.fen);
+    if (estimate(p) >= minReach && (!prev || !isPosition.has(prev) || kept.has(prev))) kept.add(p.fen);
   }
   return kept;
 }

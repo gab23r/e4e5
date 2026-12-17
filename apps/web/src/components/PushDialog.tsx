@@ -11,7 +11,7 @@ import { Button, plural } from '../ui';
 
 type Visibility = 'private' | 'unlisted' | 'public';
 
-export function PushDialog({ repertoire, onClose }: { repertoire: { id: string; name: string }; onClose: () => void }) {
+export function PushDialog({ repertoire, onClose }: { repertoire: { id: string; name: string; lichessStudyId?: string | null }; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     ref.current?.showModal();
@@ -33,6 +33,11 @@ export function PushDialog({ repertoire, onClose }: { repertoire: { id: string; 
   // Not allowed to write (account linked before the scope study:write, or no account): link again.
   const relink = error instanceof ApiError && (error.status === 401 || error.status === 403);
   const p = plan.data;
+  // The study linked was deleted on Lichess (the plan unlinked it): said, and the menu updated.
+  const unlinked = !!repertoire.lichessStudyId && !!p && !p.studyId;
+  useEffect(() => {
+    if (unlinked) void qc.invalidateQueries({ queryKey: ['repertoires'] });
+  }, [unlinked]);
   const lost = p?.chapters.reduce((n, c) => n + c.lost, 0) ?? 0;
 
   return (
@@ -70,7 +75,10 @@ export function PushDialog({ repertoire, onClose }: { repertoire: { id: string; 
                       {t('Vers l’étude', 'To the study')} <a href={`https://lichess.org/study/${p.studyId}`} target="_blank" rel="noreferrer">{p.studyName ?? p.studyId}</a>
                     </>
                   ) : (
-                    t(`Une nouvelle étude « ${repertoire.name} » sera créée sur votre compte Lichess.`, `A new study “${repertoire.name}” will be created on your Lichess account.`)
+                    <>
+                      {unlinked && t('L’étude liée n’existe plus sur Lichess. ', 'The linked study no longer exists on Lichess. ')}
+                      {t(`Une nouvelle étude « ${repertoire.name} » sera créée sur votre compte Lichess.`, `A new study “${repertoire.name}” will be created on your Lichess account.`)}
+                    </>
                   )}
                 </p>
                 <ul className="sync-list">

@@ -9,6 +9,7 @@ import {
   createRepertoire,
   getRepertoire,
   getStudy,
+  linkedStudy,
   planPush,
   PUBLIC_SOURCES,
   pushRepertoire,
@@ -127,6 +128,38 @@ describe('push to Lichess', () => {
       `POST /api/study/${done.studyId}/import-pgn`,
     ]);
     expect(study.chapters.map((c) => c.moves)).toEqual(['1. e4 c5 2. c3 d5 3. exd5 *', '1. e4 c5 2. Nf3 d6 *', '*']);
+  });
+
+  it('creates a new study when the one linked was deleted on Lichess', async () => {
+    const lichess = fakeLichess();
+    const rep = await createRepertoire(db, 'u1', { name: 'Sicilienne', color: 'black' });
+    const alapin = await createChapter(db, 'u1', rep.id, { name: 'Alapin' });
+    await saveLine(db, 'u1', alapin.id, ['e2e4', 'c7c5', 'c2c3', 'd7d5']);
+    const first = await pushRepertoire(db, 'u1', rep.id, SRC);
+    lichess.studies.delete(first.studyId);
+    clearStudyCache();
+
+    // The plan: no study any more, the repertoire unlinked from it.
+    expect(await linkedStudy(db, 'u1', rep.id, SRC)).toBeNull();
+    const unlinked = await getRepertoire(db, 'u1', rep.id);
+    expect(unlinked.lichessStudyId).toBeNull();
+    expect(unlinked.chapters.map((c) => c.lichessChapterId)).toEqual([null]);
+    expect((await planPush(db, 'u1', rep.id, null)).studyId).toBeNull();
+
+    const again = await pushRepertoire(db, 'u1', rep.id, SRC);
+    expect(again).toMatchObject({ createdStudy: true, created: 1 });
+    expect(again.studyId).not.toBe(first.studyId);
+    expect(lichess.studies.get(again.studyId)!.chapters.map((c) => c.name)).toEqual(['Alapin']);
+  });
+
+  it('creates a new study at the push itself when the one linked was deleted', async () => {
+    const lichess = fakeLichess();
+    const rep = await createRepertoire(db, 'u1', { name: 'Sicilienne', color: 'black' });
+    await createChapter(db, 'u1', rep.id, { name: 'Alapin' });
+    const first = await pushRepertoire(db, 'u1', rep.id, SRC);
+    lichess.studies.delete(first.studyId);
+    clearStudyCache();
+    expect(await pushRepertoire(db, 'u1', rep.id, SRC)).toMatchObject({ createdStudy: true });
   });
 
   it('needs a Lichess token allowed to write', async () => {

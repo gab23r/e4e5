@@ -29,6 +29,7 @@ import {
   getRepertoire,
   applyStudySync,
   getStudy,
+  linkedStudy,
   planPush,
   planStudySync,
   pushRepertoire,
@@ -299,8 +300,8 @@ export const localApi = {
     }),
   pushPlan: (repertoireId) =>
     run(async (db) => {
-      const rep = await getRepertoire(db, LOCAL_USER, repertoireId);
-      const study = rep.lichessStudyId ? await getStudy(await withLichessToken(db), rep.lichessStudyId, true) : null;
+      // A study deleted on Lichess: the repertoire unlinked from it, a new one to be created.
+      const study = await linkedStudy(db, LOCAL_USER, repertoireId, await withLichessToken(db));
       return planPush(db, LOCAL_USER, repertoireId, study);
     }),
   pushToLichess: (repertoireId, visibility) => run(async (db) => pushRepertoire(db, LOCAL_USER, repertoireId, await withLichessToken(db), { visibility })),

@@ -41,7 +41,7 @@ export function Home({ me }: { me: Me }) {
 
   const active = (summary.data ?? []).filter((s) => s.active);
   const due = active.reduce((n, s) => n + s.due, 0);
-  // New moves left to learn today (the daily limit, shared by the repertoires).
+  // New moves of the goal to learn.
   const fresh = trainingToDo(active) - due;
   const byId = new Map(reps.data.map((r) => [r.id, r]));
   const missing = [...(gaps.data?.white?.gaps ?? []), ...(gaps.data?.black?.gaps ?? [])].filter((g) => g.repertoireId && g.move).sort((a, b) => b.prob - a.prob);

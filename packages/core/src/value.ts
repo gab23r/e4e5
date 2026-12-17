@@ -113,3 +113,16 @@ export function preparation(positions: readonly TrainingPosition[], recall: (fen
   }
   return top > 0 ? Math.min(1, Math.max(0, 1 - fail / top)) : null;
 }
+
+/** The recall at which a move is due again (FSRS's default retention, the one scheduled). */
+export const DUE_RECALL = 0.9;
+
+/**
+ * How far along the learning goal I am (0 to 1, null without any position): `preparation` over
+ * the positions of the goal, a move known when it is not due yet (its recall at least DUE_RECALL),
+ * less and less as it gets overdue. A line counts once known down to the goal's depth, by how
+ * often it is played: everything of the goal learnt and up to date is 1.
+ */
+export function goalProgress(positions: readonly TrainingPosition[], recall: (fen: string) => number, reach?: (fen: string) => number): number | null {
+  return preparation(positions, (f) => Math.min(1, recall(f) / DUE_RECALL), reach);
+}

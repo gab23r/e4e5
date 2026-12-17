@@ -182,38 +182,6 @@ export function Settings({ me }: { me: Me }) {
         </div>
         <div className="setting">
           <div className="what">
-            <strong>{t('Séance du jour', 'Daily session')}</strong>
-            <div className="hint">
-              {t(
-                'Le nombre de coups à travailler chaque jour, révisions et nouveaux coups mêlés. La séance finie, vous pouvez continuer.',
-                'How many moves to work on each day, reviews and new moves together. Once the session is over, you can go on.',
-              )}
-            </div>
-          </div>
-          <select value={settings.sessionSize} onChange={(e) => settings.setSessionSize(Number(e.target.value))} aria-label={t('Séance du jour', 'Daily session')}>
-            {[10, 20, 30, 40, 60, 80, 100].map((n) => (
-              <option key={n} value={n}>{t(`${n} coups`, `${n} moves`)}</option>
-            ))}
-          </select>
-        </div>
-        <div className="setting">
-          <div className="what">
-            <strong>{t('Nouveaux coups par jour', 'New moves a day')}</strong>
-            <div className="hint">
-              {t(
-                'L’entraînement mêle révisions et nouveaux coups, les plus utiles pour gagner vos parties d’abord. Chaque coup appris revient en révision pendant des mois : cette limite garde la charge raisonnable. Vous pouvez continuer au-delà (en avance).',
-                'The training mixes reviews and new moves, the most useful to win your games first. Each move learnt comes back in reviews for months: this limit keeps the load reasonable. You can go on past it (ahead).',
-              )}
-            </div>
-          </div>
-          <select value={settings.newPerDay} onChange={(e) => settings.setNewPerDay(Number(e.target.value))} aria-label={t('Nouveaux coups par jour', 'New moves a day')}>
-            {[0, 5, 10, 20, 30, 50].map((n) => (
-              <option key={n} value={n}>{n}</option>
-            ))}
-          </select>
-        </div>
-        <div className="setting">
-          <div className="what">
             <strong>{t('Temps pour répondre', 'Time to answer')}</strong>
             <div className="hint">
               {t(

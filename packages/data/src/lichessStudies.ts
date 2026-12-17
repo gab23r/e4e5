@@ -31,6 +31,8 @@ export class StudyError extends Error {
   constructor(
     public status: number,
     message: string,
+    /** Lichess answered 404: no such study (deleted), or private to another account. */
+    public notFound = false,
   ) {
     super(message);
   }
@@ -47,7 +49,7 @@ function lichessGet(src: GameSources, path: string, accept: string, notFound: st
     } catch {
       throw new StudyError(502, 'Lichess est injoignable, réessayez plus tard');
     }
-    if (res.status === 404) throw new StudyError(404, notFound);
+    if (res.status === 404) throw new StudyError(404, notFound, true);
     if (res.status === 429) throw new StudyError(429, 'Lichess limite le nombre de requêtes : réessayez dans une minute');
     if (res.status === 403) throw new StudyError(403, 'Lichess a refusé la requête (étude privée, ou accès bloqué)');
     if (!res.ok) throw new StudyError(502, `Lichess a répondu ${res.status}`);

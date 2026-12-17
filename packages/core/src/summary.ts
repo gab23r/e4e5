@@ -1,11 +1,11 @@
 /**
- * Training summary per repertoire: positions due now, new moves to learn today (one daily limit
- * for all repertoires), totals. Computed in the browser from the repertoires,
+ * Training summary per repertoire: positions due now, new moves of the learning goal to learn
+ * (no daily limit: a new move is trained like a review sure to fail, by what it is worth), totals. Computed in the browser from the repertoires,
  * the move cards and the reach probabilities, so it is right offline and at once after an answer.
  */
 import type { Color } from './position.js';
 import { trainingRepertoire, type Repertoire, type RepMove } from './repertoire.js';
-import { keptPositions, LINE_DEPTHS, positionReview, reviewLines, trainingPositions, underShaky, type MoveCardTimes, type TrainingPosition } from './training.js';
+import { GOALS, keptPositions, positionReview, reviewLines, trainingPositions, underShaky, type MoveCardTimes, type TrainingPosition } from './training.js';
 
 export interface SummaryRepertoire {
   id: string;
@@ -15,11 +15,12 @@ export interface SummaryRepertoire {
 }
 
 export interface SummaryOptions {
-  /** Start of the user's day (ms), for the daily limit of new moves. */
+  /** Start of the user's day (ms), for the moves first learnt today. */
   dayStart: number;
-  /** New moves to learn per day, all repertoires together. */
-  newPerDay: number;
-  /** Depth of the lines: positions coming up in at least this share of the games (0: whole lines). */
+  /**
+   * The learning goal (core GOALS): new moves are learnt only in the positions coming up in at
+   * least this share of the games (0: whole lines); the moves learnt are reviewed wherever they are.
+   */
   depth: number;
   now: number;
 }
@@ -27,12 +28,16 @@ export interface SummaryOptions {
 export interface RepertoireSummaryCounts {
   repertoireId: string;
   active: boolean;
-  /** Positions trained (at the depth of the lines). */
+  /** Positions trained (every position of mine: the moves learnt are reviewed wherever they are). */
   total: number;
   /** Every position of mine in the repertoire (whole lines). */
   positions: number;
-  /** Positions trained at each depth of the lines (null: no reach probabilities). */
-  byDepth: Record<string, number> | null;
+  /** Positions of the goal (the new moves are learnt there only). */
+  goalTotal: number;
+  /** Those learnt (a move of mine there learnt). */
+  goalLearnt: number;
+  /** Positions of the goal for each goal (core GOALS; null: no reach probabilities). */
+  byGoal: Record<string, number> | null;
   /** Lines of the repertoire: its distinct line ends. */
   totalLines: number;
   /** Positions to review now. */
@@ -41,13 +46,11 @@ export interface RepertoireSummaryCounts {
   dueLines: number;
   /** Positions first learnt today (a new move each). */
   learntToday: number;
-  /** Positions not learnt yet. */
+  /** Positions of the goal not learnt yet (the new moves to learn). */
   unlearnt: number;
   /** Share (0-1) of the positions trained seen at least once: a move of mine there learnt. */
   seen: number;
-  /** New moves still to learn today, all repertoires together (same for every item). */
-  remainingNew: number;
-  /** New moves this repertoire can take today. */
+  /** New moves this repertoire can take (those of the goal; none when it is not active). */
   newMoves: number;
   /** What there is to do today in this repertoire: positions to review + new moves. */
   toDo: number;
@@ -61,16 +64,19 @@ export interface PreparedSummary {
   id: string;
   active: boolean;
   graph: Repertoire;
-  /** Positions trained (at the depth of the lines). */
+  /** Positions trained (every position of mine). */
   list: TrainingPosition[];
+  /** Positions of the goal (null: whole lines, or no probabilities to measure it). */
+  goal: Set<string> | null;
   positions: number;
-  byDepth: Record<string, number> | null;
+  byGoal: Record<string, number> | null;
   totalLines: number;
 }
 
 /**
  * `graph` and `all` (its training positions) may be given when already built. `probs`:
- * probability of reaching each position at my level (undefined: whole lines).
+ * probability of reaching each position at my level (undefined: no goal can be measured, whole
+ * lines). `depth`: the learning goal (core GOALS).
  */
 export function prepareSummary(
   r: { id: string; active: boolean; graph: Repertoire; all?: TrainingPosition[] },
@@ -80,14 +86,14 @@ export function prepareSummary(
   const { graph } = r;
   const all = r.all ?? trainingPositions(graph);
   const reachOf = (f: string) => probs?.[f];
-  const kept = probs && depth > 0 ? keptPositions(all, reachOf, depth) : null;
   return {
     id: r.id,
     active: r.active,
     graph,
-    list: kept ? all.filter((p) => kept.has(p.fen)) : all,
+    list: all,
+    goal: probs && depth > 0 ? keptPositions(all, reachOf, depth) : null,
     positions: all.length,
-    byDepth: probs ? Object.fromEntries(LINE_DEPTHS.map((d) => [String(d), keptPositions(all, reachOf, d).size])) : null,
+    byGoal: probs ? Object.fromEntries(GOALS.map((d) => [String(d), keptPositions(all, reachOf, d).size])) : null,
     totalLines: [...graph.reachable()].filter((f) => graph.movesAt(f).length === 0).length,
   };
 }
@@ -96,12 +102,13 @@ export function prepareSummary(
 export function countSummary(
   prepared: PreparedSummary[],
   cardOf: (fen: string, uci: string) => MoveCardTimes | undefined,
-  { dayStart, newPerDay, now }: Omit<SummaryOptions, 'depth'>,
+  { dayStart, now }: Omit<SummaryOptions, 'depth'>,
 ): RepertoireSummaryCounts[] {
   // A position learnt today that is in several repertoires (shared moves) counts once, in the first one.
   const countedToday = new Set<string>();
   const rows = prepared.map((r) => {
-    const { graph, list } = r;
+    const { graph, list, goal } = r;
+    const inGoal = (fen: string) => !goal || goal.has(fen);
     const state = new Map(list.map((p) => [p.fen, positionReview(graph.movesAt(p.fen), (uci) => cardOf(p.fen, uci), now)]));
     // First learnt today: every card of the position made today.
     const firstToday = (fen: string) => {
@@ -116,7 +123,9 @@ export function countSummary(
       total: list.length,
       seen: list.length ? list.filter((p) => state.get(p.fen)!.learntAt !== null).length / list.length : 0,
       positions: r.positions,
-      byDepth: r.byDepth,
+      goalTotal: goal ? goal.size : list.length,
+      goalLearnt: list.filter((p) => inGoal(p.fen) && state.get(p.fen)!.learntAt !== null).length,
+      byGoal: r.byGoal,
       totalLines: r.totalLines,
       due: dueSet.size,
       // The lines a review goes through (two positions to review on one path: one line).
@@ -126,13 +135,12 @@ export function countSummary(
         countedToday.add(p.fen);
         return true;
       }).length,
-      unlearnt: list.filter((p) => state.get(p.fen)!.learntAt === null).length,
+      unlearnt: list.filter((p) => inGoal(p.fen) && state.get(p.fen)!.learntAt === null).length,
     };
   });
-  const remaining = Math.max(0, newPerDay - rows.reduce((n, x) => n + x.learntToday, 0));
   return rows.map(({ r, ...x }) => {
-    const newMoves = r.active ? Math.min(remaining, x.unlearnt) : 0;
-    return { repertoireId: r.id, active: r.active, ...x, remainingNew: remaining, newMoves, toDo: x.due + newMoves };
+    const newMoves = r.active ? x.unlearnt : 0;
+    return { repertoireId: r.id, active: r.active, ...x, newMoves, toDo: x.due + newMoves };
   });
 }
 
@@ -144,8 +152,8 @@ export function trainingSummary(
   reps: SummaryRepertoire[],
   cardOf: (fen: string, uci: string) => MoveCardTimes | undefined,
   reach: ((color: Color) => Record<string, number> | undefined) | null,
-  { dayStart, newPerDay, depth, now }: SummaryOptions,
+  { dayStart, depth, now }: SummaryOptions,
 ): RepertoireSummaryCounts[] {
   const prepared = reps.map((r) => prepareSummary({ id: r.id, active: r.active, graph: trainingRepertoire(r.color, r.moves) }, reach?.(r.color), depth));
-  return countSummary(prepared, cardOf, { dayStart, newPerDay, now });
+  return countSummary(prepared, cardOf, { dayStart, now });
 }

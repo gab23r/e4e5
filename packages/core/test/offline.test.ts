@@ -42,12 +42,11 @@ describe('trainingSummary (on the device)', () => {
   const white = pgnToMoves('1. e4 e5 (1... c5 2. Nf3) 2. Nf3 Nc6 3. Bb5 *').moves;
   const rep = { id: 'r1', color: 'white' as const, active: true, moves: white };
   const positions = trainingPositions(new Repertoire('white', white));
-  const opts = { dayStart: 1_000, newPerDay: 5, depth: 0, now: 10_000 };
+  const opts = { dayStart: 1_000, depth: 0, now: 10_000 };
 
-  it('counts new moves when nothing is learnt, within the daily limit', () => {
+  it('counts every new move when nothing is learnt (no daily limit)', () => {
     const [s] = trainingSummary([rep], () => undefined, null, opts);
     expect(s).toMatchObject({ repertoireId: 'r1', positions: positions.length, due: 0, unlearnt: positions.length, newMoves: positions.length, toDo: positions.length });
-    expect(trainingSummary([rep], () => undefined, null, { ...opts, newPerDay: 1 })[0]!.newMoves).toBe(1);
   });
 
   it('counts the due positions once answered, and the lines learnt today', () => {
@@ -56,10 +55,10 @@ describe('trainingSummary (on the device)', () => {
     expect(due.due).toBe(positions.length);
     expect(due.unlearnt).toBe(0);
     const later = trainingSummary([rep], learnt(99_000), null, opts)[0]!;
-    expect(later).toMatchObject({ due: 0, dueLines: 0, learntToday: positions.length, remainingNew: 5 - positions.length });
-    // Learnt before today: not counted against the daily limit.
+    expect(later).toMatchObject({ due: 0, dueLines: 0, learntToday: positions.length, newMoves: 0, toDo: 0 });
+    // Learnt before today: not counted as learnt today.
     const before = trainingSummary([rep], () => ({ due: 99_000, createdAt: 500 }), null, opts)[0]!;
-    expect(before).toMatchObject({ learntToday: 0, remainingNew: 5 });
+    expect(before).toMatchObject({ learntToday: 0 });
   });
 
   it('seen: share of the trained positions with a move of mine learnt, whatever its recall', () => {
@@ -70,6 +69,18 @@ describe('trainingSummary (on the device)', () => {
     const first = positions[0]!.fen;
     const one = trainingSummary([rep], (fen) => (fen === first ? { due: 99_000, createdAt: 5_000 } : undefined), null, opts)[0]!;
     expect(one.seen).toBeCloseTo(1 / positions.length);
+  });
+
+  it('a goal: new moves only in its positions, the moves learnt reviewed wherever they are', () => {
+    // 1.e4 comes up in every game, the rest in fewer than 1 in 10 (1...c5 2.Nf3 rarer still).
+    const reach = () => Object.fromEntries(positions.map((p) => [p.fen, p.path.length === 0 ? 1 : 0.05]));
+    const goal = { ...opts, depth: 0.1 };
+    const fresh = trainingSummary([rep], () => undefined, reach, goal)[0]!;
+    expect(fresh).toMatchObject({ goalTotal: 1, goalLearnt: 0, unlearnt: 1, newMoves: 1 });
+    expect(fresh.byGoal).toMatchObject({ '0': positions.length });
+    // Everything learnt and due: every position to review, nothing new.
+    const due = trainingSummary([rep], () => ({ due: 1_000, createdAt: 500 }), reach, goal)[0]!;
+    expect(due).toMatchObject({ due: positions.length, goalLearnt: 1, unlearnt: 0 });
   });
 
   it('an inactive repertoire takes no new moves', () => {

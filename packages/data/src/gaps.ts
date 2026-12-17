@@ -16,7 +16,7 @@
  * needs without them can be fetched in the background (`prefetch`, server): the client asks again
  * until nothing is pending, and each pass may reach deeper positions.
  */
-import { errorCost, findGaps, nextPositions, withReached, gapCandidate, LINE_DEPTHS, mergeChapterMoves, obviousReply, pathTo, playUci, Repertoire, rankRepertoires, trainingRepertoire, turnOf, type Color, type StoredStats } from '@mansuba/core';
+import { errorCost, findGaps, GOALS, nextPositions, withReached, gapCandidate, LINE_DEPTHS, mergeChapterMoves, obviousReply, pathTo, playUci, Repertoire, rankRepertoires, trainingRepertoire, turnOf, type Color, type StoredStats } from '@mansuba/core';
 import { and, eq, like } from 'drizzle-orm';
 import type { Db } from './db.js';
 import { repertoireGraphs } from './repertoires.js';
@@ -49,12 +49,12 @@ export interface GapsQuery {
 }
 
 /**
- * The analysis explores down to a quarter of the smallest depth of the lines (or of the listed
- * cutoff): enough for the holes (a hole reached by several move orders adds up) and for the
+ * The analysis explores down to a quarter of the smallest depth of the lines, learning goal (core
+ * GOALS) or listed cutoff: enough for the holes (a hole reached by several move orders adds up) and for the
  * positions trained at each depth (Paramètres shows them all). Statistics at hand only, so cheap;
  * fetches stay at the asked cutoff.
  */
-const exploreFor = (cutoff: number) => Math.min(cutoff, ...LINE_DEPTHS) / 4;
+const exploreFor = (cutoff: number) => Math.min(cutoff, ...LINE_DEPTHS, ...GOALS.filter((g) => g > 0)) / 4;
 /** Per colour (shared by its repertoires). */
 const MAX_GAPS = 200;
 /**

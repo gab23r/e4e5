@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COST_FLOOR, errorCost, lineValues, positionValue, preparation, type ExplorerResponse, type RepMove } from '../src/index.js';
+import { COST_FLOOR, errorCost, goalProgress, lineValues, positionValue, preparation, type ExplorerResponse, type RepMove } from '../src/index.js';
 
 /** A position's statistics from its moves (games won by white, drawn, won by black). */
 const stats = (moves: [uci: string, w: number, d: number, b: number][]): ExplorerResponse => {
@@ -115,5 +115,20 @@ describe('preparation', () => {
   });
   it('is null without any position', () => {
     expect(preparation([], () => 1)).toBeNull();
+  });
+});
+
+describe('goalProgress', () => {
+  const m = (from: string, to: string): RepMove => ({ fromFen: from, toFen: to, uci: `${from}${to}`, san: to });
+  const positions = [
+    { fen: 'a', path: [] },
+    { fen: 'b', path: [m('a', 'a1'), m('a1', 'b')] },
+  ];
+  it('is 1 once everything is learnt and not due, whatever the recall above the due one', () => {
+    expect(goalProgress(positions, (f) => ({ a: 0.95, b: 0.91 })[f]!)).toBe(1);
+  });
+  it('goes down as moves get overdue, and is 0 with nothing learnt', () => {
+    expect(goalProgress(positions, (f) => ({ a: 0.95, b: 0.45 })[f]!)).toBeCloseTo(0.5);
+    expect(goalProgress(positions, () => 0)).toBe(0);
   });
 });

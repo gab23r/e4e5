@@ -120,14 +120,33 @@ export async function planPush(db: Db, userId: string, repertoireId: string, stu
   };
 }
 
+/**
+ * The repertoire's study on Lichess; null when it has none, or when the study is gone from Lichess
+ * (deleted there): the repertoire and its chapters are then unlinked from it, so that a push
+ * creates a new study instead of failing. Asked with the user's token only (without it, a private
+ * study of theirs looks missing too).
+ */
+export async function linkedStudy(db: Db, userId: string, repertoireId: string, src: GameSources): Promise<StudyDetail | null> {
+  const detail = await getRepertoire(db, userId, repertoireId);
+  if (!detail.lichessStudyId) return null;
+  try {
+    return await getStudy(src, detail.lichessStudyId, true);
+  } catch (e) {
+    if (!(e instanceof StudyError && e.notFound && src.lichessToken)) throw e;
+    await updateRepertoire(db, userId, detail.id, { lichessStudyId: null });
+    for (const c of detail.chapters) if (c.lichessChapterId) await updateChapter(db, userId, c.id, { lichessChapterId: null });
+    return null;
+  }
+}
+
 /** Pushes a repertoire to its study (created if it has none); answers what was done. */
 export async function pushRepertoire(db: Db, userId: string, repertoireId: string, src: GameSources, opts: { visibility?: StudyVisibility } = {}) {
+  // Its study gone from Lichess (deleted there): unlinked, a new one created.
+  const study = await linkedStudy(db, userId, repertoireId, src);
   const detail = await getRepertoire(db, userId, repertoireId);
   let studyId = detail.lichessStudyId;
-  let study: StudyDetail | null = null;
   let createdStudy = false;
-  if (studyId) study = await getStudy(src, studyId, true);
-  else {
+  if (!studyId) {
     studyId = await createStudy(src, detail.name, opts.visibility ?? 'private');
     createdStudy = true;
     // Linked at once: a push failing halfway goes on in the same study next time.

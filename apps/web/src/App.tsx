@@ -119,7 +119,7 @@ export function App() {
   // Training answers waiting in the queue are recorded from here.
   useEffect(() => (userId ? startReviewSync(qc, userId) : undefined), [qc, userId]);
   useEffect(prefetchPages, []);
-  // Badge of the Entraîner tab: the moves left in today's session (none once it is over).
+  // Badge of the Entraîner tab: the reviews due (FSRS).
   const homework = useHomework(me.data);
   // Home page: my series of days in a row, in the app bar.
   // A repertoire and play mode: no tab bar on a phone, left with the back button.
@@ -135,7 +135,7 @@ export function App() {
   const badge = (to: string) =>
     to === '/train' ? (
       <span className="tab-badges">
-        <Badge n={toTrain} label={t(`${toTrain} coups encore dans la séance du jour`, `${toTrain} moves left in today’s session`)} />
+        <Badge n={toTrain} label={t(`${toTrain} révisions dues`, `${toTrain} reviews due`)} />
       </span>
     ) : null;
 

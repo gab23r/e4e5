@@ -1,4 +1,4 @@
-import { bucketsFor, RATING_BUCKETS, type Speed } from '@mansuba/core';
+import { bucketsFor, GOALS, RATING_BUCKETS, type Goal, type Speed } from '@mansuba/core';
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import type { Me } from './api';
 import { fmt, t } from './i18n';
@@ -51,12 +51,9 @@ interface Settings {
   /** Review: seconds to answer a position already learnt (0: no timer). */
   answerSeconds: number;
   setAnswerSeconds: (n: number) => void;
-  /** New moves learnt a day in the training (the review then goes on with reviews only; more allowed: ahead). */
-  newPerDay: number;
-  setNewPerDay: (n: number) => void;
-  /** Moves of today's session in the training (the homework of the day; more allowed: ahead). */
-  sessionSize: number;
-  setSessionSize: (n: number) => void;
+  /** The learning goal (core GOALS): the new moves are learnt down to it, the progress measured to it. */
+  goal: Goal;
+  setGoal: (g: Goal) => void;
   /** The opponent of "Se tester" chosen (its name), null: the one of my level (opponent.ts). */
   bot: string | null;
   setBot: (name: string | null) => void;
@@ -111,11 +108,12 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   const [haptics, setHaptics] = usePersisted(HAPTICS_KEY, true);
   const [answerSeconds, setAnswerSeconds] = usePersisted('answerSeconds', 15);
   const [bot, setBot] = usePersisted<string | null>('bot', null);
-  const [newPerDay, setNewPerDay] = usePersisted('newMovesPerDay', 10);
-  const [sessionSize, setSessionSize] = usePersisted('sessionSize', 40);
+  const [storedGoal, setGoal] = usePersisted<number>('learningGoal', GOALS[0]);
+  // A value no longer offered (a goal changed in a later version): the first one.
+  const goal = (GOALS as readonly number[]).includes(storedGoal) ? (storedGoal as Goal) : GOALS[0];
   return (
     <Ctx.Provider
-      value={{ speed, setSpeed, range, setRange, gamesDays, setGamesDays, gamesSpeeds, setGamesSpeeds, learnOrder, setLearnOrder, sound, setSound, haptics, setHaptics, answerSeconds, setAnswerSeconds, newPerDay, setNewPerDay, sessionSize, setSessionSize, bot, setBot }}
+      value={{ speed, setSpeed, range, setRange, gamesDays, setGamesDays, gamesSpeeds, setGamesSpeeds, learnOrder, setLearnOrder, sound, setSound, haptics, setHaptics, answerSeconds, setAnswerSeconds, goal, setGoal, bot, setBot }}
     >
       {children}
     </Ctx.Provider>

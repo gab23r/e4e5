@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
-import { preparation, recallOf, type TrainingPosition } from '@mansuba/core';
+import { goalProgress, recallOf, type TrainingPosition } from '@mansuba/core';
 import type { Source } from './useTrainingSources';
-import { t } from '../i18n';
+import { fmt, plural, t } from '../i18n';
 import { Icon } from '../ui';
 
 /** A row of the training's screen: a repertoire (all of them shown) or a chapter (one repertoire). */
@@ -22,21 +22,33 @@ export interface ProgressRow {
  * do (blue, green), a bar (ready, covered, by how often the positions come up) and the numbers under it; a
  * tap opens its own training.
  */
-export function Progress({ rows, reachOf }: { rows: ProgressRow[]; reachOf?: (source: Source) => ((fen: string) => number) | undefined }) {
+export function Progress({
+  rows,
+  reachOf,
+  goalOf,
+}: {
+  rows: ProgressRow[];
+  reachOf?: (source: Source) => ((fen: string) => number) | undefined;
+  /** The positions of the learning goal of a source (undefined: whole lines). */
+  goalOf?: (source: Source) => Set<string> | undefined;
+}) {
   const now = new Date();
   return (
     <section className="progress" aria-label={t('Progrès', 'Progress')}>
       <ul className="progress-rows">
         {rows.map((r) => {
-          const cards = r.positions.map((p) => r.source.positionCard(p.fen)).filter((c) => !!c);
-          const total = r.positions.length;
+          // Its positions of the learning goal (the deep lines past it left out).
+          const goal = goalOf?.(r.source);
+          const positions = goal ? r.positions.filter((p) => goal.has(p.fen)) : r.positions;
+          const cards = positions.map((p) => r.source.positionCard(p.fen)).filter((c) => !!c);
+          const total = positions.length;
           const learnt = cards.filter((c) => c.complete).length;
-          // How ready it is: when the opponent plays one of its lines (by how often they come up at
-          // my level), the chance I get to its end without forgetting a move (core preparation).
+          // How far along the goal it is: when the opponent plays one of its lines (by how often
+          // they come up at my level), how often I know it down to the goal (core goalProgress).
           // The light part of the bar: the same with every position learnt counted as known.
           const recalls = new Map<string, number>();
           const learntAt = new Set<string>();
-          for (const p of r.positions) {
+          for (const p of positions) {
             const known = r.source.rep.movesAt(p.fen).flatMap((m) => {
               const c = r.source.cardOf(p.fen, m.uci);
               return c ? [c.fsrs ? recallOf(c.fsrs, c.reps, now) : c.recall] : [];
@@ -45,8 +57,8 @@ export function Progress({ rows, reachOf }: { rows: ProgressRow[]; reachOf?: (so
             if (known.length) learntAt.add(p.fen);
           }
           const reach = reachOf?.(r.source);
-          const ready = Math.round(100 * (preparation(r.positions, (f) => recalls.get(f) ?? 0, reach) ?? 0));
-          const covered = 100 * (preparation(r.positions, (f) => (learntAt.has(f) ? 1 : 0), reach) ?? 0);
+          const ready = Math.round(100 * (goalProgress(positions, (f) => recalls.get(f) ?? 0, reach) ?? 0));
+          const covered = 100 * (goalProgress(positions, (f) => (learntAt.has(f) ? 1 : 0), reach) ?? 0);
           const content = (
             <>
               <div className="progress-head">
@@ -59,15 +71,15 @@ export function Progress({ rows, reachOf }: { rows: ProgressRow[]; reachOf?: (so
                     </span>
                   )}
                 </span>
-                {/* The number that says how ready it is: how often I would find my move in a game. */}
+                {/* How far along the goal it is. */}
                 <span
                   className={`progress-pct${ready === 0 ? ' none' : ''}`}
                   title={t(
-                    `Quand l’adversaire joue une ligne de ce répertoire (selon la fréquence des lignes à votre niveau), vous allez au bout sans oublier un coup ${ready} fois sur 100.`,
-                    `When the opponent plays a line of this repertoire (by how often the lines come up at your level), you get to its end without forgetting a move ${ready} times out of 100.`,
+                    `Quand l’adversaire joue une ligne de ce répertoire (selon la fréquence des lignes à votre niveau), vous la connaissez jusqu’à votre objectif ${ready} fois sur 100.`,
+                    `When the opponent plays a line of this repertoire (by how often the lines come up at your level), you know it down to your goal ${ready} times out of 100.`,
                   )}
                 >
-                  {t(`Prêt à ${ready} %`, `${ready}% ready`)}
+                  {t(`${ready} %`, `${ready}%`)}
                   {r.to && <Icon name="chevron" size={16} />}
                 </span>
               </div>
@@ -75,13 +87,13 @@ export function Progress({ rows, reachOf }: { rows: ProgressRow[]; reachOf?: (so
               <div
                 className="progress-bar"
                 role="img"
-                aria-label={t(`Prêt à ${ready} %, ${Math.round(covered)} % des lignes apprises`, `${ready}% ready, ${Math.round(covered)}% of the lines learnt`)}
+                aria-label={t(`Objectif atteint à ${ready} %, ${Math.round(covered)} % des lignes apprises`, `Goal ${ready}% reached, ${Math.round(covered)}% of the lines learnt`)}
               >
                 <span className="learnt" style={{ width: `${covered}%` }} />
                 <span className="known" style={{ width: `${ready}%` }} />
               </div>
               <div className="progress-numbers muted">
-                <span>{t(`${learnt} positions apprises sur ${total}`, `${learnt} of ${total} positions learnt`)}</span>
+                <span>{t(`${plural(learnt, 'coup appris', 'coups appris')} sur ${fmt(total)}`, `${plural(learnt, 'move', 'moves')} learnt of ${fmt(total)}`)}</span>
               </div>
             </>
           );
