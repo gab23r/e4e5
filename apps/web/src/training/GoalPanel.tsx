@@ -43,7 +43,10 @@ function duration(n: number): string {
 export function GoalPanel({ homework: h }: { homework: HomeworkView }) {
   const { goal, setGoal } = useSettings();
   const [choosing, setChoosing] = useState(false);
-  const { total, learnt, byGoal, measured } = h.goal;
+  const { total, learnt, due, byGoal, measured } = h.goal;
+  // The goal's moves in one bar: known (dark), learnt but due today (light), still to learn (empty).
+  const known = Math.max(0, learnt - due);
+  const share = (n: number) => (total > 0 ? (100 * n) / total : 0);
   // Without statistics there is nothing to measure a goal with: whole lines.
   const shown: Goal = measured ? goal : 0;
   const now = h.preparation === null ? 0 : pct(h.preparation);
@@ -79,7 +82,15 @@ export function GoalPanel({ homework: h }: { homework: HomeworkView }) {
             <span className="muted">{t('Objectif', 'Goal')}</span> {goalName(shown)}
           </h3>
         )}
-        <span className="goal-pct">{t(`${now} %`, `${now}%`)}</span>
+        <span className="goal-score">
+          <span className="goal-pct">{t(`${now} %`, `${now}%`)}</span>
+          {/* The score's change: points of percentage, not moves. */}
+          {points !== 0 && (
+            <span className={`goal-trend ${points > 0 ? 'prep-up' : 'prep-down'}`}>
+              {`${points > 0 ? '+' : '−'}${fmt(Math.abs(points))} pts`} {days === 1 ? t('depuis hier', 'since yesterday') : t(`en ${days} j`, `in ${days} d`)}
+            </span>
+          )}
+        </span>
       </div>
       {choosing && (
         <div id="goal-choices" className="goal-choices" role="radiogroup" aria-label={t('Objectif', 'Goal')}>
@@ -97,25 +108,24 @@ export function GoalPanel({ homework: h }: { homework: HomeworkView }) {
       )}
       <div
         className="goal-bar"
-        role="progressbar"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={now}
-        aria-label={t(`Objectif atteint à ${now} %`, `Goal ${now}% reached`)}
+        role="img"
+        aria-label={t(
+          `${fmt(known)} coups sus, ${fmt(due)} à revoir aujourd’hui, ${fmt(left)} à apprendre, sur ${fmt(total)}`,
+          `${fmt(known)} moves known, ${fmt(due)} to review today, ${fmt(left)} to learn, of ${fmt(total)}`,
+        )}
       >
-        <span style={{ width: `${now}%` }} />
+        <span className="known" style={{ width: `${share(known)}%` }} />
+        <span className="due" style={{ width: `${share(due)}%` }} />
       </div>
-      {/* One line: the moves learnt of the goal, how long the rest takes at my pace, the trend. */}
-      <p className="goal-moves muted small-text">
-        {t(`${fmt(learnt)} / ${plural(total, 'coup', 'coups')}`, `${fmt(learnt)} / ${plural(total, 'move', 'moves')}`)}
-        {!reached && h.pace > 0 && <> · {duration(Math.ceil(left / h.pace))}</>}
-        {points !== 0 && (
-          <>
-            {' · '}
-            <span className={points > 0 ? 'prep-up' : 'prep-down'}>
-              {`${points > 0 ? '+' : '−'}${fmt(Math.abs(points))}`} {days === 1 ? t('depuis hier', 'since yesterday') : t(`en ${days} j`, `in ${days} d`)}
-            </span>
-          </>
+      {/* The bar's parts in words (its legend), how long the rest takes at my pace. */}
+      <p className="goal-moves small-text">
+        <span className="goal-key known">{t(`${fmt(known)} sus`, `${fmt(known)} known`)}</span>
+        {due > 0 && <span className="goal-key due">{t(`${fmt(due)} à revoir`, `${fmt(due)} to review`)}</span>}
+        {left > 0 && (
+          <span className="goal-key left">
+            {t(`${fmt(left)} à apprendre`, `${fmt(left)} to learn`)}
+            {h.pace > 0 && <span className="muted"> · {duration(Math.ceil(left / h.pace))}</span>}
+          </span>
         )}
       </p>
       {measured && reached && next !== undefined && !choosing && (

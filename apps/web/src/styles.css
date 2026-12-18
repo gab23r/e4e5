@@ -1876,8 +1876,19 @@ button.goal-pick svg { color: var(--text-2); transition: transform 0.2s cubic-be
 button.goal-pick[aria-expanded='true'] svg { transform: rotate(180deg); }
 .goal-pct { font-size: 1.9rem; line-height: 1; font-weight: 800; letter-spacing: -0.02em; color: var(--accent-text); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .goal-bar { height: 10px; border-radius: 5px; background: var(--surface-3); overflow: hidden; }
-.goal-bar > span { display: block; height: 100%; border-radius: 5px; background: var(--accent-text); transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1); }
-.goal-moves { font-variant-numeric: tabular-nums; }
+/* The goal's moves: known (dark green), learnt but due today (light green), to learn (the track). */
+.goal-bar { display: flex; }
+.goal-bar > span { display: block; height: 100%; flex: none; transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1); }
+.goal-bar > .known { background: var(--accent-text); }
+.goal-bar > .due { background: color-mix(in srgb, var(--accent-text) 42%, var(--surface-3)); }
+.goal-moves { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.goal-key { display: inline-flex; align-items: center; gap: 6px; }
+.goal-key::before { content: ''; flex: none; width: 9px; height: 9px; border-radius: 3px; }
+.goal-key.known::before { background: var(--accent-text); }
+.goal-key.due::before { background: color-mix(in srgb, var(--accent-text) 42%, var(--surface-3)); }
+.goal-key.left::before { background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--border-strong); }
+.goal-score { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.goal-trend { font-size: 0.78rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .goal-next { align-self: stretch; margin-top: 4px; flex-direction: column; gap: 0; min-height: 52px; }
 .goal-next small { font-weight: 500; opacity: 0.85; }
 .goal-choices { display: flex; flex-direction: column; gap: 6px; }

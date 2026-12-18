@@ -95,6 +95,8 @@ export function useTrainingSummary(me: Me | undefined): { data: RepertoireSummar
     const byColor = { white: new Map<string, TrainingPosition>(), black: new Map<string, TrainingPosition>() };
     const recallNow = new Map<string, number>();
     const recallLater = new Map<string, number>();
+    // The goal's positions learnt whose review is due now (their best-known move due).
+    let dueInGoal = 0;
     prepared.forEach((r, i) => {
       if (!r.active) return;
       const color = reps[i]?.data?.color ?? 'white';
@@ -104,6 +106,8 @@ export function useTrainingSummary(me: Me | undefined): { data: RepertoireSummar
         const cards = r.graph.movesAt(p.fen).map((m) => byKey.get(`${p.fen} ${m.uci}`)).filter((c) => !!c);
         recallNow.set(`${color} ${p.fen}`, Math.max(0, ...cards.map((c) => recall(c, at))));
         recallLater.set(`${color} ${p.fen}`, Math.max(0, ...cards.map((c) => recall(c, later))));
+        const best = cards.reduce<ReviewCard | undefined>((a, c) => (!a || recall(c, at) > recall(a, at) ? c : a), undefined);
+        if (best && Date.parse(best.due) <= now) dueInGoal++;
       }
     });
     // How far along the goal I am (core goalProgress), each colour half of it.
@@ -127,7 +131,7 @@ export function useTrainingSummary(me: Me | undefined): { data: RepertoireSummar
       pace,
       preparation: score(recallNow),
       inAWeek: score(recallLater),
-      goal: { total: sum((r) => r.goalTotal), learnt: sum((r) => r.goalLearnt), byGoal, measured: !!gaps.reach },
+      goal: { total: sum((r) => r.goalTotal), learnt: sum((r) => r.goalLearnt), due: Math.min(dueInGoal, sum((r) => r.goalLearnt)), byGoal, measured: !!gaps.reach },
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prepared, cardList, now, gaps.reach, data]);
@@ -158,6 +162,8 @@ export interface GoalCounts {
   total: number;
   /** Those learnt. */
   learnt: number;
+  /** Those learnt whose review is due now (the rest of the learnt ones are known). */
+  due: number;
   /** Positions of each goal (core GOALS, by its value as a string); null: no probabilities. */
   byGoal: Record<string, number> | null;
   /** The probabilities are there: the goal is measured (else whole lines). */

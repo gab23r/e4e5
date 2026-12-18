@@ -931,19 +931,6 @@ export function ReviewMode({
             </p>
           ) : (
             <>
-              {/* Today's reviews as a bar: those answered of those due (new moves answered count too). */}
-              {dueNow > 0 && doneToday > 0 && (
-                <div
-                  className="session-bar"
-                  role="progressbar"
-                  aria-valuemin={0}
-                  aria-valuemax={doneToday + dueNow}
-                  aria-valuenow={doneToday}
-                  aria-label={t('Aujourd’hui', 'Today')}
-                >
-                  <span style={{ width: `${(100 * doneToday) / (doneToday + dueNow)}%` }} />
-                </div>
-              )}
               {over && queue.nextDue && <p className="muted">{t(`Prochaine révision ${inTime(queue.nextDue)}.`, `Next review ${inTime(queue.nextDue)}.`)}</p>}
             </>
           )}
