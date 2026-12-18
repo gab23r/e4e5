@@ -80,6 +80,11 @@ export const chapters = sqliteTable(
     sourceKey: text('source_key'),
     /** The Lichess chapter it is synced with (8 characters), in its repertoire's study. */
     lichessChapterId: text('lichess_chapter_id'),
+    /**
+     * Its chapter of the study as it was at the last sync (PGN: imported, pulled or pushed), the
+     * common base telling which side changed since: Lichess (to pull) or the app (to push).
+     */
+    lichessBase: text('lichess_base'),
     createdAt: createdAt(),
   },
   (t) => [

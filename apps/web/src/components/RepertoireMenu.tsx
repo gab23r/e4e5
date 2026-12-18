@@ -1,6 +1,6 @@
 /**
  * The ⋯ menu of a repertoire (pages/Reading.tsx): missing
- * moves ignored, chapters, Lichess sync (a link to its page), reading forgotten, rename, delete (pausing is done from the Train tab). Its actions and dialogs
+ * moves ignored, chapters (the Lichess sync is on its own page, from the settings), reading forgotten, rename, delete (pausing is done from the Train tab). Its actions and dialogs
  * live here; each screen adds its own entries before them (`extra`).
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -68,8 +68,6 @@ export function useRepertoireMenu({
     onOrganize
       ? { label: t('Organiser les chapitres', 'Organise the chapters'), onClick: onOrganize }
       : { label: t('Organiser les chapitres', 'Organise the chapters'), to: `/r/${id}?${new URLSearchParams({ ...(chapterId ? { chapter: chapterId } : {}), organize: '1' })}` },
-    // Pull, push, link: on the Lichess sync page (this repertoire shown).
-    { label: t('Synchroniser avec Lichess…', 'Sync with Lichess…'), to: `/sync#rep-${id}` },
     // The whole repertoire as never read (Apprendre starts it again; its reviews are kept).
     ...(readingOf(id).read.length > 0
       ? [

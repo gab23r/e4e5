@@ -1,0 +1,1 @@
+ALTER TABLE `chapters` ADD `lichess_base` text;

@@ -166,10 +166,17 @@ export async function pushRepertoire(db: Db, userId: string, repertoireId: strin
       created++;
     }
   }
-  // The empty chapter Lichess creates with a study.
+  // The study as Lichess now has it: each chapter's base for the next syncs (as Lichess exports
+  // it, not as sent), and the empty chapter Lichess creates with a study deleted.
+  const fresh = await getStudy(src, studyId, true);
+  const now = (await getRepertoire(db, userId, detail.id)).chapters;
+  const there = new Map(fresh.chapters.filter((c) => c.id).map((c) => [c.id!, c]));
+  for (const c of now) {
+    const ch = c.lichessChapterId ? there.get(c.lichessChapterId) : undefined;
+    if (ch) await updateChapter(db, userId, c.id, { lichessBase: ch.pgn });
+  }
   if (createdStudy) {
-    const fresh = await getStudy(src, studyId, true);
-    const ours = new Set((await getRepertoire(db, userId, detail.id)).chapters.map((c) => c.lichessChapterId));
+    const ours = new Set(now.map((c) => c.lichessChapterId));
     for (const c of fresh.chapters) {
       if (c.id && !ours.has(c.id) && pgnToMoves(c.pgn).moves.length === 0) await deleteStudyChapter(src, studyId, c.id);
     }

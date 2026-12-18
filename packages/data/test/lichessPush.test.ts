@@ -13,6 +13,7 @@ import {
   planPush,
   PUBLIC_SOURCES,
   pushRepertoire,
+  studySyncStatus,
   saveLine,
   StudyError,
   type Db,
@@ -109,6 +110,12 @@ describe('push to Lichess', () => {
     const linked = await getRepertoire(db, 'u1', rep.id);
     expect(linked.lichessStudyId).toBe(done.studyId);
     expect(linked.chapters.map((c) => c.lichessChapterId)).toEqual(study.chapters.map((c) => c.id));
+    // The study as pushed is the base: nothing to pull or push right after.
+    const status = await studySyncStatus(db, 'u1', rep.id, (await getStudy(SRC, done.studyId, true)).chapters);
+    expect(status.matched.map((c) => [c.exact, c.pullAdded, c.pullRemoved, c.pushAdded, c.pushRemoved])).toEqual([
+      [true, 0, 0, 0, 0],
+      [true, 0, 0, 0, 0],
+    ]);
 
     // On Lichess: a move added to Ouverte. In the app: Alapin goes on, a new chapter.
     study.chapters[1]!.moves = '1. e4 c5 2. Nf3 d6 3. d4 *';

@@ -27,7 +27,8 @@ import { chapters, graphColumns, repertoires, repMoves, type RepMoveRow } from '
 export type RepertoireRow = typeof repertoires.$inferSelect;
 export type ChapterRow = typeof chapters.$inferSelect;
 /** A chapter with the colour of its repertoire. */
-export type OwnChapter = ChapterRow & { color: Color };
+/** A chapter (without its Lichess base, read only by the sync status) and its repertoire's colour. */
+export type OwnChapter = Omit<ChapterRow, 'lichessBase'> & { color: Color };
 
 export interface RepertoirePatch {
   name?: string;
@@ -41,6 +42,8 @@ export interface ChapterPatch {
   /** Set by a sync tool to adopt an existing chapter (keeps its progress). */
   sourceKey?: string | null;
   lichessChapterId?: string | null;
+  /** Its chapter of the study at the last sync (PGN). */
+  lichessBase?: string | null;
   /** Moves the chapter to another repertoire of the same colour (at its end). */
   repertoireId?: string;
 }
@@ -188,7 +191,8 @@ export async function getRepertoire(db: Db, userId: string, id: string) {
     ...(m.nags?.length ? { nags: m.nags } : {}),
     ...(m.paused ? { paused: true } : {}),
   }));
-  const chapterList = own.map(({ userId: _, ...c }) => c);
+  // Without the Lichess base (a PGN, only for the sync status).
+  const chapterList = own.map(({ userId: _, lichessBase: __, ...c }) => c);
   return { ...rep, active: own.some((c) => c.active), chapters: chapterList, moves };
 }
 
@@ -276,6 +280,8 @@ export async function createChapters(db: Db, userId: string, repertoireId: strin
   for (const c of list) {
     const chapter = await createChapter(db, userId, repertoireId, { name: c.name, startFen: c.pgn ? pgnStart(c.pgn) : null, lichessChapterId: c.lichessChapterId ?? null });
     const imported = c.pgn ? await importPgn(db, userId, chapter.id, c.pgn) : null;
+    // A chapter of a study: its PGN is the base of the next syncs.
+    if (c.lichessChapterId && c.pgn) await db.update(chapters).set({ lichessBase: c.pgn }).where(eq(chapters.id, chapter.id));
     done.push({ chapter, imported });
   }
   return done;

@@ -8,7 +8,9 @@
  */
 import { asc, eq } from 'drizzle-orm';
 import type { Db } from './db.js';
-import { createChapters, deleteChapter, ownRepertoire, reorderChapters, syncChapter, updateChapter, updateRepertoire } from './repertoires.js';
+import type { Color } from '@mansuba/core';
+import { chapterRoot, createChapters, deleteChapter, loadMoves, ownChapter, ownRepertoire, reorderChapters, syncChapter, updateChapter, updateRepertoire } from './repertoires.js';
+import { planSync, type ExistingMove, type SyncPlan } from './repertoireSync.js';
 import { chapters } from './schema.js';
 
 /** A chapter of the study (its Lichess id, name and PGN). */
@@ -99,7 +101,7 @@ export async function applyStudySync(db: Db, userId: string, repertoireId: strin
     added += r.added;
     removed += r.removed + ('pruned' in r ? r.pruned : 0);
     updated += r.updated;
-    await updateChapter(db, userId, chapter.id, { name: source.name, lichessChapterId: source.id! });
+    await updateChapter(db, userId, chapter.id, { name: source.name, lichessChapterId: source.id!, lichessBase: source.pgn });
   }
   const toAdd = fresh.filter((s) => choices.add.includes(s.id!));
   const created = await createChapters(db, userId, rep.id, toAdd.map((s) => ({ name: s.name, pgn: s.pgn, lichessChapterId: s.id! })));
@@ -123,10 +125,21 @@ export async function applyStudySync(db: Db, userId: string, repertoireId: strin
   };
 }
 
+/** The moves of a PGN as existing moves (ids by order), what reaches from `root`. */
+function asExisting(color: Color, pgn: string, root: string): ExistingMove[] {
+  return planSync(color, [], pgn, 'hard', root).add.map((m, i) => ({ ...m, id: -1 - i, source: 'pgn' }));
+}
+
+/** Changes of comments or annotations (not of the main move, which exports may set otherwise). */
+const annotations = (plan: SyncPlan) => plan.update.filter((u) => 'comment' in u || 'nags' in u).length;
+
 /**
- * Where a repertoire and its study differ, both ways (the Lichess sync page): for each chapter,
- * what a pull (merge) would add, delete (moves that came from the study and left it) and annotate
- * otherwise, and the moves only in the app a push would send (added by hand, kept by a merge).
+ * Where a repertoire and its study differ, both ways (the Lichess sync page), for each chapter:
+ * - with its base (the chapter of the study at the last sync): what changed on Lichess since
+ *   (added, removed, annotated: to pull) and what changed here since (to push), exactly;
+ * - without (synced before the base was kept): estimated, a pull (merge) adds the moves only on
+ *   Lichess and removes the ones that came from the study and left it; the moves added by hand
+ *   are the ones to push.
  * Chapters only in the study (`fresh`), only in the app (`onlyHere`: a push creates them), and
  * linked to a chapter gone from the study (`gone`).
  */
@@ -138,19 +151,39 @@ export async function studySyncStatus(db: Db, userId: string, repertoireId: stri
   for (const chapter of own) {
     const source = byChapter.get(chapter.id);
     if (!source) continue;
+    const common = { chapterId: chapter.id, lichessChapterId: source.id!, name: chapter.name, lichessName: source.name, byName: !chapter.lichessChapterId };
+    if (chapter.lichessBase) {
+      const { color } = await ownChapter(db, userId, chapter.id);
+      const root = chapterRoot(chapter);
+      const base = asExisting(color, chapter.lichessBase, root);
+      // Base → Lichess: what Lichess changed. App → base: what the app changed (reversed).
+      const theirs = planSync(color, base, source.pgn, 'hard', root);
+      const mine = (await loadMoves(db, chapter.id)).map((m) => ({ ...m, source: 'pgn' }));
+      const ours = planSync(color, mine, chapter.lichessBase, 'hard', root);
+      matched.push({
+        ...common,
+        exact: true,
+        pullAdded: theirs.add.length,
+        pullRemoved: theirs.remove.length,
+        annotated: annotations(theirs),
+        pushAdded: ours.remove.length,
+        pushRemoved: ours.add.length,
+        pushAnnotated: annotations(ours),
+      });
+      continue;
+    }
     const merge = await syncChapter(db, userId, chapter.id, source.pgn, { dryRun: true, mode: 'merge' });
     const hard = await syncChapter(db, userId, chapter.id, source.pgn, { dryRun: true, mode: 'hard' });
     const pullRemoved = merge.removed + merge.pruned;
     matched.push({
-      chapterId: chapter.id,
-      lichessChapterId: source.id!,
-      name: chapter.name,
-      lichessName: source.name,
-      byName: !chapter.lichessChapterId,
+      ...common,
+      exact: false,
       pullAdded: merge.added,
       pullRemoved,
       annotated: merge.updated,
       pushAdded: Math.max(0, hard.removed + hard.pruned - pullRemoved),
+      pushRemoved: 0,
+      pushAnnotated: 0,
     });
   }
   return {

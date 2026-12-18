@@ -1,6 +1,6 @@
 /**
  * Synchronisation Lichess: every repertoire with its Lichess study, what is up to date and what
- * differs, both ways (moves only on Lichess, to pull; moves only here, to push), and the pull and
+ * changed since the last sync, on each side (on Lichess: to pull; here: to push), and the pull and
  * push themselves (StudySyncDialog, PushDialog). The studies are read one after the other.
  */
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -22,8 +22,8 @@ function tally(s: StudySyncStatus) {
   const sum = (f: (m: StudySyncStatus['matched'][number]) => number) => s.matched.reduce((n, m) => n + f(m), 0);
   // To pull: what Lichess has that the app has not (moves, annotations, chapters added or deleted there).
   const pull = sum((m) => m.pullAdded + m.pullRemoved + m.annotated) + s.fresh.length + s.gone.length;
-  // To push: the moves and chapters only here.
-  const push = sum((m) => m.pushAdded) + s.onlyHere.length;
+  // To push: what changed here (moves, annotations, chapters only here).
+  const push = sum((m) => m.pushAdded + m.pushRemoved + m.pushAnnotated) + s.onlyHere.length;
   return { pull, push };
 }
 
@@ -32,10 +32,12 @@ function details(s: StudySyncStatus): { name: string; text: string; loss?: boole
   const out: { name: string; text: string; loss?: boolean }[] = [];
   for (const m of s.matched) {
     const parts = [
-      m.pullAdded > 0 && t(`${moves(m.pullAdded)} de plus sur Lichess`, `${moves(m.pullAdded)} more on Lichess`),
+      m.pullAdded > 0 && t(`${moves(m.pullAdded)} ajoutés sur Lichess`, `${moves(m.pullAdded)} added on Lichess`),
       m.pullRemoved > 0 && t(`${moves(m.pullRemoved)} retirés sur Lichess`, `${moves(m.pullRemoved)} removed on Lichess`),
       m.annotated > 0 && t(`${moves(m.annotated)} annotés autrement sur Lichess`, `${moves(m.annotated)} annotated differently on Lichess`),
-      m.pushAdded > 0 && t(`${moves(m.pushAdded)} seulement ici`, `${moves(m.pushAdded)} only here`),
+      m.pushAdded > 0 && t(`${moves(m.pushAdded)} ajoutés ici`, `${moves(m.pushAdded)} added here`),
+      m.pushRemoved > 0 && t(`${moves(m.pushRemoved)} supprimés ici`, `${moves(m.pushRemoved)} deleted here`),
+      m.pushAnnotated > 0 && t(`${moves(m.pushAnnotated)} annotés autrement ici`, `${moves(m.pushAnnotated)} annotated differently here`),
     ].filter(Boolean) as string[];
     if (parts.length) out.push({ name: m.name, text: parts.join(' · ') });
   }
@@ -226,6 +228,14 @@ function SyncRow({
             </li>
           ))}
         </ul>
+      )}
+      {lines.length > 0 && data.status.matched.some((m) => !m.exact) && (
+        <p className="muted small-text">
+          {t(
+            'Estimation : ce répertoire n’a pas été synchronisé depuis que Mansuba retient l’état de l’étude. Ce sera exact après la prochaine récupération ou le prochain envoi.',
+            'Estimated: this repertoire has not been synced since Mansuba keeps the state of the study. It will be exact after the next pull or push.',
+          )}
+        </p>
       )}
       {pull > 0 && push > 0 && (
         <p className="muted small-text">

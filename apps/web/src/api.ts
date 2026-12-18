@@ -175,14 +175,20 @@ export interface StudySyncStatus {
     name: string;
     lichessName: string;
     byName: boolean;
-    /** Moves a pull would add (only on Lichess). */
+    /** Moves added on Lichess since the last sync, a pull brings them. */
     pullAdded: number;
-    /** Moves a pull would delete (they came from the study and left it). */
+    /** Moves removed on Lichess since the last sync. */
     pullRemoved: number;
-    /** Moves annotated differently on Lichess. */
+    /** Moves annotated otherwise on Lichess since the last sync. */
     annotated: number;
-    /** Moves only here a push would send (added by hand). */
+    /** From the study as at the last sync (its base); false: estimated (synced before the base was kept). */
+    exact: boolean;
+    /** Moves added here since the last sync (estimated: added by hand), a push sends them. */
     pushAdded: number;
+    /** Moves deleted here since the last sync. */
+    pushRemoved: number;
+    /** Moves annotated here otherwise since the last sync. */
+    pushAnnotated: number;
   }[];
   fresh: { lichessChapterId: string; name: string }[];
   gone: { chapterId: string; name: string }[];

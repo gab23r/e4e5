@@ -10,12 +10,13 @@ import {
   createRepertoire,
   getRepertoire,
   planStudySync,
+  deleteMove,
   saveLine,
   studySyncStatus,
   type Db,
 } from '../src/index.js';
 import * as schema from '../src/schema.js';
-import { users } from '../src/schema.js';
+import { chapters, users } from '../src/schema.js';
 
 const MIGRATIONS = fileURLToPath(new URL('../drizzle', import.meta.url));
 
@@ -130,5 +131,26 @@ describe('sync status with a Lichess study', () => {
     ]);
     expect(changed.fresh.map((c) => c.name)).toEqual(['Morra']);
     expect(changed.gone.map((c) => c.name)).toEqual(['Grand Prix']);
+  });
+
+  it('from the base kept at the last sync: a move deleted here is to push, not to pull', async () => {
+    const rep = await createRepertoire(db, 'u1', { name: 'Sicilienne', color: 'black', lichessStudyId: 'study001' });
+    const [alapin] = await createChapters(db, 'u1', rep.id, asNew([V1[0]!]));
+    const moves = (await getRepertoire(db, 'u1', rep.id)).moves;
+    // 2... Nf6 deleted here (the last move).
+    await deleteMove(db, 'u1', alapin!.chapter.id, moves.at(-1)!.id);
+    const [m] = (await studySyncStatus(db, 'u1', rep.id, [V1[0]!])).matched;
+    expect(m).toMatchObject({ exact: true, pullAdded: 0, pullRemoved: 0, pushAdded: 0, pushRemoved: 1 });
+
+    // A pull from that study sets the base again: what Lichess has, nothing to pull then.
+    await applyStudySync(db, 'u1', rep.id, 'study001', [V1[0]!], { update: [alapin!.chapter.id], add: [], remove: [] });
+    const [after] = (await studySyncStatus(db, 'u1', rep.id, [V1[0]!])).matched;
+    expect(after).toMatchObject({ pullAdded: 0, pullRemoved: 0, pushAdded: 0, pushRemoved: 0 });
+
+    // Without a base (synced before it was kept): estimated, the move deleted here looks added on Lichess.
+    await deleteMove(db, 'u1', alapin!.chapter.id, (await getRepertoire(db, 'u1', rep.id)).moves.at(-1)!.id);
+    await db.update(chapters).set({ lichessBase: null });
+    const [old] = (await studySyncStatus(db, 'u1', rep.id, [V1[0]!])).matched;
+    expect(old).toMatchObject({ exact: false, pullAdded: 1, pushRemoved: 0 });
   });
 });
