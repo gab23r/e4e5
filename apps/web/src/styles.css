@@ -1165,19 +1165,7 @@ a.card.home-gap { display: flex; flex-direction: column; gap: 22px; align-items:
 .home-welcome-hero h2 { font-size: 1.8rem; margin: 6px 0 0; }
 .home-welcome-hero p { max-width: 520px; margin: 0 0 8px; }
 .home-welcome-logo { width: 72px; height: 72px; border-radius: 16px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); }
-.home-features { display: grid; gap: 12px; grid-template-columns: 1fr; }
-@media (min-width: 760px) { .home-features { grid-template-columns: repeat(3, 1fr); } }
 .goal-explain { margin: 0 0 4px; }
-.welcome-depth { display: grid; gap: 20px; }
-@media (min-width: 760px) { .welcome-depth { grid-template-columns: 1fr 1fr; align-items: center; gap: 28px; } }
-.welcome-depth h3 { margin: 0 0 8px; }
-.welcome-depth-text p { margin: 0 0 10px; }
-.welcome-depth-goals { grid-column: 1 / -1; }
-.welcome-depth-goals p { margin: 0; }
-.welcome-goals { list-style: none; padding: 0; margin: 0 0 10px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
-@media (min-width: 760px) { .welcome-goals { grid-template-columns: repeat(4, 1fr); } }
-.welcome-goals li { display: flex; flex-direction: column; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); font-size: 0.9rem; }
-.welcome-goals li .muted { font-size: 0.8rem; }
 .depth-example { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: auto 1fr auto; gap: 6px 10px; align-items: center; font-size: 0.86rem; }
 .depth-example li { display: contents; }
 .depth-moves { font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -1187,7 +1175,57 @@ a.card.home-gap { display: flex; flex-direction: column; gap: 22px; align-items:
 .depth-example .beyond > .depth-moves, .depth-example .beyond > .depth-reach { opacity: 0.45; }
 .depth-example .beyond > .depth-bar > span { background: var(--muted); opacity: 0.5; }
 .depth-cut { grid-column: 1 / -1; border-top: 2px dashed var(--accent-text); padding-top: 4px; color: var(--accent-text); font-size: 0.8rem; font-weight: 600; }
-.home-feature { display: flex; flex-direction: column; gap: 8px; }
+.welcome-points { display: flex; flex-direction: column; gap: 48px; margin-top: 16px; }
+.welcome-point { display: grid; gap: 16px; align-items: center; }
+.welcome-point h3 { font-size: 1.3rem; line-height: 1.25; margin: 0 0 8px; text-wrap: balance; }
+.welcome-point-text p { margin: 0 0 10px; color: var(--text-2); max-width: 60ch; text-wrap: pretty; }
+.welcome-point-text p:last-child { margin-bottom: 0; }
+@media (min-width: 760px) {
+  .welcome-points { gap: 64px; }
+  .welcome-point { grid-template-columns: 1fr 1fr; gap: 40px; }
+  .welcome-point:nth-child(even) .welcome-demo { order: -1; }
+}
+/* The illustrations: pieces of the app, not controls (nothing in them reacts). */
+.welcome-demo { display: flex; align-items: center; gap: 16px; padding: 16px; border-radius: var(--radius); background: var(--surface); box-shadow: var(--card-shadow); pointer-events: none; user-select: none; }
+.welcome-demo.column { flex-direction: column; align-items: stretch; }
+.welcome-demo p { margin: 0; }
+.welcome-board.mini-board { width: 128px; height: 128px; flex-shrink: 0; }
+@media (min-width: 400px) { .welcome-board.mini-board { width: 148px; height: 148px; } }
+.welcome-demo-side { display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 1; font-size: 0.9rem; }
+.welcome-caption { color: var(--muted); font-size: 0.76rem; }
+.level-demo { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: auto minmax(32px, 1fr) auto auto; gap: 10px 8px; align-items: center; }
+.level-demo li { display: contents; }
+.level-demo .badge { justify-self: start; }
+.level-demo-none { grid-column: 4; }
+.level-demo-san { font-weight: 600; white-space: nowrap; }
+.level-demo-bar { height: 8px; border-radius: 4px; background: var(--surface-3); overflow: hidden; min-width: 40px; }
+.level-demo-bar > span { display: block; height: 100%; border-radius: 4px; background: color-mix(in srgb, var(--level) 45%, var(--surface-3)); }
+.level-demo .best .level-demo-bar > span { background: var(--level); }
+.level-demo-pct { font-variant-numeric: tabular-nums; color: var(--text-2); white-space: nowrap; }
+.level-demo .best .level-demo-pct { color: #dcc4ff; font-weight: 700; }
+.badge.level { background: color-mix(in srgb, var(--level) 22%, transparent); color: #dcc4ff; }
+.welcome-bot { display: flex; align-items: center; gap: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+.welcome-bot > span { display: flex; flex-direction: column; gap: 2px; }
+.welcome-bot .bot-avatar { border-radius: 50%; }
+.welcome-game-head { font-weight: 600; }
+.welcome-off { color: #ff9b9b; }
+.welcome-on { color: var(--accent-text); }
+.welcome-gap { color: var(--hole); font-weight: 600; }
+.welcome-fake-btn { align-self: flex-start; }
+.sync-demo { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.sync-demo li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
+.sync-demo li:first-child { border-top: none; padding-top: 0; }
+.sync-demo li:last-child { padding-bottom: 0; }
+.sync-demo-what { display: flex; flex-direction: column; gap: 2px; }
+.welcome-end { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; padding: 28px 16px 8px; margin-top: 8px; border-top: 1px solid var(--border); }
+.welcome-end p { margin: 0; color: var(--text-2); }
+/* The one moment: the example line's bars fill in as it scrolls into view (its frequency falling move after move). */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .depth-bar > span { transform-origin: left; animation: depth-fill linear both; animation-timeline: view(); animation-range: entry 10% cover 35%; }
+  }
+}
+@keyframes depth-fill { from { transform: scaleX(0.12); } to { transform: scaleX(1); } }
 /* Editor: the analysis button and the big green button that plays the next move (back: a click
    on a move of the line). */
 /* Editor: the comment of the move played, large enough to read (as in a book). */

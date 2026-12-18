@@ -47,6 +47,60 @@
         ],
         "createdAt": "2026-12-18T09:40:41.958Z",
         "reason": "assistant: gitignored Capacitor build output copied from dist (cap sync), not source"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "android/app/src/main/assets/public/assets/index-hAktLRvC.css"
+        ],
+        "createdAt": "2026-12-18T10:46:45.421Z",
+        "reason": "agent decision: gitignored Capacitor build output (android/.gitignore: app/src/main/assets/public), copied web bundle, not edited source"
+      },
+      {
+        "rule": "gradient-text",
+        "value": "*",
+        "files": [
+          "android/app/src/main/assets/public/assets/index-hAktLRvC.css"
+        ],
+        "createdAt": "2026-12-18T10:46:45.451Z",
+        "reason": "agent decision: gitignored Capacitor build output (android/.gitignore: app/src/main/assets/public), copied web bundle, not edited source"
+      },
+      {
+        "rule": "gradient-text",
+        "value": "*",
+        "files": [
+          "android/app/src/main/assets/public/index.html"
+        ],
+        "createdAt": "2026-12-18T10:46:45.481Z",
+        "reason": "agent decision: gitignored Capacitor build output (android/.gitignore: app/src/main/assets/public), copied web bundle, not edited source"
+      },
+      {
+        "rule": "pulsing-dot",
+        "value": "*",
+        "files": [
+          "android/app/src/main/assets/public/index.html"
+        ],
+        "createdAt": "2026-12-18T10:46:45.510Z",
+        "reason": "agent decision: gitignored Capacitor build output (android/.gitignore: app/src/main/assets/public), copied web bundle, not edited source"
+      },
+      {
+        "rule": "dark-glow",
+        "value": "*",
+        "files": [
+          "android/app/src/main/assets/public/index.html"
+        ],
+        "createdAt": "2026-12-18T10:46:45.540Z",
+        "reason": "agent decision: gitignored Capacitor build output (android/.gitignore: app/src/main/assets/public), copied web bundle, not edited source"
+      },
+      {
+        "rule": "radial-halo",
+        "value": "*",
+        "files": [
+          "android/app/src/main/assets/public/index.html"
+        ],
+        "createdAt": "2026-12-18T10:46:45.580Z",
+        "reason": "agent decision: gitignored Capacitor build output (android/.gitignore: app/src/main/assets/public), copied web bundle, not edited source"
       }
     ]
   }

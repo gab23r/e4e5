@@ -20,7 +20,7 @@ import { chapterForPosition, chapterRoot, playLine } from '../chapters';
 import { lastReading, readingOf } from '../readingProgress';
 import { lineMoves, lineProgress, linesInOrder, linesToStudy, nextUnread, todaysLines, type ChosenLine, type StudyLine } from '../newLine';
 import { GOALS, pathTo, playUci, Repertoire, START_FEN } from '@mansuba/core';
-import { goalName, goalReachShort } from '../training/GoalPanel';
+import { goalName } from '../training/GoalPanel';
 import { moveText } from '../chessText';
 import { fmt, lang, t } from '../i18n';
 import { trainingToDo, useTrainingSummary } from '../useTrainingSummary';
@@ -850,7 +850,7 @@ function DepthExample() {
             </span>
           )}
           <span className="depth-moves">{x.moves}</span>
-          <span className="depth-bar"><span style={{ width: width(x.reach) }} /></span>
+          <span className="depth-bar"><span style={{ width: width(x.reach), '--i': i } as CSSProperties} /></span>
           <span className="depth-reach muted">{t(`1 sur ${fmt(Math.round(1 / x.reach))}`, `1 in ${fmt(Math.round(1 / x.reach))}`)}</span>
         </li>
       ))}
@@ -858,15 +858,177 @@ function DepthExample() {
   );
 }
 
+// The welcome's illustrations: positions of real openings, figures for the example (said so).
+const TWO_KNIGHTS = 'r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4';
+const NAJDORF_6 = 'rnbqkb1r/1p2pppp/p2p1n2/8/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 6';
+const SICILIAN_2D6 = 'rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3';
+
+/** 1. The search at my level: the moves scoring best against players of my rating. */
+function LevelDemo() {
+  const rows = [
+    { san: '4. Ng5', score: 0.58, tag: t('piégeux', 'tricky') },
+    { san: '4. d3', score: 0.54, tag: t('solide', 'solid') },
+    { san: '4. Nc3', score: 0.51 },
+  ];
+  return (
+    <div className="welcome-demo">
+      <MiniBoard fen={TWO_KNIGHTS} orientation="white" arrows={[{ uci: 'f3g5', kind: 'level' }, { uci: 'd2d3', kind: 'repertoire' }]} className="welcome-board" />
+      <div className="welcome-demo-side">
+        <ul className="level-demo">
+          {rows.map((r, i) => (
+            <li key={r.san} className={i === 0 ? 'best' : undefined}>
+              <span className="level-demo-san">{r.san}</span>
+              <span className="level-demo-bar"><span style={{ width: `${(r.score - 0.4) * 400}%` }} /></span>
+              <span className="level-demo-pct">{t(`${Math.round(r.score * 100)} %`, `${Math.round(r.score * 100)}%`)}</span>
+              {r.tag ? <span className={`badge ${i === 0 ? 'level' : 'accent'}`}>{r.tag}</span> : <span className="level-demo-none" />}
+            </li>
+          ))}
+        </ul>
+        <p className="welcome-caption">{t('Score espéré contre les joueurs Lichess de votre classement · exemple', 'Expected score against Lichess players of your rating · example')}</p>
+      </div>
+    </div>
+  );
+}
+
+/** 2. Learning by goal, then a bot playing like my opponents. */
+function LearnDemo() {
+  return (
+    <div className="welcome-demo column">
+      <DepthExample />
+      <div className="welcome-bot">
+        <BotAvatar name="Victor" size={40} />
+        <span>
+          <strong>{t('Testez-vous contre Victor', 'Test yourself against Victor')}</strong>
+          <span className="muted small-text">{t('Il joue comme les joueurs Lichess de 1600 à 1799', 'He plays like Lichess players rated 1600–1799')}</span>
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/** 3. A game read back: where it left my preparation. */
+function GamesDemo() {
+  return (
+    <div className="welcome-demo">
+      <MiniBoard fen={NAJDORF_6} orientation="white" arrows={[{ uci: 'c1e3', kind: 'repertoire' }, { uci: 'c1g5', kind: 'mistake' }]} className="welcome-board" />
+      <div className="welcome-demo-side">
+        <span className="welcome-game-head">
+          <span className="result loss">{t('Perdue', 'Lost')}</span>
+          <span className="muted"> · {t('Lichess, blitz', 'Lichess, blitz')}</span>
+        </span>
+        <p>
+          {t('Coup 6 : vous avez joué ', 'Move 6: you played ')}
+          <strong className="welcome-off">Bg5</strong>
+          {t(', votre répertoire dit ', ', your repertoire says ')}
+          <strong className="welcome-on">Be3</strong>.
+        </p>
+        <p className="welcome-caption">{t('Exemple', 'Example')}</p>
+      </div>
+    </div>
+  );
+}
+
+/** 4. A hole: an opponent move often played at my level, not prepared. */
+function GapDemo() {
+  return (
+    <div className="welcome-demo">
+      <MiniBoard fen={SICILIAN_2D6} orientation="black" arrows={[{ uci: 'f1b5', kind: 'popular' }]} className="welcome-board" />
+      <div className="welcome-demo-side">
+        <p>
+          <strong>3. Bb5+</strong>
+          <span className="muted"> · {t('1 partie sur 25 à votre niveau', '1 game in 25 at your level')}</span>
+        </p>
+        <p className="welcome-gap">{t('Pas encore préparé', 'Not prepared yet')}</p>
+        <span className="btn btn-sm btn-primary welcome-fake-btn">{t('Préparer', 'Prepare')}</span>
+        <p className="welcome-caption">{t('Exemple', 'Example')}</p>
+      </div>
+    </div>
+  );
+}
+
+/** 5. The repertoires and their Lichess studies. */
+function SyncDemo() {
+  const rows = [
+    { name: t('Sicilienne', 'Sicilian'), side: t('Noirs', 'Black'), badge: <span className="badge accent"><Icon name="check" size={14} /> {t('À jour', 'Up to date')}</span> },
+    { name: t('Italienne', 'Italian'), side: t('Blancs', 'White'), badge: <span className="badge warn">{t('À pousser', 'To push')}</span> },
+    { name: t('Londres', 'London'), side: t('Blancs', 'White'), badge: <span className="badge warn">{t('À récupérer', 'To pull')}</span> },
+  ];
+  return (
+    <div className="welcome-demo column">
+      <ul className="sync-demo">
+        {rows.map((r) => (
+          <li key={r.name}>
+            <span className="sync-demo-what">
+              <strong>{r.name}</strong>
+              <span className="muted small-text">{r.side} · {t('étude Lichess', 'Lichess study')}</span>
+            </span>
+            {r.badge}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /**
- * No repertoire yet: what the app does, and how to start. Its point first: a repertoire at the
- * user's level, each line learnt as deep as the games of that level go (the learning goal).
+ * No repertoire yet: what the app does, and how to start. Its strengths one by one, each with an
+ * illustration made of the app's own pieces (boards, arrows, bars, badges), so that they are
+ * recognised later: build at my level, learn by goal, my games, the holes, Lichess.
  */
 export function Welcome() {
-  const features: { icon: 'book' | 'target' | 'games'; title: string; text: string }[] = [
-    { icon: 'book', title: t('Construisez', 'Build'), text: t('Vos ouvertures, coup par coup, ou importées d’une étude Lichess.', 'Your openings, move by move, or imported from a Lichess study.') },
-    { icon: 'target', title: t('Retenez', 'Remember'), text: t('La répétition espacée vous fait revoir chaque coup au bon moment, les plus fréquents d’abord.', 'Spaced repetition has you review each move at the right time, the most frequent first.') },
-    { icon: 'games', title: t('Progressez', 'Improve'), text: t('Vos parties montrent où vous sortez de votre préparation.', 'Your games show where you leave your preparation.') },
+  const points: { title: string; text: ReactNode; demo: ReactNode }[] = [
+    {
+      title: t('Des lignes solides, et piégeuses', 'Solid lines, and tricky ones'),
+      text: t(
+        'Le calcul profond ne cherche pas le coup parfait de Stockfish : il suit les réponses que jouent vraiment les joueurs de votre classement, plusieurs coups plus loin, et trouve les coups qui vous rapportent le plus de points. Souvent, ceux où l’adversaire se trompe.',
+        'The deep search does not look for Stockfish’s perfect move: it follows the replies players of your rating actually play, several moves ahead, and finds the moves that score you the most points. Often, the ones where your opponent goes wrong.',
+      ),
+      demo: <LevelDemo />,
+    },
+    {
+      title: t('Apprenez ce que vous jouerez vraiment', 'Learn what you will actually play'),
+      text: (
+        <>
+          <p>
+            {t(
+              `Votre répertoire est découpé par objectif : d’abord les coups qui reviennent dans au moins 1 partie sur ${fmt(1 / GOALS[0])}, puis de plus en plus loin. Inutile d’apprendre le 15e coup d’une variante que personne ne joue.`,
+              `Your repertoire is split by goal: first the moves that come up in at least 1 game in ${fmt(1 / GOALS[0])}, then further and further. No point learning move 15 of a line nobody plays.`,
+            )}
+          </p>
+          <p>
+            {t(
+              'Un programme d’entraînement personnalisé vous fait revoir chaque coup juste avant de l’oublier. Puis testez-vous en jouant vos lignes comme en partie.',
+              'A personal training plan has you review each move just before you would forget it. Then test yourself by playing your lines as in a real game.',
+            )}
+          </p>
+        </>
+      ),
+      demo: <LearnDemo />,
+    },
+    {
+      title: t('Avez-vous suivi votre préparation ?', 'Did you follow your preparation?'),
+      text: t(
+        'Mansuba relit vos parties Lichess et Chess.com et vous montre où elles ont quitté votre répertoire : un coup oublié, ou une réponse que vous n’aviez pas prévue.',
+        'Mansuba reads back your Lichess and Chess.com games and shows you where they left your repertoire: a move forgotten, or a reply you had not prepared.',
+      ),
+      demo: <GamesDemo />,
+    },
+    {
+      title: t('Un répertoire sans trou', 'A repertoire with no holes'),
+      text: t(
+        'Mansuba repère les coups adverses fréquents à votre niveau que vous n’avez pas encore préparés, les plus coûteux d’abord, et vous aide à les combler un par un.',
+        'Mansuba spots the opponent moves often played at your level that you have not prepared yet, the costliest first, and helps you fill them one by one.',
+      ),
+      demo: <GapDemo />,
+    },
+    {
+      title: t('Sauvegardé et partagé sur Lichess', 'Saved and shared on Lichess'),
+      text: t(
+        'Importez une étude Lichess, poussez-y vos répertoires, récupérez les changements faits là-bas. Mansuba vous dit toujours ce qui est à jour, et de quel côté.',
+        'Import a Lichess study, push your repertoires to it, pull the changes made there. Mansuba always tells you what is up to date, and on which side.',
+      ),
+      demo: <SyncDemo />,
+    },
   ];
   return (
     <div className="home-welcome stack">
@@ -875,8 +1037,8 @@ export function Welcome() {
         <h2>{t('Un répertoire à votre niveau.', 'A repertoire at your level.')}</h2>
         <p className="muted">
           {t(
-            'Mansuba sait ce que vos adversaires jouent vraiment : chaque ligne est pesée d’après des millions de parties Lichess de joueurs de votre classement. Vous apprenez d’abord ce qui revient le plus, et vous savez quand vous arrêter.',
-            'Mansuba knows what your opponents actually play: each line is weighed against millions of Lichess games between players of your rating. You learn what comes up most first, and you know when to stop.',
+            'Mansuba s’appuie sur des millions de parties Lichess de joueurs de votre classement pour vous aider à construire, apprendre et jouer vos ouvertures.',
+            'Mansuba draws on millions of Lichess games between players of your rating to help you build, learn and play your openings.',
           )}
         </p>
         <div className="row" style={{ justifyContent: 'center' }}>
@@ -885,49 +1047,21 @@ export function Welcome() {
         </div>
       </div>
 
-      <section className="card welcome-depth">
-        <div className="welcome-depth-text">
-          <h3>{t('Jusqu’où apprendre une ligne ?', 'How deep should a line go?')}</h3>
-          <p>
-            {t(
-              'Plus une ligne s’allonge, plus elle devient rare. Mansuba calcule, pour chaque position de votre répertoire, la part de vos parties où elle arrivera à votre niveau.',
-              'The longer a line, the rarer it gets. For each position of your repertoire, Mansuba works out the share of your games that will reach it at your level.',
-            )}
-          </p>
-          <p>
-            {t(
-              `Votre objectif fixe le seuil. Avec « ${goalName(GOALS[0])} », une ligne s’arrête dès qu’elle tombe sous 1 partie sur ${fmt(1 / GOALS[0])} : au-delà, vous apprendriez des coups que vous ne jouerez presque jamais.`,
-              `Your goal sets the cut. With “${goalName(GOALS[0])}”, a line stops as soon as it falls below 1 game in ${fmt(1 / GOALS[0])}: past that, you would learn moves you will hardly ever play.`,
-            )}
-          </p>
-        </div>
-        <DepthExample />
-        <div className="welcome-depth-goals">
-          <ul className="welcome-goals">
-            {GOALS.map((g) => (
-              <li key={g}>
-                <strong>{goalName(g)}</strong>
-                <span className="muted">{goalReachShort(g)}</span>
-              </li>
-            ))}
-          </ul>
-          <p className="muted small-text">
-            {t(
-              'Une fois un objectif atteint, passez au suivant, depuis S’entraîner. Votre niveau vient de votre compte Lichess ou Chess.com (ou se règle dans les Paramètres).',
-              'Once a goal is reached, go on to the next one, from Train. Your level comes from your Lichess or Chess.com account (or can be set in Settings).',
-            )}
-          </p>
-        </div>
-      </section>
-
-      <div className="home-features">
-        {features.map((f) => (
-          <div key={f.title} className="card home-feature">
-            <span className="mode-icon"><Icon name={f.icon} size={22} /></span>
-            <strong>{f.title}</strong>
-            <span className="muted small-text">{f.text}</span>
-          </div>
+      <div className="welcome-points">
+        {points.map((p) => (
+          <section key={p.title} className="welcome-point">
+            <div className="welcome-point-text">
+              <h3>{p.title}</h3>
+              {typeof p.text === 'string' ? <p>{p.text}</p> : p.text}
+            </div>
+            {p.demo}
+          </section>
         ))}
+      </div>
+
+      <div className="welcome-end">
+        <p>{t('Gratuit, sans compte : tout reste sur votre appareil.', 'Free, no account: everything stays on your device.')}</p>
+        <Button variant="primary" icon="plus" to="/repertoires/new">{t('Créer mon premier répertoire', 'Create my first repertoire')}</Button>
       </div>
     </div>
   );
