@@ -71,16 +71,18 @@ describe('trainingSummary (on the device)', () => {
     expect(one.seen).toBeCloseTo(1 / positions.length);
   });
 
-  it('a goal: new moves only in its positions, the moves learnt reviewed wherever they are', () => {
+  it('a goal: new moves learnt and reviewed only in its positions', () => {
     // 1.e4 comes up in every game, the rest in fewer than 1 in 10 (1...c5 2.Nf3 rarer still).
     const reach = () => Object.fromEntries(positions.map((p) => [p.fen, p.path.length === 0 ? 1 : 0.05]));
     const goal = { ...opts, depth: 0.1 };
     const fresh = trainingSummary([rep], () => undefined, reach, goal)[0]!;
     expect(fresh).toMatchObject({ goalTotal: 1, goalLearnt: 0, unlearnt: 1, newMoves: 1 });
     expect(fresh.byGoal).toMatchObject({ '0': positions.length });
-    // Everything learnt and due: every position to review, nothing new.
+    // Everything learnt and due: the goal's position to review only (the deeper ones wait), nothing new.
     const due = trainingSummary([rep], () => ({ due: 1_000, createdAt: 500 }), reach, goal)[0]!;
-    expect(due).toMatchObject({ due: positions.length, goalLearnt: 1, unlearnt: 0 });
+    expect(due).toMatchObject({ due: 1, goalLearnt: 1, unlearnt: 0 });
+    // Whole lines (goal 0): every position to review.
+    expect(trainingSummary([rep], () => ({ due: 1_000, createdAt: 500 }), reach, { ...opts, depth: 0 })[0]!.due).toBe(positions.length);
   });
 
   it('an inactive repertoire takes no new moves', () => {

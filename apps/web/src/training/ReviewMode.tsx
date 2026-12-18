@@ -395,6 +395,9 @@ export function ReviewMode({
           if (state.get(target.fen)!.learntAt === null) unlearnt++;
           const prev = target.path.length >= 2 ? target.path[target.path.length - 2]!.fromFen : null;
           if ((prev === null || !state.has(prev) || learntAt(source, prev)) && !waiting(source, target)) heads.push({ source, target, fresh: true });
+        } else if (goal && !goal.has(target.fen)) {
+          // Past the goal: neither learnt nor reviewed (a deeper goal, chosen, takes it in again).
+          continue;
         } else if (status === 'due') {
           if (waiting(source, target)) continue;
           // Risk of having forgotten it: from the move due the least likely to be found now.

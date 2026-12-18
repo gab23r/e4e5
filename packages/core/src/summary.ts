@@ -19,7 +19,8 @@ export interface SummaryOptions {
   dayStart: number;
   /**
    * The learning goal (core GOALS): new moves are learnt only in the positions coming up in at
-   * least this share of the games (0: whole lines); the moves learnt are reviewed wherever they are.
+   * least this share of the games (0: whole lines), and reviewed there only (the moves learnt
+   * deeper wait until a deeper goal is chosen).
    */
   depth: number;
   now: number;
@@ -40,7 +41,7 @@ export interface RepertoireSummaryCounts {
   byGoal: Record<string, number> | null;
   /** Lines of the repertoire: its distinct line ends. */
   totalLines: number;
-  /** Positions to review now. */
+  /** Positions of the goal to review now. */
   due: number;
   /** Lines a review goes through for the due positions (one per path, not per position). */
   dueLines: number;
@@ -117,7 +118,8 @@ export function countSummary(
     };
     // Under a position last answered wrong on its line: waits for it (not counted).
     const shaky = (fen: string) => graph.movesAt(fen).some((m) => !!cardOf(fen, m.uci)?.relearning);
-    const dueSet = new Set(list.filter((p) => state.get(p.fen)!.status === 'due' && !underShaky(p.path, shaky)).map((p) => p.fen));
+    // Reviewed within the goal only: the moves learnt deeper wait for a deeper goal.
+    const dueSet = new Set(list.filter((p) => inGoal(p.fen) && state.get(p.fen)!.status === 'due' && !underShaky(p.path, shaky)).map((p) => p.fen));
     return {
       r,
       total: list.length,
