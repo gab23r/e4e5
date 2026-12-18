@@ -86,7 +86,7 @@ export function ChapterLines({ source }: { source: Source }) {
           return (
             <li key={`${line.start}`}>
               {next ? (
-                <Link className="chapter-line-link" to={`${base}from=${encodeURIComponent(next.fromFen)}`} title={t('S’entraîner sur la suite de cette ligne', 'Train the rest of this line')}>
+                <Link className="chapter-line-link" to={`${base}from=${encodeURIComponent(next.fromFen)}&session=1&all=1`} title={t('S’entraîner sur la suite de cette ligne (jusqu’au bout, même au-delà de l’objectif)', 'Train the rest of this line (to its end, past the goal too)')}>
                   {content}
                 </Link>
               ) : (

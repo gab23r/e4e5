@@ -305,15 +305,19 @@ export function ReviewMode({
    * themselves (the screen says how many, its button starts them). A session left mid-question:
    * taken up again.
    */
-  const [started, setStarted] = useState(() => !!saved?.current);
+  const [params, setParams] = useSearchParams();
+  // Opened on a session (?session=1: a line of the screen tapped, a reload): it starts at once.
+  const [started, setStarted] = useState(() => !!saved?.current || params.get('session') === '1');
   /**
    * The session is a step of the history (?session=1, added when it starts): going back (the
    * header's arrow, the phone's gesture) leaves it, back to the training's screen; ended by itself,
    * its step goes too.
    */
-  const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const inSession = params.get('session') === '1';
+  /** ?all=1 (a line of the screen tapped): its whole line trained, past the learning goal too. */
+  const ignoreGoal = params.get('all') === '1';
+  const goalFor = (source: Source) => (ignoreGoal ? undefined : goalOf?.(source));
   const pushedStep = useRef(false);
   const withSession = (on: boolean) => (p: URLSearchParams) => {
     const next = new URLSearchParams(p);
@@ -386,7 +390,7 @@ export function ReviewMode({
     let unlearnt = 0;
     for (const source of sources) {
       const state = new Map(source.positions.map((p) => [p.fen, source.stateOf(p.fen, now)]));
-      const goal = goalOf?.(source);
+      const goal = goalFor(source);
       for (const target of source.positions) {
         const { status, at } = state.get(target.fen)!;
         if (status === 'new') {
@@ -437,7 +441,7 @@ export function ReviewMode({
     const perSource = new Map<Source, number>();
     for (const d of due) perSource.set(d.source, (perSource.get(d.source) ?? 0) + 1);
     return { due, items, heads: heads.length, fresh, nextDue, early: early.length, perSource };
-  }, [sources, now, ahead, valueOf, lineWorth, goalOf]);
+  }, [sources, now, ahead, valueOf, lineWorth, goalOf, ignoreGoal]);
 
   // Re-check what is due when the next position becomes due (learning steps are minutes long),
   // not on a fixed tick: rebuilding the queue costs a frame or more on a phone.
@@ -557,7 +561,7 @@ export function ReviewMode({
     }
     const byFen = new Map(source.positions.map((t) => [t.fen, t]));
     // A new line stops at the goal: a position past it not learnt is not learnt now either.
-    const goal = goalOf?.(source);
+    const goal = goalFor(source);
     // The positions this line went through: a repetition of moves (a cycle in the repertoire)
     // never brings it back to one of them, or it would go round for ever (a position just learnt
     // is due again within minutes, so it is "pending" again).

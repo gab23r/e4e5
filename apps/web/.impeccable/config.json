@@ -11,6 +11,42 @@
         ],
         "createdAt": "2026-12-07T17:09:43.265Z",
         "reason": "user requested 2026-12-07: grey wave shimmer on the 'profondeur' label while the search computes (loading state, not decorative emphasis)"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "ios/App/App/public/assets/index-hAktLRvC.css"
+        ],
+        "createdAt": "2026-12-18T09:40:41.874Z",
+        "reason": "assistant: gitignored Capacitor build output copied from dist (cap sync), not source"
+      },
+      {
+        "rule": "gradient-text",
+        "value": "*",
+        "files": [
+          "ios/App/App/public/assets/index-hAktLRvC.css"
+        ],
+        "createdAt": "2026-12-18T09:40:41.903Z",
+        "reason": "assistant: gitignored Capacitor build output copied from dist (cap sync), not source"
+      },
+      {
+        "rule": "gradient-text",
+        "value": "*",
+        "files": [
+          "ios/App/App/public/index.html"
+        ],
+        "createdAt": "2026-12-18T09:40:41.930Z",
+        "reason": "assistant: gitignored Capacitor build output copied from dist (cap sync), not source"
+      },
+      {
+        "rule": "pulsing-dot",
+        "value": "*",
+        "files": [
+          "ios/App/App/public/index.html"
+        ],
+        "createdAt": "2026-12-18T09:40:41.958Z",
+        "reason": "assistant: gitignored Capacitor build output copied from dist (cap sync), not source"
       }
     ]
   }
