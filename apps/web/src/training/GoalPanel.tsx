@@ -94,6 +94,12 @@ export function GoalPanel({ homework: h }: { homework: HomeworkView }) {
       </div>
       {choosing && (
         <div id="goal-choices" className="goal-choices" role="radiogroup" aria-label={t('Objectif', 'Goal')}>
+          <p className="goal-explain muted small-text">
+            {t(
+              'Jusqu’où apprendre chaque ligne : elle s’arrête quand sa position devient plus rare que le seuil dans les parties de votre niveau. Plus le seuil est bas, plus les lignes sont longues.',
+              'How deep to learn each line: it stops when its position gets rarer than the cut in the games at your level. The lower the cut, the longer the lines.',
+            )}
+          </p>
           {GOALS.map((g) => (
             <button key={g} type="button" role="radio" aria-checked={g === goal} className={g === goal ? 'goal-choice on' : 'goal-choice'} onClick={() => choose(g)}>
               <span className="goal-choice-text">

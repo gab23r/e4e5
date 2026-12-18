@@ -167,6 +167,28 @@ export interface StudySyncPlan {
   /** Chapters of the app linked to a chapter gone from the study. */
   gone: { chapterId: string; name: string }[];
 }
+/** Where a repertoire and its study differ, both ways (@mansuba/data studySyncStatus). */
+export interface StudySyncStatus {
+  matched: {
+    chapterId: string;
+    lichessChapterId: string;
+    name: string;
+    lichessName: string;
+    byName: boolean;
+    /** Moves a pull would add (only on Lichess). */
+    pullAdded: number;
+    /** Moves a pull would delete (they came from the study and left it). */
+    pullRemoved: number;
+    /** Moves annotated differently on Lichess. */
+    annotated: number;
+    /** Moves only here a push would send (added by hand). */
+    pushAdded: number;
+  }[];
+  fresh: { lichessChapterId: string; name: string }[];
+  gone: { chapterId: string; name: string }[];
+  /** Chapters only in the app (a push creates them). */
+  onlyHere: { chapterId: string; name: string }[];
+}
 export interface StudySyncChoices {
   update: string[];
   add: string[];
@@ -419,6 +441,8 @@ export interface Api {
   studySyncPlan: (repertoireId: string, studyId: string, hard?: boolean) => Promise<{ study: LichessStudy; plan: StudySyncPlan }>;
   /** Applies the chosen changes of the plan (same version of the study); links the repertoire to it. */
   applyStudySync: (repertoireId: string, studyId: string, choices: StudySyncChoices) => Promise<StudySyncResult>;
+  /** Where a repertoire differs from its Lichess study, both ways (null: no study, or its study deleted on Lichess). */
+  studySyncStatus: (repertoireId: string) => Promise<{ study: { id: string; name: string }; status: StudySyncStatus } | null>;
   /** What pushing the repertoire to its Lichess study would do (the study as on Lichess now). */
   pushPlan: (repertoireId: string) => Promise<PushPlan>;
   /** Pushes the repertoire to its Lichess study, created if it has none (`visibility`: of a new study). */

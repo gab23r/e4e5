@@ -1,17 +1,15 @@
 /**
  * The ⋯ menu of a repertoire (pages/Reading.tsx): missing
- * moves ignored, chapters, Lichess study (link, update, push), reading forgotten, pause, rename, delete. Its actions and dialogs
+ * moves ignored, chapters, Lichess sync (a link to its page), reading forgotten, rename, delete (pausing is done from the Train tab). Its actions and dialogs
  * live here; each screen adds its own entries before them (`extra`).
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, type RepertoireDetail } from '../api';
 import { markUnread, readingOf } from '../readingProgress';
 import { t } from '../i18n';
 import { plural, type MenuItem } from '../ui';
-import { PushDialog } from './PushDialog';
-import { StudySyncDialog } from './StudySyncDialog';
 
 export function useRepertoireMenu({
   repertoire,
@@ -38,8 +36,6 @@ export function useRepertoireMenu({
 }): { items: MenuItem[]; dialogs: ReactNode } {
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const [syncOpen, setSyncOpen] = useState(false);
-  const [pushOpen, setPushOpen] = useState(false);
   const id = repertoire?.id ?? '';
   const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ['repertoire', id] }), qc.invalidateQueries({ queryKey: ['repertoires'] })]);
   const restoreGaps = useMutation({
@@ -50,10 +46,6 @@ export function useRepertoireMenu({
     },
   });
   const rename = useMutation({ mutationFn: (name: string) => api.renameRepertoire(id, name), onSuccess: refresh });
-  const toggleActive = useMutation({
-    mutationFn: () => api.setRepertoireActive(id, !repertoire!.active),
-    onSuccess: () => Promise.all([refresh(), qc.invalidateQueries({ queryKey: ['training-summary'] })]),
-  });
   const remove = useMutation({
     mutationFn: () => api.deleteRepertoire(id),
     onSuccess: async () => {
@@ -76,15 +68,8 @@ export function useRepertoireMenu({
     onOrganize
       ? { label: t('Organiser les chapitres', 'Organise the chapters'), onClick: onOrganize }
       : { label: t('Organiser les chapitres', 'Organise the chapters'), to: `/r/${id}?${new URLSearchParams({ ...(chapterId ? { chapter: chapterId } : {}), organize: '1' })}` },
-    ...(repertoire.lichessStudyId
-      ? [
-          { label: t('Mettre à jour depuis Lichess', 'Update from Lichess'), onClick: () => setSyncOpen(true) },
-          { label: t('Pousser sur Lichess', 'Push to Lichess'), onClick: () => setPushOpen(true) },
-        ]
-      : [
-          { label: t('Lier à une étude Lichess…', 'Link to a Lichess study…'), onClick: () => setSyncOpen(true) },
-          { label: t('Créer l’étude sur Lichess', 'Create the study on Lichess'), onClick: () => setPushOpen(true) },
-        ]),
+    // Pull, push, link: on the Lichess sync page (this repertoire shown).
+    { label: t('Synchroniser avec Lichess…', 'Sync with Lichess…'), to: `/sync#rep-${id}` },
     // The whole repertoire as never read (Apprendre starts it again; its reviews are kept).
     ...(readingOf(id).read.length > 0
       ? [
@@ -99,7 +84,6 @@ export function useRepertoireMenu({
           },
         ]
       : []),
-    { label: repertoire.active ? t('Mettre le répertoire en pause', 'Pause the repertoire') : t('Reprendre l’entraînement', 'Resume training'), onClick: () => toggleActive.mutate() },
     {
       label: t('Renommer le répertoire', 'Rename the repertoire'),
       onClick: () => {
@@ -115,11 +99,5 @@ export function useRepertoireMenu({
         remove.mutate(),
     },
   ];
-  const dialogs = (
-    <>
-      {syncOpen && <StudySyncDialog repertoire={repertoire} onClose={() => setSyncOpen(false)} />}
-      {pushOpen && <PushDialog repertoire={repertoire} onClose={() => setPushOpen(false)} />}
-    </>
-  );
-  return { items, dialogs };
+  return { items, dialogs: null };
 }

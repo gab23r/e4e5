@@ -12,7 +12,7 @@ import { answerArrows, inTime, JUMP_MS, REPLAY_MS, REPLAYED_PLIES, REPLY_MS, sav
 import { DrillActions, QuizLine, useMyMovesHere, type TrailDot, type TrailResult } from './DrillParts';
 import { outcomeOf, type Outcome } from './Feedback';
 import { NO_STATS_NEW, sessionOrder, stopsLine, type SessionEntry } from './reviewOrder';
-import { Progress, type ProgressRow } from './Progress';
+import { Progress, type Pausable, type PausedRow, type ProgressRow } from './Progress';
 import { GoalPanel } from './GoalPanel';
 import type { GoalCounts } from '../useTrainingSummary';
 import { ChapterLines } from './ChapterLines';
@@ -205,10 +205,12 @@ export function ReviewMode({
   chanceOf,
   sessionKey,
   valueOf,
-  onReset,
   homework,
   reachOf,
   goalOf,
+  paused,
+  onActive,
+  allRepertoires = false,
   ex,
   extras,
 }: {
@@ -229,8 +231,6 @@ export function ReviewMode({
    * undefined without statistics (the reviews by risk alone, the new lines after them).
    */
   valueOf?: (source: Source, fen: string) => number;
-  /** Starts the training over (every move learnt is forgotten), under the button; none: not offered here. */
-  onReset?: () => void;
   /** Today's session and how prepared I am (shown on the home screen; none: the moves to do only). */
   homework?: HomeworkView;
   /** How often a position comes up at my level (a floor for the rarest), to weigh how ready each repertoire is. */
@@ -241,6 +241,12 @@ export function ReviewMode({
    * whole lines (the goal of whole lines, or no statistics to measure it).
    */
   goalOf?: (source: Source) => Set<string> | undefined;
+  /** The repertoires (or chapters) paused, listed to resume them. */
+  paused?: PausedRow[];
+  /** Pauses (false) or resumes (true) a repertoire or chapter from its row; none: no switches. */
+  onActive?: (p: Pausable, active: boolean) => void;
+  /** The screen of all the repertoires (a repertoire's row pauses it), not of one opened. */
+  allRepertoires?: boolean;
   /**
    * Probability of reaching a position at the user's level (whatever the learning order): picks
    * the branch followed when several continue a line equally well.
@@ -873,6 +879,7 @@ export function ReviewMode({
           positions: x.positions,
           review: queue.perSource.get(x) ?? 0,
           to: `/r/${x.id}/train${x.chapterId ? `?chapter=${x.chapterId}` : ''}`,
+          pause: x.chapterId ? { kind: 'chapter', id: x.chapterId } : { kind: 'repertoire', id: x.id },
         });
     } else if (sources[0]) {
       const x = sources[0];
@@ -893,9 +900,19 @@ export function ReviewMode({
             positions: c.positions,
             review: c.positions.filter((p) => dueSet.has(p.fen)).length,
             to: `/r/${x.id}/train?chapter=${cid}`,
+            pause: { kind: 'chapter', id: cid },
           });
         }
-      } else rows.push({ key: x.id, name: x.name, source: x, positions: x.positions, review: queue.perSource.get(x) ?? 0 });
+      } else
+        rows.push({
+          key: x.id,
+          name: x.name,
+          source: x,
+          positions: x.positions,
+          review: queue.perSource.get(x) ?? 0,
+          // (One repertoire opened: what is trained here is not paused from here, but its chapters are.)
+          pause: !allRepertoires || x.chapterId ? undefined : { kind: 'repertoire', id: x.id },
+        });
     }
     // Nothing to do: going on ahead (reviews not due yet).
     const canAhead = queue.heads > 0 || queue.early > 0;
@@ -918,7 +935,9 @@ export function ReviewMode({
           )}
           <h2>
             {nothing
-              ? t('Rien à entraîner ici', 'Nothing to train here')
+              ? paused?.length
+                ? t('Tout est en pause', 'Everything is paused')
+                : t('Rien à entraîner ici', 'Nothing to train here')
               : dueNow > 0
                 ? doneToday > 0
                   ? t(`Encore ${plural(dueNow, 'révision', 'révisions')}`, `${plural(dueNow, 'review', 'reviews')} to go`)
@@ -930,7 +949,7 @@ export function ReviewMode({
                     : t('Tout est fait pour l’instant', 'All done for now')}
           </h2>
           {nothing ? (
-            <p className="muted">
+            !paused?.length && <p className="muted">
               {t(
                 'Aucune position où c’est à vous de jouer dans ces lignes : ajoutez (et enregistrez) d’abord des coups pour votre camp.',
                 'No position where it is your move in these lines: first add (and save) moves for your side.',
@@ -944,7 +963,7 @@ export function ReviewMode({
         </header>
         {extras?.work}
         {!nothing && homework && <GoalPanel homework={homework} />}
-        {!nothing && <Progress rows={rows} reachOf={reachOf} goalOf={goalOf} />}
+        {(!nothing || !!paused?.length) && <Progress rows={nothing ? [] : rows} paused={paused} onActive={onActive} reachOf={reachOf} goalOf={goalOf} />}
         {/* One chapter shown (a chapter trained, or a repertoire of one chapter): its lines, how far I know each. */}
         {!nothing && rows.length === 1 && sources.length === 1 && <ChapterLines source={sources[0]!} />}
         {extras?.play && <div className="review-play">{extras.play}</div>}
@@ -967,11 +986,6 @@ export function ReviewMode({
               <span className="btn-badge review" aria-label={t(plural(dueNow, 'révision due', 'révisions dues'), plural(dueNow, 'review due', 'reviews due'))}>{dueNow > 99 ? '99+' : dueNow}</span>
             )}
           </button>
-          {onReset && (
-            <button type="button" className="link review-reset" onClick={onReset}>
-              {t('Recommencer l’entraînement…', 'Start the training over…')}
-            </button>
-          )}
         </div>
       </div>
     );

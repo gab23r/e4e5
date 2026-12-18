@@ -39,6 +39,16 @@ export function Settings({ me }: { me: Me }) {
         )}
       />
 
+      <section className="card" id="lichess-sync">
+        <div className="setting">
+          <div className="what">
+            <strong>{t('Synchronisation Lichess', 'Lichess sync')}</strong>
+            <div className="hint">{t('Vos répertoires et leurs études Lichess : ce qui est à jour, à récupérer ou à pousser.', 'Your repertoires and their Lichess studies: what is up to date, to pull or to push.')}</div>
+          </div>
+          <Button icon="sync" to="/sync">{t('Ouvrir', 'Open')}</Button>
+        </div>
+      </section>
+
       <section className="card" id="language">
         <div className="setting">
           <div className="what"><strong>Langue / Language</strong></div>

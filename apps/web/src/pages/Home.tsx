@@ -19,7 +19,8 @@ import { cardsQuery } from '../offline/reviews';
 import { chapterForPosition, chapterRoot, playLine } from '../chapters';
 import { lastReading, readingOf } from '../readingProgress';
 import { lineMoves, lineProgress, linesInOrder, linesToStudy, nextUnread, todaysLines, type ChosenLine, type StudyLine } from '../newLine';
-import { pathTo, playUci, Repertoire, START_FEN } from '@mansuba/core';
+import { GOALS, pathTo, playUci, Repertoire, START_FEN } from '@mansuba/core';
+import { goalName, goalReachShort } from '../training/GoalPanel';
 import { moveText } from '../chessText';
 import { fmt, lang, t } from '../i18n';
 import { trainingToDo, useTrainingSummary } from '../useTrainingSummary';
@@ -818,24 +819,107 @@ export function Activity({ answers, since }: { answers: { at: number; ok: boolea
   );
 }
 
-/** No repertoire yet: what the app does, and how to start. */
+/**
+ * An example line and how often each of its positions comes up (share of the games, at a club
+ * level): what a learning goal cuts. Illustrative figures, in the order of the Lichess database's.
+ */
+const DEPTH_EXAMPLE: { moves: string; reach: number }[] = [
+  { moves: '1. e4 c5', reach: 1 / 4 },
+  { moves: '2. Nf3 d6', reach: 1 / 12 },
+  { moves: '3. d4 cxd4 4. Nxd4 Nf6', reach: 1 / 17 },
+  { moves: '5. Nc3 a6', reach: 1 / 40 },
+  { moves: '6. Be3 e5', reach: 1 / 170 },
+  { moves: '7. Nb3 Be6', reach: 1 / 260 },
+  { moves: '8. f3 Be7', reach: 1 / 700 },
+  { moves: '9. Qd2 O-O', reach: 1 / 1100 },
+];
+const DEPTH_CUT = GOALS[0];
+
+/** How deep to learn a line: an example line, its positions' frequency, and the goal's cut. */
+function DepthExample() {
+  // A log scale, from 1 in 2,000 (empty) to every game (full).
+  const width = (r: number) => `${Math.max(4, (100 * (Math.log(r) - Math.log(1 / 2000))) / -Math.log(1 / 2000))}%`;
+  const cut = DEPTH_EXAMPLE.findIndex((x) => x.reach < DEPTH_CUT);
+  return (
+    <ol className="depth-example" aria-label={t('Exemple : une ligne de la Sicilienne Najdorf', 'Example: a Sicilian Najdorf line')}>
+      {DEPTH_EXAMPLE.map((x, i) => (
+        <li key={x.moves} className={i >= cut ? 'beyond' : undefined}>
+          {i === cut && (
+            <span className="depth-cut">
+              {t(`Objectif « ${goalName(DEPTH_CUT)} » : 1 partie sur ${fmt(1 / DEPTH_CUT)}`, `Goal “${goalName(DEPTH_CUT)}”: 1 game in ${fmt(1 / DEPTH_CUT)}`)}
+            </span>
+          )}
+          <span className="depth-moves">{x.moves}</span>
+          <span className="depth-bar"><span style={{ width: width(x.reach) }} /></span>
+          <span className="depth-reach muted">{t(`1 sur ${fmt(Math.round(1 / x.reach))}`, `1 in ${fmt(Math.round(1 / x.reach))}`)}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/**
+ * No repertoire yet: what the app does, and how to start. Its point first: a repertoire at the
+ * user's level, each line learnt as deep as the games of that level go (the learning goal).
+ */
 export function Welcome() {
   const features: { icon: 'book' | 'target' | 'games'; title: string; text: string }[] = [
     { icon: 'book', title: t('Construisez', 'Build'), text: t('Vos ouvertures, coup par coup, ou importées d’une étude Lichess.', 'Your openings, move by move, or imported from a Lichess study.') },
-    { icon: 'target', title: t('Retenez', 'Remember'), text: t('La répétition espacée vous fait revoir chaque ligne au bon moment.', 'Spaced repetition has you review each line at the right time.') },
+    { icon: 'target', title: t('Retenez', 'Remember'), text: t('La répétition espacée vous fait revoir chaque coup au bon moment, les plus fréquents d’abord.', 'Spaced repetition has you review each move at the right time, the most frequent first.') },
     { icon: 'games', title: t('Progressez', 'Improve'), text: t('Vos parties montrent où vous sortez de votre préparation.', 'Your games show where you leave your preparation.') },
   ];
   return (
     <div className="home-welcome stack">
       <div className="home-welcome-hero">
         <img src={`${import.meta.env.BASE_URL}icons/icon.svg`} alt="" className="home-welcome-logo" />
-        <h2>{t('Vos ouvertures, enfin retenues.', 'Your openings, remembered at last.')}</h2>
-        <p className="muted">{t('Préparez votre répertoire, entraînez-vous quelques minutes par jour, et jouez vos lignes en partie.', 'Prepare your repertoire, train a few minutes a day, and play your lines in your games.')}</p>
+        <h2>{t('Un répertoire à votre niveau.', 'A repertoire at your level.')}</h2>
+        <p className="muted">
+          {t(
+            'Mansuba sait ce que vos adversaires jouent vraiment : chaque ligne est pesée d’après des millions de parties Lichess de joueurs de votre classement. Vous apprenez d’abord ce qui revient le plus, et vous savez quand vous arrêter.',
+            'Mansuba knows what your opponents actually play: each line is weighed against millions of Lichess games between players of your rating. You learn what comes up most first, and you know when to stop.',
+          )}
+        </p>
         <div className="row" style={{ justifyContent: 'center' }}>
           <Button variant="primary" icon="plus" to="/repertoires/new">{t('Créer un répertoire', 'Create a repertoire')}</Button>
           <Button to="/account">{t('Lier Lichess ou Chess.com', 'Link Lichess or Chess.com')}</Button>
         </div>
       </div>
+
+      <section className="card welcome-depth">
+        <div className="welcome-depth-text">
+          <h3>{t('Jusqu’où apprendre une ligne ?', 'How deep should a line go?')}</h3>
+          <p>
+            {t(
+              'Plus une ligne s’allonge, plus elle devient rare. Mansuba calcule, pour chaque position de votre répertoire, la part de vos parties où elle arrivera à votre niveau.',
+              'The longer a line, the rarer it gets. For each position of your repertoire, Mansuba works out the share of your games that will reach it at your level.',
+            )}
+          </p>
+          <p>
+            {t(
+              `Votre objectif fixe le seuil. Avec « ${goalName(GOALS[0])} », une ligne s’arrête dès qu’elle tombe sous 1 partie sur ${fmt(1 / GOALS[0])} : au-delà, vous apprendriez des coups que vous ne jouerez presque jamais.`,
+              `Your goal sets the cut. With “${goalName(GOALS[0])}”, a line stops as soon as it falls below 1 game in ${fmt(1 / GOALS[0])}: past that, you would learn moves you will hardly ever play.`,
+            )}
+          </p>
+        </div>
+        <DepthExample />
+        <div className="welcome-depth-goals">
+          <ul className="welcome-goals">
+            {GOALS.map((g) => (
+              <li key={g}>
+                <strong>{goalName(g)}</strong>
+                <span className="muted">{goalReachShort(g)}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="muted small-text">
+            {t(
+              'Une fois un objectif atteint, passez au suivant, depuis S’entraîner. Votre niveau vient de votre compte Lichess ou Chess.com (ou se règle dans les Paramètres).',
+              'Once a goal is reached, go on to the next one, from Train. Your level comes from your Lichess or Chess.com account (or can be set in Settings).',
+            )}
+          </p>
+        </div>
+      </section>
+
       <div className="home-features">
         {features.map((f) => (
           <div key={f.title} className="card home-feature">

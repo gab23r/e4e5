@@ -22,6 +22,7 @@ const pages = {
   NewRepertoire: () => import('./pages/NewRepertoire').then((m) => ({ default: m.NewRepertoire })),
   Account: () => import('./pages/Account').then((m) => ({ default: m.Account })),
   Settings: () => import('./pages/Settings').then((m) => ({ default: m.Settings })),
+  LichessSync: () => import('./pages/LichessSync').then((m) => ({ default: m.LichessSync })),
   Training: () => import('./pages/Training').then((m) => ({ default: m.Training })),
 };
 const Explorer = lazy(pages.Explorer);
@@ -31,6 +32,7 @@ const Repertoires = lazy(pages.Repertoires);
 const NewRepertoire = lazy(pages.NewRepertoire);
 const Account = lazy(pages.Account);
 const Settings = lazy(pages.Settings);
+const LichessSync = lazy(pages.LichessSync);
 const Training = lazy(pages.Training);
 function prefetchPages() {
   const idle = window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 2000));
@@ -166,7 +168,7 @@ export function App() {
           </span>
         )}
         {/* Laptop rail: the settings at its foot, beside the account. */}
-        <Link to="/settings" className={`appbar-settings${pathname === '/settings' ? ' active' : ''}`} title={t('Paramètres', 'Settings')} aria-label={t('Paramètres', 'Settings')}>
+        <Link to="/settings" className={`appbar-settings${pathname === '/settings' || pathname === '/sync' ? ' active' : ''}`} title={t('Paramètres', 'Settings')} aria-label={t('Paramètres', 'Settings')}>
           <Icon name="settings" size={20} />
           <span className="appnav-label">{t('Paramètres', 'Settings')}</span>
         </Link>
@@ -203,6 +205,7 @@ export function App() {
           <Route path="/explorer" element={<Explorer me={me.data} />} />
           <Route path="/gaps" element={<Redirect to="/games" />} />
           <Route path="/settings" element={<Settings me={me.data} />} />
+          <Route path="/sync" element={<LichessSync me={me.data} />} />
           <Route path="/account" element={<Account me={me.data} />} />
           <Route path="/lichess-callback" element={<LichessCallback />} />
           {/* Former French addresses. */}

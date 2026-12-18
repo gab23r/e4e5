@@ -1,20 +1,20 @@
 import { DEFAULT_COST, positionFromFen, positionValue, START_FEN } from '@mansuba/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, ApiError, type Grade, type Me, type RepertoireSummary, type TrainingMode } from '../api';
 import { explorerParams, useSettings } from '../settings';
 import { useGaps, useGapReach } from '../useGaps';
 import { mo, useLocalStats } from '../useLocalStats';
 import { Button, Icon, PageHeader, plural } from '../ui';
-import { fmt, t } from '../i18n';
-import { clearSessions, lineText } from '../training/common';
-import { resetTrainingProgram } from '../offline/reviews';
+import { t } from '../i18n';
+import { lineText } from '../training/common';
 import { PlayMode, type PlayScore } from '../training/PlayMode';
 import { ReviewMode } from '../training/ReviewMode';
+import type { Pausable, PausedRow } from '../training/Progress';
 import { useOpponent } from '../opponent';
 import { useTrainingSources, type Source } from '../training/useTrainingSources';
-import { useTrainingErrors, Welcome } from './Home';
+import { useTrainingErrors } from './Home';
 import { reachWithFloor } from '../training/reviewOrder';
 import { keptOf } from '../training/graphCache';
 import { useHomework } from '../homework';
@@ -63,18 +63,6 @@ export function Training({ me }: { me: Me }) {
   // The homework: today's session (all the active repertoires), how prepared I am and its trend.
   const homework = useHomework(me);
   const session = homework?.session;
-  // Starting the training over (all repertoires' screen): every move learnt is forgotten, after a confirmation.
-  const qc = useQueryClient();
-  const resetTraining = () => {
-    const learnt = qc.getQueryData<unknown[]>(['cards'])?.length ?? 0;
-    const ask = t(
-      `Recommencer l’entraînement de zéro ? Les ${fmt(learnt)} coups appris redeviennent nouveaux et seront réappris au fil des séances. L’historique de vos réponses est conservé.`,
-      `Start the training over? The ${fmt(learnt)} moves learnt become new again and will be learnt again over the sessions. The history of your answers is kept.`,
-    );
-    if (!confirm(ask)) return;
-    clearSessions();
-    void resetTrainingProgram(qc);
-  };
   // What learning a position is worth to win games (core value.ts): how often it comes up at my
   // level × what I lose there if I have forgotten my move. A position the statistics do not hold
   // (too rare to be stored): the reach of the rarest one they hold, never more; a cost unknown:
@@ -98,6 +86,19 @@ export function Training({ me }: { me: Me }) {
       return probs ? keptOf(source.positions, probs, goal) : undefined;
     };
   }, [reach, goal]);
+  // Pausing from the rows: the repertoires (all of them shown), else the chapters of the one
+  // opened. The paused ones listed under the others, to resume them.
+  const qc = useQueryClient();
+  const detail = useQuery({ queryKey: ['repertoire', id], queryFn: () => api.repertoire(id!), enabled: !!id && !chapter });
+  const paused = useMemo((): PausedRow[] | undefined => {
+    if (!id) return (all.data ?? []).filter((r) => !r.active).map((r) => ({ key: r.id, name: r.name, kind: 'repertoire', id: r.id }));
+    if (chapter || !detail.data || detail.data.chapters.length < 2) return [];
+    return detail.data.chapters.filter((c) => !c.active).map((c) => ({ key: c.id, name: c.name, kind: 'chapter', id: c.id }));
+  }, [id, chapter, all.data, detail.data]);
+  const onActive = async (p: Pausable, active: boolean) => {
+    await (p.kind === 'repertoire' ? api.setRepertoireActive(p.id, active) : api.setChapterActive(p.id, active));
+    await Promise.all(['repertoires', 'repertoire', 'training-summary', 'games-report', 'gaps'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+  };
   const chanceOf = useMemo(() => {
     if (!reach) return undefined;
     return (source: Source, fen: string) => reach[source.color]?.[fen];
@@ -121,8 +122,8 @@ export function Training({ me }: { me: Me }) {
 
   if (all.isLoading || loading) return <p className="muted">{t('Chargement…', 'Loading…')}</p>;
   if (id && !sources.length) return <p className="error">{t('Impossible de charger le répertoire.', 'Could not load the repertoire.')}</p>;
-  // No repertoire yet (a new user, the app opening here): what the app does, and how to start.
-  if (!id && all.data?.length === 0) return <Welcome />;
+  // No repertoire yet (a new user, the app opening here): the welcome is on the repertoires tab.
+  if (!id && all.data?.length === 0) return <Navigate to="/repertoires" replace />;
 
   const fromPath = from && sources[0] ? sources[0].positions.find((p) => p.fen === from)?.path : undefined;
   const title = id ? (all.data?.find((r) => r.id === id)?.name ?? sources[0]?.name ?? '') : t('Tous les répertoires actifs', 'All active repertoires');
@@ -169,10 +170,12 @@ export function Training({ me }: { me: Me }) {
           key={sessionKey}
           sources={sources}
           valueOf={valueOf}
-          onReset={id ? undefined : resetTraining}
           homework={homework}
           reachOf={reachOf}
           goalOf={goalOf}
+          paused={paused}
+          allRepertoires={!id}
+          onActive={(p, active) => void onActive(p, active)}
           ex={ex}
           // All repertoires: the mistakes to work on again.
           extras={

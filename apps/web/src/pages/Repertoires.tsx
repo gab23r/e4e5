@@ -5,8 +5,9 @@ import { readingOf } from '../readingProgress';
 import { api, type Me, type RepertoireSummary, type TrainingSummary } from '../api';
 import { locale, t } from '../i18n';
 import { useTrainingSummary } from '../useTrainingSummary';
-import { Button, EmptyState, Icon, Menu, PageHeader, Switch, Tabs, plural } from '../ui';
+import { Button, Icon, Menu, PageHeader, Switch, Tabs, plural } from '../ui';
 import { useGaps } from '../useGaps';
+import { Welcome } from './Home';
 
 import { lineText } from '../chessText';
 import { useLongPress } from '../components/useLongPress';
@@ -71,6 +72,9 @@ export function Repertoires({ me }: { me: Me }) {
   const filtered = q !== '' || colorFilter !== 'all' || !showPaused;
   const pausedCount = list.filter((r) => !r.active).length;
 
+  // No repertoire yet (a new user: the app opens here): what the app does, and how to start.
+  if (!reps.isLoading && list.length === 0) return <div className="narrow-page"><Welcome /></div>;
+
   return (
     <div className="narrow-page">
       <PageHeader
@@ -90,17 +94,6 @@ export function Repertoires({ me }: { me: Me }) {
       />
 
       {reps.isLoading && <p className="muted">{t('Chargement…', 'Loading…')}</p>}
-      {!reps.isLoading && list.length === 0 && (
-        <EmptyState
-          title={t('Aucun répertoire', 'No repertoire')}
-          action={<Button variant="primary" icon="plus" to="/repertoires/new">{t('Créer un répertoire', 'Create a repertoire')}</Button>}
-        >
-          {t(
-            'Un répertoire regroupe vos coups pour une couleur (par exemple « 1.e4 avec les Blancs »). Partez de zéro, ou d’une étude Lichess populaire.',
-            'A repertoire groups your moves for one colour (for example “1.e4 with White”). Start from scratch, or from a popular Lichess study.',
-          )}
-        </EmptyState>
-      )}
 
       {list.length > 0 && (
         <div className="rep-toolbar">

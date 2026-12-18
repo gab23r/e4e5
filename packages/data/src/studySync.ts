@@ -122,3 +122,41 @@ export async function applyStudySync(db: Db, userId: string, repertoireId: strin
     chaptersRemoved: gone.filter((c) => choices.remove.includes(c.id)).length,
   };
 }
+
+/**
+ * Where a repertoire and its study differ, both ways (the Lichess sync page): for each chapter,
+ * what a pull (merge) would add, delete (moves that came from the study and left it) and annotate
+ * otherwise, and the moves only in the app a push would send (added by hand, kept by a merge).
+ * Chapters only in the study (`fresh`), only in the app (`onlyHere`: a push creates them), and
+ * linked to a chapter gone from the study (`gone`).
+ */
+export async function studySyncStatus(db: Db, userId: string, repertoireId: string, study: StudyChapterIn[]) {
+  const { own, pairs, gone, fresh } = await match(db, userId, repertoireId, study);
+  const byChapter = new Map(pairs.map((p) => [p.chapter.id, p.source]));
+  const goneIds = new Set(gone.map((c) => c.id));
+  const matched = [];
+  for (const chapter of own) {
+    const source = byChapter.get(chapter.id);
+    if (!source) continue;
+    const merge = await syncChapter(db, userId, chapter.id, source.pgn, { dryRun: true, mode: 'merge' });
+    const hard = await syncChapter(db, userId, chapter.id, source.pgn, { dryRun: true, mode: 'hard' });
+    const pullRemoved = merge.removed + merge.pruned;
+    matched.push({
+      chapterId: chapter.id,
+      lichessChapterId: source.id!,
+      name: chapter.name,
+      lichessName: source.name,
+      byName: !chapter.lichessChapterId,
+      pullAdded: merge.added,
+      pullRemoved,
+      annotated: merge.updated,
+      pushAdded: Math.max(0, hard.removed + hard.pruned - pullRemoved),
+    });
+  }
+  return {
+    matched,
+    fresh: fresh.map((s) => ({ lichessChapterId: s.id!, name: s.name })),
+    gone: gone.map((c) => ({ chapterId: c.id, name: c.name })),
+    onlyHere: own.filter((c) => !byChapter.has(c.id) && !goneIds.has(c.id)).map((c) => ({ chapterId: c.id, name: c.name })),
+  };
+}

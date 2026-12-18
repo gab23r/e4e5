@@ -11,6 +11,7 @@ import {
   getRepertoire,
   planStudySync,
   saveLine,
+  studySyncStatus,
   type Db,
 } from '../src/index.js';
 import * as schema from '../src/schema.js';
@@ -102,5 +103,32 @@ describe('sync from a Lichess study', () => {
     ]);
     // Linked now: found by its id, even renamed in the app.
     expect((await planStudySync(db, 'u1', rep.id, V1)).matched.map((m) => [m.byName, m.added])).toEqual([[false, 0]]);
+  });
+});
+
+describe('sync status with a Lichess study', () => {
+  it('tells what a pull and a push would change, chapter by chapter', async () => {
+    const rep = await createRepertoire(db, 'u1', { name: 'Sicilienne', color: 'black', lichessStudyId: 'study001' });
+    const [, open] = await createChapters(db, 'u1', rep.id, asNew(V1));
+    await createChapter(db, 'u1', rep.id, { name: 'Mes idées' });
+    // Added by hand: only here (to push), on a line still in the study.
+    await saveLine(db, 'u1', open!.chapter.id, ['e2e4', 'c7c5', 'g1f3', 'd7d6', 'd2d4', 'c5d4']);
+
+    const same = await studySyncStatus(db, 'u1', rep.id, V1);
+    expect(same.matched.map((m) => [m.name, m.pullAdded, m.pullRemoved, m.annotated, m.pushAdded])).toEqual([
+      ['Alapin', 0, 0, 0, 0],
+      ['Ouverte', 0, 0, 0, 2],
+      ['Grand Prix', 0, 0, 0, 0],
+    ]);
+    expect(same.onlyHere.map((c) => c.name)).toEqual(['Mes idées']);
+
+    const changed = await studySyncStatus(db, 'u1', rep.id, V2);
+    // Alapin: 2... d5 added on Lichess, 2... Nf6 deleted there.
+    expect(changed.matched.map((m) => [m.name, m.pullAdded, m.pullRemoved, m.pushAdded])).toEqual([
+      ['Alapin', 1, 1, 0],
+      ['Ouverte', 0, 0, 2],
+    ]);
+    expect(changed.fresh.map((c) => c.name)).toEqual(['Morra']);
+    expect(changed.gone.map((c) => c.name)).toEqual(['Grand Prix']);
   });
 });

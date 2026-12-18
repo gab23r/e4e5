@@ -1,0 +1,26 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "dark-glow",
+        "value": "*",
+        "files": [
+          "ios/App/App/public/index.html"
+        ],
+        "createdAt": "2026-12-18T10:02:35.316Z",
+        "reason": "agent decision: Capacitor build output (copied web bundle), not in git and no longer on disk; not edited source"
+      },
+      {
+        "rule": "radial-halo",
+        "value": "*",
+        "files": [
+          "ios/App/App/public/index.html"
+        ],
+        "createdAt": "2026-12-18T10:02:35.347Z",
+        "reason": "agent decision: Capacitor build output (copied web bundle), not in git and no longer on disk; not edited source"
+      }
+    ]
+  }
+}

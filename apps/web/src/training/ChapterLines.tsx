@@ -1,7 +1,6 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import type { RepMove } from '@mansuba/core';
-import { MATURE_DAYS } from './common';
 import { lineKnowledge } from './lineKnowledge';
 import { chapterLines, readingScript } from './readingScript';
 import type { Source } from './useTrainingSources';
@@ -38,6 +37,7 @@ export function ChapterLines({ source }: { source: Source }) {
     .map((l) => ({ line: l, k: lineKnowledge(l.path, source.rep, source.positionCard) }))
     .filter((r) => r.k.mine > 0);
   if (rows.length < 2) return null;
+  const now = Date.now();
   const fully = rows.filter((r) => r.k.learnt === r.k.mine).length;
   const base = `/r/${source.id}/train?${source.chapterId ? `chapter=${source.chapterId}&` : ''}`;
 
@@ -76,9 +76,10 @@ export function ChapterLines({ source }: { source: Source }) {
                 aria-label={t(`${k.learnt} coups appris sur ${k.mine}`, `${k.learnt} of ${k.mine} moves learnt`)}
               >
                 {mine.map(({ m, i }) => {
+                  // As the goal's bar: known (dark), learnt but due now (light), not learnt (the track).
                   const c = source.positionCard(m.fromFen);
-                  const state = c?.complete ? (c.interval >= MATURE_DAYS ? 'known' : 'learnt') : 'new';
-                  return <span key={i} className={state} title={`${label(m, i)} · ${state === 'known' ? t('bien su', 'well known') : state === 'learnt' ? t('appris', 'learnt') : t('pas encore appris', 'not learnt yet')}`} />;
+                  const state = !c?.complete ? 'new' : source.stateOf(m.fromFen, now).status === 'due' ? 'due' : 'known';
+                  return <span key={i} className={state} title={`${label(m, i)} · ${state === 'known' ? t('su', 'known') : state === 'due' ? t('à revoir', 'to review') : t('pas encore appris', 'not learnt yet')}`} />;
                 })}
               </div>
             </>

@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { goalProgress, recallOf, type TrainingPosition } from '@mansuba/core';
 import type { Source } from './useTrainingSources';
-import { fmt, plural, t } from '../i18n';
+import { fmt, t } from '../i18n';
 import { Icon } from '../ui';
 
 /** A row of the training's screen: a repertoire (all of them shown) or a chapter (one repertoire). */
@@ -15,6 +15,20 @@ export interface ProgressRow {
   review: number;
   /** Its own training (a tap on the row), when the screen shows several. */
   to?: string;
+  /** What its pause button pauses: the repertoire, or the chapter. */
+  pause?: Pausable;
+}
+
+/** A repertoire or a chapter that can be paused (left out of the training) from its row. */
+export interface Pausable {
+  kind: 'repertoire' | 'chapter';
+  id: string;
+}
+
+/** A repertoire or chapter paused: a small chip under the others, a tap resumes it. */
+export interface PausedRow extends Pausable {
+  key: string;
+  name: string;
 }
 
 /**
@@ -24,10 +38,16 @@ export interface ProgressRow {
  */
 export function Progress({
   rows,
+  paused = [],
+  onActive,
   reachOf,
   goalOf,
 }: {
   rows: ProgressRow[];
+  /** The repertoires (or chapters) paused, to resume. */
+  paused?: PausedRow[];
+  /** Pauses (false) or resumes (true) a repertoire or chapter; none: no pause buttons. */
+  onActive?: (p: Pausable, active: boolean) => void;
   reachOf?: (source: Source) => ((fen: string) => number) | undefined;
   /** The positions of the learning goal of a source (undefined: whole lines). */
   goalOf?: (source: Source) => Set<string> | undefined;
@@ -47,18 +67,19 @@ export function Progress({
           // they come up at my level), how often I know it down to the goal (core goalProgress).
           // The light part of the bar: the same with every position learnt counted as known.
           const recalls = new Map<string, number>();
-          const learntAt = new Set<string>();
           for (const p of positions) {
             const known = r.source.rep.movesAt(p.fen).flatMap((m) => {
               const c = r.source.cardOf(p.fen, m.uci);
               return c ? [c.fsrs ? recallOf(c.fsrs, c.reps, now) : c.recall] : [];
             });
             recalls.set(p.fen, Math.max(0, ...known));
-            if (known.length) learntAt.add(p.fen);
           }
           const reach = reachOf?.(r.source);
           const ready = Math.round(100 * (goalProgress(positions, (f) => recalls.get(f) ?? 0, reach) ?? 0));
-          const covered = 100 * (goalProgress(positions, (f) => (learntAt.has(f) ? 1 : 0), reach) ?? 0);
+          // The bar, as the goal's: known (dark), learnt but due now (light), still to learn (the track).
+          const due = Math.min(r.review, learnt);
+          const knownN = learnt - due;
+          const share = (n: number) => (total > 0 ? (100 * n) / total : 0);
           const content = (
             <>
               <div className="progress-head">
@@ -83,32 +104,69 @@ export function Progress({
                   {r.to && <Icon name="chevron" size={16} />}
                 </span>
               </div>
-              {/* Covered (light: positions learnt), ready (full: remembered), both by how often they come up. */}
               <div
                 className="progress-bar"
                 role="img"
-                aria-label={t(`Objectif atteint à ${ready} %, ${learnt} coups appris sur ${total}`, `Goal ${ready}% reached, ${learnt} of ${total} moves learnt`)}
-                title={t(`${plural(learnt, 'coup appris', 'coups appris')} sur ${fmt(total)}`, `${plural(learnt, 'move', 'moves')} learnt of ${fmt(total)}`)}
+                aria-label={t(
+                  `${fmt(knownN)} coups sus, ${fmt(due)} à revoir, ${fmt(total - learnt)} à apprendre, sur ${fmt(total)}`,
+                  `${fmt(knownN)} moves known, ${fmt(due)} to review, ${fmt(total - learnt)} to learn, of ${fmt(total)}`,
+                )}
+                title={t(
+                  `${fmt(knownN)} sus · ${fmt(due)} à revoir · ${fmt(total - learnt)} à apprendre`,
+                  `${fmt(knownN)} known · ${fmt(due)} to review · ${fmt(total - learnt)} to learn`,
+                )}
               >
-                <span className="learnt" style={{ width: `${covered}%` }} />
-                <span className="known" style={{ width: `${ready}%` }} />
+                <span className="known" style={{ width: `${share(knownN)}%` }} />
+                <span className="due" style={{ width: `${share(due)}%` }} />
               </div>
             </>
           );
           return (
             <li key={r.key} className="progress-row">
-              {r.to ? (
-                <Link className="progress-link" to={r.to} title={t(`S’entraîner seulement sur ${r.name}`, `Train only ${r.name}`)}>
-                  {content}
-                </Link>
-              ) : (
-                content
+              <div className="progress-main">
+                {r.to ? (
+                  <Link className="progress-link" to={r.to} title={t(`S’entraîner seulement sur ${r.name}`, `Train only ${r.name}`)}>
+                    {content}
+                  </Link>
+                ) : (
+                  content
+                )}
+              </div>
+              {onActive && r.pause && (
+                <button
+                  type="button"
+                  className="progress-pause"
+                  onClick={() => onActive(r.pause!, false)}
+                  aria-label={t(`Mettre ${r.name} en pause`, `Pause ${r.name}`)}
+                  title={t(`Mettre ${r.name} en pause`, `Pause ${r.name}`)}
+                >
+                  <Icon name="pause" size={14} />
+                </button>
               )}
             </li>
           );
         })}
       </ul>
-
+      {/* The ones paused: one small chip each, a tap resumes it. */}
+      {paused.length > 0 && (
+        <div className="progress-paused">
+          <span className="muted">{t('En pause', 'Paused')}</span>
+          {paused.map((p) => (
+            <button
+              key={p.key}
+              type="button"
+              className="paused-chip"
+              disabled={!onActive}
+              onClick={() => onActive?.(p, true)}
+              aria-label={t(`Reprendre ${p.name}`, `Resume ${p.name}`)}
+              title={t(`Reprendre ${p.name}`, `Resume ${p.name}`)}
+            >
+              <Icon name="play" size={11} filled />
+              {p.name}
+            </button>
+          ))}
+        </div>
+      )}
     </section>
   );
 }
